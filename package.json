@@ -1,5 +1,5 @@
 {
-  "name": "gaubretrail-next",
+  "name": "kelpost",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -11,12 +11,14 @@
     "test:http": "node scripts/smoke-server.mjs",
     "setup": "node scripts/setup-server.mjs",
     "reset:password": "node scripts/reset-admin-password.mjs",
+    "njuko:sync": "node --use-system-ca --env-file-if-exists=.env.local scripts/sync-njuko.mjs",
+    "backup": "node --use-system-ca --env-file-if-exists=.env.local scripts/backup.mjs",
     "repair:encoding": "node --use-system-ca --env-file-if-exists=.env.local scripts/repair-encoding.mjs",
     "import:state": "node --use-system-ca --env-file-if-exists=.env.local scripts/import-state.mjs",
     "import:kml": "node --use-system-ca --env-file-if-exists=.env.local scripts/import-kml-edition.mjs"
   },
   "engines": {
-    "node": ">=24.15.0 <25"
+    "node": ">=26.0.0 <27"
   },
   "dependencies": {
     "maplibre-gl": "^6.9.0",

@@ -1,10 +1,14 @@
-# Gaubre’Trail
+# Kelpost
 
-Application d’organisation du trail : bénévoles, affectations, parcours, terrain et matériel.
+Application de gestion des bénévoles et des événements : bénévoles, affectations, parcours, terrain et matériel.
+
+Gaubre’Trail est l’événement initial. Son nom se modifie dans « Mon événement ». [Déployer Kelpost sur Railway](docs/railway.md).
+
+Le [guide du pilote associatif](docs/plateforme.md) décrit les espaces sur invitation, le survol 3D, la connexion Njuko, les barrières horaires, les liens privés et les tests de restauration. Les fonctionnalités serveur facultatives restent désactivées tant que leur configuration est absente.
 
 ## Démarrer
 
-Node.js 24.15 ou supérieur dans la branche 24.x, puis :
+Node.js 26.x (version de référence : 26.8.2), puis :
 
 ```sh
 npm ci
@@ -29,7 +33,7 @@ npm start
 
 ## Supabase
 
-L’application peut utiliser Supabase sans changer son API ni exposer la base au navigateur. Créez un projet Supabase, exécutez la migration `supabase/migrations/20260921000000_gaubretrail_state.sql` dans le SQL Editor, puis ajoutez les variables suivantes dans `.env.local` et sur l’hébergeur :
+L’application peut utiliser Supabase sans exposer la base au navigateur. Créez un projet Supabase, exécutez toutes les migrations de `supabase/migrations/` dans l’ordre de leur nom dans le SQL Editor, puis ajoutez les variables suivantes dans `.env.local` et sur l’hébergeur :
 
 ```sh
 GAUBRE_STORAGE_DRIVER=supabase
@@ -45,8 +49,10 @@ Pour corriger des caractères mal encodés après un ancien import (par exemple 
 
 ## Architecture
 
+Les corrections de confidentialité, les candidatures par édition, les comptes nominatifs, les sauvegardes et le thème jaune/noir sont détaillés dans [docs/ameliorations-organisation.md](docs/ameliorations-organisation.md). Avec Supabase, appliquer dans l’ordre les migrations jusqu’à `20261214000000_volunteer_links.sql` incluse.
+
 Pour Render, utiliser le Blueprint [render.yaml](render.yaml) et suivre [docs/render.md](docs/render.md). Le stockage SQLite nécessite un service avec disque persistant.
 
 Voir [docs/architecture.md](docs/architecture.md) pour les frontières entre React, règles métier, stockage et code historique, et [DEPLOIEMENT.md](DEPLOIEMENT.md) pour l’hébergement Node.js et la reprise des données.
 
-Cette étape remplace le backend PHP et migre l’annuaire des bénévoles. L’accueil, les autres écrans d’administration et la carte restent fonctionnels via un adaptateur temporaire ; leur conversion React n’est pas encore terminée.
+L’annuaire, l’accueil, la connexion et les principaux écrans de suivi utilisent React. Les formulaires historiques, la logistique et la carte restent fonctionnels via un adaptateur temporaire ; leur conversion React se poursuit progressivement.

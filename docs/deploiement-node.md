@@ -2,7 +2,7 @@
 
 ## Cible
 
-Une instance de l’application sur un serveur Node.js 24.15+ (branche 24.x), avec HTTPS et un disque persistant. PHP et Contao ne sont plus nécessaires à l’exécution de cette application. Contao peut rester sur son hébergement indépendamment.
+Une instance de l’application sur un serveur Node.js 26.x (version de référence : 26.8.2), avec HTTPS et un disque persistant. PHP et Contao ne sont plus nécessaires à l’exécution de cette application. Contao peut rester sur son hébergement indépendamment.
 
 Par défaut, cette version utilise SQLite. Ne pas la déployer sur un disque éphémère ni lancer plusieurs serveurs avec des bases locales différentes. Utilisez Supabase pour une base partagée ou plusieurs instances.
 

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { migrate } from '../domain.js';
@@ -11,7 +12,7 @@ const next = migrate(raw.state || raw, seed);
 const storage = await getStorage();
 try {
   const current = await storage.read();
-  if (current.revision !== 1 || JSON.stringify(current.state) !== JSON.stringify(seed)) {
+  if (current.revision !== 1 || !isDeepStrictEqual(current.state, seed)) {
     throw Error('La base contient déjà des modifications. Utilisez la restauration avec sauvegarde depuis l’administration.');
   }
   await storage.save(next, current.revision);

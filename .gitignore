@@ -17,3 +17,5 @@ imports/
 *.db
 public/
 map-*.png
+# Spécifications Njuko locales pouvant contenir des exemples de jetons
+/swagger*.json

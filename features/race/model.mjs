@@ -1,0 +1,84 @@
+import { eventName } from '../../lib/event-name.mjs';
+import { coordinates, coverage, clockMinutes, durationMinutes, formatClock, estimatePresence, label, profile, routePosition } from '../../domain.js';
+import { postSlots } from '../planning/model.mjs';
+import { participates } from '../../lib/participation.mjs';
+import { raceOperations } from '../../lib/race-state.mjs';
+
+export const presenceLabels = { expected:'À confirmer', confirmed:'Confirmé', present:'Sur place', absent:'Absent' };
+export const postStateLabels = { planned:'À préparer', ready:'Prêt', open:'Ouvert', closed:'Fermé' };
+export const incidentLabels = { open:'Ouvert', handling:'Pris en charge', closed:'Résolu' };
+export function operationalOverview(state, editionId) {
+  const ops = raceOperations(state,editionId), assignments = state.assignments.filter(a => a.editionId === editionId), posts = state.posts.filter(p => p.editionId === editionId);
+  const active = assignments.filter(a => participates(state.volunteers.find(v => v.id === a.volunteerId),editionId));
+  const available={...state,assignments:active.filter(a=>ops.attendance[a.id]?.status!=='absent')};
+  const edition=state.editions.find(e=>e.id===editionId);
+  const replacements=posts.flatMap(post=>postSlots(post,edition).flatMap(slot=>{
+    const expected={...post,...slot,timeSlots:undefined};
+    const planned=coverage(state,expected), actual=coverage(available,expected);
+    const missing=Math.max(0,post.required-actual.assigned);
+    return missing && actual.assigned<planned.assigned?[{post,slot,missing}]:[];
+  }));
+  return { assignments, posts, active, ops, replacements, uncoveredOnSite:posts.filter(p=>coverage(available,p).status!=='Complet'), present:active.filter(a => ops.attendance[a.id]?.status === 'present').length, confirmed:active.filter(a => ['confirmed','present'].includes(ops.attendance[a.id]?.status)).length, absent:active.filter(a => ops.attendance[a.id]?.status === 'absent').length, incidents:ops.incidents.filter(i => i.status !== 'closed'), uncovered:posts.filter(p => coverage(state,p).status !== 'Complet') };
+}
+export function courseCoordinates(course, traces = {}) {
+  const geojson = course.geojson || traces[course.id];
+  return (geojson?.type === 'FeatureCollection' ? geojson.features : geojson?.type === 'Feature' ? [geojson] : []).filter(f => f.geometry?.type === 'LineString').flatMap(f => f.geometry.coordinates);
+}
+export async function loadEditionTraces(state, editionId, fetcher = globalThis.fetch) {
+  const traces = {}, warnings = [];
+  await Promise.all(state.courses.filter(c => c.editionId === editionId && !c.geojson && c.source).map(async course => {
+    try { if (!/^\.\/data\/routes\/\d+\.geojson$/.test(course.source)) throw Error('Source non autorisée'); const response = await fetcher(course.source); if (!response.ok) throw Error('Trace indisponible'); traces[course.id] = await response.json(); }
+    catch { warnings.push(`Trace indisponible pour ${course.name}.`); }
+  })); return { traces, warnings };
+}
+export function timelineRows(state, editionId, traces = {}) {
+  const edition = state.editions.find(e => e.id === editionId);
+  const courses = state.courses.filter(c => c.editionId === editionId);
+  const rows = courses.map(course => { const start=clockMinutes(course.departureTime), duration=durationMinutes(course.lastDuration);return { id:course.id,kind:'course',label:course.name,date:course.date||edition.date||'',start,end:start+duration,color:course.color||'#181818',estimated:true }; });
+  for (const post of state.posts.filter(p => p.editionId === editionId)) {
+    const associated = courses.filter(c => !post.courseIds?.length || post.courseIds.includes(c.id)).map(course => ({course,coords:courseCoordinates(course,traces)})).filter(item => item.coords.length > 1 && coordinates(post) && routePosition(item.coords,post)?.distanceKm <= .1);
+    const estimate = estimatePresence(associated,post);
+    const date = post.date || edition.date || '';
+    const slots = post.timeSlots?.length ? post.timeSlots : post.start && post.end ? [[post.start,post.end]] : [];
+    if (slots.length) slots.forEach(([start,end],index) => rows.push({id:`${post.id}:${index}`,postId:post.id,kind:'post',label:`${post.number} · ${post.name}`,date,start:clockMinutes(start),end:clockMinutes(end)+(post.endDate&&post.endDate!==date?Math.round((Date.parse(post.endDate)-Date.parse(date))/86400000)*1440:0),estimated:false}));
+    else if (estimate) { const toMinutes=value=>clockMinutes(value.time)+value.dayOffset*1440;rows.push({id:post.id,postId:post.id,kind:'post',label:`${post.number} · ${post.name}`,date,start:toMinutes(estimate.start),end:toMinutes(estimate.end),estimated:true}); }
+    else rows.push({id:post.id,postId:post.id,kind:'post',label:`${post.number} · ${post.name}`,date,start:NaN,end:NaN,estimated:false});
+  }
+  return rows.sort((a,b)=>a.date.localeCompare(b.date)||(Number.isFinite(a.start)?a.start:Infinity)-(Number.isFinite(b.start)?b.start:Infinity));
+}
+export const clockLabel = minutes => { const value=formatClock(minutes);return value?`${value.time}${value.dayOffset?` (+${value.dayOffset} j)`:''}`:'À préciser'; };
+export function supplyPlan(state,editionId) {
+  const courses=state.courses.filter(c=>c.editionId===editionId),rules=raceOperations(state,editionId).supplyRules;
+  const stations=state.aidStations.filter(a=>a.editionId===editionId).map(station=>{
+    const linked=courses.filter(c=>station.courseIds?.includes(c.id));
+    const complete=linked.length>0&&linked.every(c=>Number.isSafeInteger(c.participants));
+    const passages=complete?linked.reduce((sum,c)=>sum+c.participants,0)*(station.passagesPerRunner||1):null;
+    return {station,passages,items:rules.map(rule=>({ ...rule,quantity:passages===null?null:passages*rule.perPassage*(1+rule.marginPercent/100) }))};
+  });
+  const purchases=rules.map(rule=>{const quantity=stations.reduce((sum,station)=>sum+(station.items.find(item=>item.id===rule.id)?.quantity||0),0);return {...rule,quantity,packs:Math.ceil(Number(quantity.toFixed(8))/rule.packSize)};});
+  return {stations,purchases,incomplete:stations.some(s=>s.passages===null)};
+}
+export function materialPlan(state,editionId) {
+  const posts=state.posts.filter(p=>p.editionId===editionId),ops=raceOperations(state,editionId);
+  const materials=state.equipmentTypes.map(type=>{const needed=posts.reduce((sum,p)=>sum+(p.equipmentNeeds||[]).filter(n=>n.typeId===type.id).reduce((n,item)=>n+item.quantity,0),0);return {type,needed,available:type.availableQuantity,missing:Number.isInteger(type.availableQuantity)?Math.max(0,needed-type.availableQuantity):null};}).filter(item=>item.needed>0);
+  const stops=posts.filter(p=>p.equipmentNeeds?.length).map(post=>({post,delivery:ops.logistics[post.id]||{items:[],driver:'',notes:''},items:post.equipmentNeeds.map(need=>{const actual=ops.logistics[post.id]?.items?.find(item=>item.typeId===need.typeId);return {typeId:need.typeId,name:state.equipmentTypes.find(t=>t.id===need.typeId)?.name||need.typeId,planned:need.quantity,delivered:actual?.delivered||0,returned:actual?.returned||0};})}));
+  return {materials,stops:stops.sort((a,b)=>(a.post.date||'').localeCompare(b.post.date||'')||(a.post.end||'99:99').localeCompare(b.post.end||'99:99'))};
+}
+export const communicationTemplates = [
+  {id:'call',title:'Appel à bénévoles',offset:-30,subject:'{edition} · Rejoignez notre équipe',body:'Bonjour {prenom},\n\nNous préparons {edition} le {date}. Merci de nous indiquer vos disponibilités.\n\n{signature}'},
+  {id:'briefing',title:'Convocation',offset:-7,subject:'{edition} · Vos missions',body:'Bonjour {prenom},\n\nVoici vos missions :\n{missions}\n\nVotre espace personnel : {lien}\nMerci de confirmer votre présence.\n\n{signature}'},
+  {id:'reminder',title:'Rappel avant la course',offset:-1,subject:'{edition} · Votre rendez-vous approche',body:'Bonjour {prenom},\n\nRetrouvez vos horaires et consignes :\n{missions}\n\nVotre espace personnel : {lien}\n\n{signature}'},
+  {id:'thanks',title:'Remerciements',offset:1,subject:'{edition} · Merci pour votre aide',body:'Bonjour {prenom},\n\nMerci pour votre participation à {edition}. Vos retours nous aideront à préparer la prochaine édition.\n\n{signature}'}
+];
+export function renderCommunication(template,state,editionId,volunteer,link='',signature='L’équipe de '+eventName(state.settings)) {
+  const edition=state.editions.find(e=>e.id===editionId);
+  const assignments=state.assignments.filter(a=>a.editionId===editionId&&a.volunteerId===volunteer.id);
+  const missions=assignments.map(a=>{const post=state.posts.find(p=>p.id===a.postId);return `${a.date} ${a.start||'Horaire à préciser'}–${a.end||'À préciser'} · ${post?.number||''} ${post?.name||'Poste à préciser'}${post?.publicContactPhone?` · Référent : ${post.publicContactPhone}`:''}`;}).join('\n')||'L’organisation vous communiquera vos missions.';
+  const values={prenom:volunteer.firstName,nom:volunteer.lastName,edition:edition.name,date:edition.date||'Date à préciser',missions,lien:link||'[lien personnel ajouté au moment de l’envoi]',signature};
+  const replace=text=>String(text).replace(/\{(prenom|nom|edition|date|missions|lien|signature)\}/g,(_,key)=>values[key]);
+  return {subject:replace(template.subject),text:replace(template.body)};
+}
+export function editionContacts(state,editionId) {
+  const ids=new Set(state.assignments.filter(a=>a.editionId===editionId).map(a=>a.volunteerId));
+  return state.volunteers.filter(v=>participates(v,editionId)&&(ids.has(v.id)||v.organizationMember)).sort((a,b)=>label(a).localeCompare(label(b),'fr'));
+}

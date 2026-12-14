@@ -16,7 +16,7 @@ await new Promise(resolve => socket.close(resolve));
 const origin = `http://127.0.0.1:${port}`;
 const directory = mkdtempSync(join(tmpdir(), 'gaubre-http-test-'));
 const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
-  env: { ...process.env, GAUBRE_DATABASE_PATH: join(directory, 'test.sqlite'), GAUBRE_ADMIN_USERNAME: 'test', GAUBRE_ADMIN_PASSWORD_HASH: await hashPassword('http-test-password'), GAUBRE_APP_ORIGIN: origin },
+  env: { ...process.env, GAUBRE_NJUKO: '', GAUBRE_NJUKO_DIRECTORY: '', GAUBRE_NJUKO_KEY: '', GAUBRE_CLUB_DOMAIN: '', GAUBRE_STORAGE_DRIVER: 'sqlite', GAUBRE_BACKUP_DIRECTORY: '', GAUBRE_BACKUP_KEY: '', GAUBRE_DATABASE_PATH: join(directory, 'test.sqlite'), GAUBRE_ADMIN_USERNAME: 'test', GAUBRE_ADMIN_PASSWORD_HASH: await hashPassword('http-test-password'), GAUBRE_APP_ORIGIN: origin },
   stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
 });
 let output = '';
@@ -36,6 +36,9 @@ try {
   assert.ok(ready, `Server failed to start: ${output}`);
   const home = await fetch(origin);
   assert.equal(home.status, 200);
+  assert.match(home.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.equal(home.headers.get('x-frame-options'),'DENY');
+  assert.equal((await api('feeds?source=njuko&edition=sample')).status,401);
   const html = await home.text();
   assert.match(html, /next-app-shell/);
   const scripts = [...html.matchAll(/src="([^" ]+\.js[^" ]*)"/g)].map(match => match[1]);
@@ -50,15 +53,27 @@ try {
   assert.match(login.headers.get('set-cookie'), /Secure/);
   cookie = login.headers.get('set-cookie').split(';')[0];
   const initial = await (await api('state')).json();
+  const config=await api('feeds/config?source=njuko&edition='+encodeURIComponent(initial.state.editions[0].id));
+  assert.deepEqual(await config.json(),{managed:false,editable:false,connected:false});
   const next = structuredClone(initial.state);
   next.volunteers.push({ id: 'smoke', firstName: 'Test', lastName: 'Migration', active: true, publicVisible: false, editionIds: [next.editions[0].id], email: 'private@example.test' });
   assert.equal((await api('state', 'PUT', next, { 'If-Match': String(initial.revision) })).status, 200);
   assert.equal((await (await api('state')).json()).state.volunteers.at(-1).lastName, 'Migration');
   assert.equal((await api('state', 'PUT', initial.state, { 'If-Match': String(initial.revision) })).status, 409);
   assert.doesNotMatch(await (await api('public')).text(), /private@example.test/);
+  const beforeApplication = await (await api('state')).json();
+  assert.equal((await api('applications', 'POST', { firstName: 'Candidate', lastName: 'HTTP', email: 'candidate@example.test', consent: true, editionId: initial.state.editions[0].id, availabilitySlots: [{ date: '2026-12-01', start: '08:00', end: '12:00' }] })).status, 201);
+  assert.equal((await (await api('state')).json()).revision, beforeApplication.revision);
+  const applications = await (await api('applications')).json();
+  assert.equal(applications.applications.length, 1);
+  assert.equal((await api('applications/review', 'POST', { id: applications.applications[0].id, decision: 'accepted', revision: applications.revision })).status, 200);
+  assert.equal((await (await api('state')).json()).state.volunteers.some(v => v.email === 'candidate@example.test'), true);
+  assert.equal((await (await api('users')).json()).users[0].role, 'admin');
+  assert.ok((await (await api('backups')).json()).backups.length);
+  assert.ok((await (await api('audit')).json()).entries.some(entry => entry.action === 'application.accepted'));
   assert.equal((await api('logout', 'POST')).status, 200);
   assert.equal((await api('state')).status, 401);
-  console.log('HTTP production OK: HTML, chunks, assets, private-file exclusion, login, persistence, conflict, public filtering, logout.');
+  console.log('HTTP production OK: HTML, chunks, assets, privacy, login, persistence, conflicts, application approval, accounts, backups, audit, logout.');
 } finally {
   if (child.exitCode === null) { const closed = once(child, 'exit'); child.kill(); await closed; }
   assert.ok(directory.startsWith(join(tmpdir(), 'gaubre-http-test-')));

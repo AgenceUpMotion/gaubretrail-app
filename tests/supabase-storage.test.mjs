@@ -19,7 +19,8 @@ test('Supabase storage reports the missing safe-delete migration', async () => {
   const fetch = async (input, init = {}) => {
     const url = new URL(input);
     if (url.pathname.endsWith('/gaubretrail_state') && init.method === 'POST') return new Response(null, { status: 201 });
-    if (url.pathname.endsWith('/rpc/save_gaubretrail_state')) {
+    if (url.pathname.endsWith('/gaubretrail_state')) return Response.json([{revision:1,payload:seedState()}]);
+    if (url.pathname.endsWith('/rpc/commit_gaubretrail_state')) {
       return Response.json({ message: 'DELETE requires a WHERE clause' }, { status: 400 });
     }
     throw Error(`Unexpected request: ${url}`);
@@ -43,7 +44,7 @@ test('Supabase storage preserves seed, revisions, sessions and login limits', as
       return json(null, 201);
     }
     if (url.pathname.endsWith('/gaubretrail_state')) return json([{ revision: state.revision, payload: state.payload }]);
-    if (url.pathname.endsWith('/rpc/save_gaubretrail_state')) {
+    if (url.pathname.endsWith('/rpc/commit_gaubretrail_state')) {
       if (body.expected_revision !== state.revision) return json({ code: 'P0001', message: 'revision conflict' }, 400);
       previous = structuredClone(state);
       state = { revision: state.revision + 1, payload: body.next_payload };
@@ -63,7 +64,7 @@ test('Supabase storage preserves seed, revisions, sessions and login limits', as
       const token = url.searchParams.get('token_hash')?.slice(3);
       const credential = url.searchParams.get('credential_hash')?.slice(3);
       const row = sessions.get(token);
-      return json(row && row.credential_hash === credential ? [{ token_hash: token }] : []);
+      return json(row && (!credential || row.credential_hash === credential) ? [{ token_hash: token, user_id: row.user_id, credential_hash: row.credential_hash }] : []);
     }
     if (url.pathname.endsWith('/gaubretrail_login_limits')) return json(null);
     throw Error(`Unexpected request: ${url}`);
@@ -79,9 +80,11 @@ test('Supabase storage preserves seed, revisions, sessions and login limits', as
   await assert.rejects(storage.save(initial.state, 1), error => error.status === 409);
 
   const token = await storage.createSession('credential');
+  assert.deepEqual(await storage.session(token), { userId: 'primary', credentialHash: 'credential' });
   assert.equal(await storage.hasSession(token, 'credential'), true);
   assert.equal(await storage.hasSession(token, 'other'), false);
   await storage.deleteSession(token);
+  assert.equal(await storage.session(token), null);
   assert.equal(await storage.hasSession(token, 'credential'), false);
   for (let index = 0; index < 8; index++) await storage.consumeLoginAttempt('organizer');
   await assert.rejects(storage.consumeLoginAttempt('organizer'), error => error.status === 429);

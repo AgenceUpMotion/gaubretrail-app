@@ -1,4 +1,6 @@
 // Shared by the browser and server. No DOM, storage or network dependencies.
+import { canPublish, participates, validAvailability } from './lib/participation.mjs';
+import { validateRaceOperations } from './lib/race-state.mjs';
 export const collections=['editions','courses','volunteers','assignments','posts','aidStations','owners','parcels','equipmentTypes','equipment','providerTypes','providers','messages','mapElements'];
 export const uid=()=>crypto.randomUUID();
 export const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -89,8 +91,10 @@ export function estimatePresence(coursesWithCoords,point,{leadMinutes=15,tailMin
 export function interval(a){if(!validDate(a?.date)||!validTime(a?.start)||!validTime(a?.end)||a.endDate&&!validDate(a.endDate))return [NaN,NaN];return [Date.parse(`${a.date}T${a.start}:00Z`),Date.parse(`${a.endDate||a.date}T${a.end}:00Z`)];}
 export function conflicts(s,a){const [start,end]=interval(a);return s.assignments.filter(b=>{const [bs,be]=interval(b);return b.id!==a.id&&b.volunteerId===a.volunteerId&&start<be&&bs<end;});}
 export function coverage(s,p){
-  const assignments=s.assignments.filter(a=>a.postId===p.id),[start,end]=interval(p);
-  if(!Number.isFinite(start)||!Number.isFinite(end)){const assigned=new Set(assignments.map(a=>a.volunteerId)).size,required=p.required||0;return {assigned,required,status:assigned>=required?'Complet':assigned?'Incomplet':'Sans bénévole'};}
+  if (!p.date) p = {...p, date:s.editions?.find(e=>e.id===p.editionId)?.date};
+  const assignments=s.assignments.filter(a=>a.postId===p.id&&participates(s.volunteers.find(v=>v.id===a.volunteerId),p.editionId)),[start,end]=interval(p);
+  if(p.timeSlots?.length){const slots=p.timeSlots.map(([start,end])=>coverage(s,{...p,timeSlots:undefined,start,end}));const assigned=Math.min(...slots.map(slot=>slot.assigned));return {assigned,required:p.required||0,status:assigned>=(p.required||0)?'Complet':assigned?'Incomplet':'Sans bénévole'};}
+  if(!Number.isFinite(start)||!Number.isFinite(end)){return {assigned:0,required:p.required||0,status:'Horaires à préciser'};}
   const slices=[start,end,...assignments.flatMap(a=>interval(a)).filter(t=>t>start&&t<end)].sort((a,b)=>a-b);
   let assigned=Infinity;
   for(let i=1;i<slices.length;i++){if(slices[i]===slices[i-1])continue;const mid=(slices[i]+slices[i-1])/2;assigned=Math.min(assigned,new Set(assignments.filter(a=>{const [as,ae]=interval(a);return as<=mid&&ae>mid;}).map(a=>a.volunteerId)).size);}
@@ -104,7 +108,14 @@ export function inventory(s,editionId,zone='',typeId=''){
 }
 export function validate(s){
   if(s?.schemaVersion!==3)throw Error('Version de données non reconnue.');
+  validateRaceOperations(s);
   if(s.settings!==undefined&&(!s.settings||typeof s.settings!=='object'||Array.isArray(s.settings)))throw Error('Paramètres invalides.');
+  const eventName=s.settings?.eventName;
+  if(eventName!==undefined && (typeof eventName!=='string'||!eventName.trim()||eventName.length>100))throw Error('Nom de l’événement invalide.');
+  if(s.settings?.association!==undefined){
+    const {name,contact}=s.settings.association || {};
+    if(typeof name!=='string'||!name.trim()||name.length>100||typeof contact!=='string'||contact.length>160||!/^\S+@\S+\.\S+$/.test(contact))throw Error('Nom ou contact de l’association invalide.');
+  }
   if(s.settings?.branding!==undefined){
     const branding=s.settings.branding;
     if(!branding||typeof branding!=='object'||Array.isArray(branding))throw Error('Personnalisation invalide.');
@@ -126,6 +137,8 @@ export function validate(s){
     if(r.geojson){if(r.geojson.type!=='FeatureCollection'||!Array.isArray(r.geojson.features)||!r.geojson.features.length)throw Error('Trace GeoJSON invalide.');for(const f of r.geojson.features){geometry(f.geometry);if(f.geometry.type!=='LineString')throw Error('Une trace doit être une ligne.');}}
     if(key==='courses'){
       if(!Number.isFinite(r.distance)||r.distance<0)throw Error('Distance invalide.');
+      if(r.participants!==undefined&&(!Number.isSafeInteger(r.participants)||r.participants<0||r.participants>10000000))throw Error('Le nombre de coureurs doit être un entier positif ou nul.');
+      if(r.date&&!date(r.date))throw Error('Date du parcours invalide.');
       if(r.source&&!/^\.\/data\/routes\/\d+\.geojson$/.test(r.source))throw Error('Source de parcours non autorisée.');
       if(r.departureTime&&!validTime(r.departureTime))throw Error('Heure de départ invalide.');
       if(r.firstDuration&&!validDuration(r.firstDuration)||r.lastDuration&&!validDuration(r.lastDuration))throw Error('Les temps de parcours doivent être saisis au format HH:MM.');
@@ -147,8 +160,14 @@ export function validate(s){
     }
     if(r.courseIds){if(!Array.isArray(r.courseIds))throw Error('Liste de parcours invalide.');for(const id of r.courseIds){ref('courses',id);if(s.courses.find(c=>c.id===id).editionId!==r.editionId)throw Error('Le parcours appartient à une autre édition.');}}
     if(['courses','posts','aidStations','equipmentTypes','providerTypes','editions'].includes(key))required(r,['name']);
+    if(key==='editions' && r.registration !== undefined && !['draft','open','closed','archived'].includes(r.registration))throw Error('État des inscriptions invalide.');
     if(key==='editions'&&!['summer','winter'].includes(r.season))throw Error('Saison invalide.');
     if(key==='volunteers'){required(r,['firstName','lastName']);if(r.editionIds!==undefined){if(!Array.isArray(r.editionIds)||(!r.organizationMember&&!r.editionIds.length))throw Error('Sélectionnez au moins une édition pour le bénévole.');for(const id of r.editionIds)ref('editions',id);}}
+    if(key==='volunteers'){
+      if(r.publicVisible!==undefined&&typeof r.publicVisible!=='boolean')throw Error('La visibilité du bénévole doit être un choix oui/non.');
+      if(r.participations!==undefined){if(!r.participations||typeof r.participations!=='object'||Array.isArray(r.participations))throw Error('Participations invalides.');for(const [editionId,details] of Object.entries(r.participations)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Participation invalide.');if(details.publicVisible!==undefined&&typeof details.publicVisible!=='boolean')throw Error('Autorisation de publication invalide.');if(details.availabilitySlots!==undefined&&!validAvailability(details.availabilitySlots))throw Error('Créneaux de disponibilité invalides.');if(details.status&&!['accepted','pending','rejected'].includes(details.status))throw Error('Statut de participation invalide.');}}
+    }
+    if(key==='posts')for(const field of ['publicContactName','publicContactPhone'])if(r[field]!==undefined&&(typeof r[field]!=='string'||r[field].length>200))throw Error('Contact public du poste invalide.');
     if(key==='owners'){required(r,['lastName']);if(r.landRole&&!['owner','operator'].includes(r.landRole))throw Error('Statut foncier invalide.');if(r.referentId)ref('volunteers',r.referentId);if(r.agreementStatus&&!['to_contact','pending','approved'].includes(r.agreementStatus))throw Error('Statut d’accord propriétaire invalide.');if(r.thankedStatus&&!['todo','done'].includes(r.thankedStatus))throw Error('Statut de remerciement propriétaire invalide.');}
     if(key==='providers'){required(r,['company','typeId']);ref('providerTypes',r.typeId);if(r.mapPoints!==undefined){if(!Array.isArray(r.mapPoints)||r.mapPoints.some(point=>!coordinates(point)))throw Error('Les points prestataire doivent contenir des coordonnées valides.');}if(r.editionDetails!==undefined){if(!r.editionDetails||Array.isArray(r.editionDetails))throw Error('Historique prestataire invalide.');for(const [editionId,details] of Object.entries(r.editionDetails)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Détail d’édition prestataire invalide.');if(details.cost!==undefined&&(!Number.isFinite(details.cost)||details.cost<0))throw Error('Le coût prestataire doit être positif.');if(details.validated!==undefined&&typeof details.validated!=='boolean')throw Error('Le statut prestataire doit être booléen.');}}}
     if(key==='equipment'){ref('equipmentTypes',r.typeId);for(const f of ['quantity','tables','chairs'])if(!Number.isInteger(r[f]??0)||(r[f]??0)<(f==='quantity'?1:0))throw Error('Quantités entières positives attendues.');}
@@ -156,6 +175,7 @@ export function validate(s){
     if(key==='parcels'){ref('owners',r.ownerId);if(!['Polygon','MultiPolygon'].includes(r.geometry?.type))throw Error('Une géométrie de parcelle est nécessaire.');}
     if(key==='posts'){required(r,['number']);if(!Number.isInteger(r.required)||r.required<1)throw Error('Effectif requis : entier supérieur à zéro.');if(r.equipmentNeeds!==undefined){if(!Array.isArray(r.equipmentNeeds))throw Error('Liste de matériel invalide.');for(const need of r.equipmentNeeds){ref('equipmentTypes',need.typeId);if(!Number.isInteger(need.quantity)||need.quantity<1)throw Error('Quantité de matériel invalide.');}}if(r.date&&(r.start||r.end))time(r);else if(r.date&&!date(r.date))throw Error('La date du poste est invalide.');else if(r.start||r.end){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.end)||r.end<=r.start)throw Error('Les horaires du poste sont invalides.');}if(r.timeSlots!==undefined&&(!Array.isArray(r.timeSlots)||!r.timeSlots.length||r.timeSlots.some(slot=>!Array.isArray(slot)||slot.length!==2||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot[0])||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot[1])||slot[1]<=slot[0])))throw Error('Les créneaux du poste sont invalides.');}
     if(key==='assignments'){required(r,['volunteerId','postId','date']);ref('volunteers',r.volunteerId);ref('posts',r.postId);const volunteer=s.volunteers.find(v=>v.id===r.volunteerId);if(!volunteer.organizationMember&&Array.isArray(volunteer.editionIds)&&!volunteer.editionIds.includes(r.editionId))throw Error('Le bénévole ne participe pas à cette édition.');if(s.posts.find(p=>p.id===r.postId).editionId!==r.editionId)throw Error('Le poste appartient à une autre édition.');if(r.start||r.end)time(r);else if(!date(r.date))throw Error('La date de l’affectation est invalide.');}
+    if(key==='aidStations'&&r.passagesPerRunner!==undefined&&(!Number.isSafeInteger(r.passagesPerRunner)||r.passagesPerRunner<1||r.passagesPerRunner>100))throw Error('Nombre de passages par coureur invalide.');
     if(key==='aidStations'&&r.postId){ref('posts',r.postId);if(s.posts.find(p=>p.id===r.postId).editionId!==r.editionId)throw Error('Le poste appartient à une autre édition.');}
     if(key==='messages'){ref('volunteers',r.volunteerId);ref('posts',r.postId);if(s.posts.find(p=>p.id===r.postId).editionId!==r.editionId)throw Error('Conversation et poste : éditions différentes.');if(!['nouveau','lu','répondu','clôturé'].includes(r.status)||!Array.isArray(r.entries))throw Error('Conversation invalide.');}
   }
@@ -165,16 +185,19 @@ export function validate(s){
 export function publicData(s){
   // Explicit allowlists: private data never leaves the server via this endpoint.
   const pick=(r,keys)=>Object.fromEntries(keys.filter(k=>r[k]!==undefined).map(k=>[k,r[k]]));
-  const postIds=new Set(s.posts.filter(p=>p.publicVisible).map(p=>p.id)),assignedVolunteerIds=new Set(s.assignments.filter(a=>postIds.has(a.postId)).map(a=>a.volunteerId));
-  const volunteers=s.volunteers.filter(v=>v.active&&assignedVolunteerIds.has(v.id)).map(v=>pick(v,['id','firstName','lastName','editionIds','active']));
+  const postIds=new Set(s.posts.filter(p=>p.publicVisible).map(p=>p.id)),assignedVolunteerIds=new Set(s.assignments.filter(a=>postIds.has(a.postId)&&canPublish(s.volunteers.find(v=>v.id===a.volunteerId),a.editionId)).map(a=>a.volunteerId));
+  const volunteers=s.volunteers.filter(v=>v.publicVisible===true&&v.active&&assignedVolunteerIds.has(v.id)).map(v=>({
+    ...pick(v,['id','firstName','lastName','active','publicVisible']),
+    editionIds:[...new Set(s.assignments.filter(a=>a.volunteerId===v.id && postIds.has(a.postId) && canPublish(v,a.editionId)).map(a=>a.editionId))]
+  }));
   const ids=new Set(volunteers.map(v=>v.id)),branding=s.settings?.branding||{},publicBranding={};
   for(const key of ['primaryColor','secondaryColor'])if(validBrandColor(branding[key]))publicBranding[key]=branding[key];
   if(validBrandLogo(branding.logo))publicBranding.logo=branding.logo;
-  return {schemaVersion:3,editions:s.editions.map(r=>pick(r,['id','season','year','name','date','site','lat','lng'])),courses:s.courses.map(r=>pick(r,['id','editionId','name','distance','gain','loss','departureTime','firstDuration','lastDuration','intermediateTimes','volunteerLeadMinutes','volunteerTailMinutes','color','visible','source','geojson'])),volunteers,
-    assignments:s.assignments.filter(a=>ids.has(a.volunteerId)&&postIds.has(a.postId)).map(r=>pick(r,['id','volunteerId','postId','editionId','date','endDate','start','end','instructions'])),
-    posts:s.posts.filter(r=>r.publicVisible).map(r=>pick(r,['id','editionId','number','postType','name','lat','lng','date','endDate','start','end','timeSlots','required','equipmentNeeds','equipmentNeeded','instructions','courseIds','publicVisible'])),
+  return {schemaVersion:3,editions:s.editions.map(r=>pick(r,['id','season','year','name','date','site','lat','lng','registration'])),courses:s.courses.map(r=>pick(r,['id','editionId','name','distance','gain','loss','departureTime','firstDuration','lastDuration','intermediateTimes','volunteerLeadMinutes','volunteerTailMinutes','color','visible','source','geojson'])),volunteers,
+    assignments:s.assignments.filter(a=>ids.has(a.volunteerId)&&postIds.has(a.postId)&&canPublish(s.volunteers.find(v=>v.id===a.volunteerId),a.editionId)).map(r=>pick(r,['id','volunteerId','postId','editionId','date','endDate','start','end','instructions'])),
+    posts:s.posts.filter(r=>r.publicVisible).map(r=>pick(r,['id','editionId','number','postType','name','lat','lng','date','endDate','start','end','timeSlots','required','instructions','courseIds','publicVisible','publicContactName','publicContactPhone'])),
     aidStations:s.aidStations.filter(r=>r.visible).map(r=>pick(r,['id','editionId','number','name','lat','lng','courseIds','km','information','start','end','visible'])),
-    mapElements:[...s.mapElements.filter(r=>r.visible).map(r=>pick(r,['id','editionId','name','kind','lat','lng','geometry','courseIds','visible'])),...s.editions.flatMap(e=>(s.operations?.[e.id]?.signs||[]).map(p=>({id:`sign-${e.id}-${p.id}`,editionId:e.id,name:p.label,kind:'panneau',lat:Number(p.lat),lng:Number(p.lng),visible:true})).filter(coordinates))],owners:[],parcels:[],equipment:[],equipmentTypes:s.equipmentTypes.map(r=>pick(r,['id','name','equipmentGroup'])),providerTypes:s.providerTypes.map(r=>pick(r,['id','name'])),providers:s.providers.filter(r=>coordinates(r)&&normalize(`${r.typeId} ${s.providerTypes.find(t=>t.id===r.typeId)?.name}`).includes('photo')).map(r=>pick(r,['id','company','typeId','lat','lng'])),messages:[],settings:Object.keys(publicBranding).length?{branding:publicBranding}:{}};
+    mapElements:s.mapElements.filter(r=>r.visible).map(r=>pick(r,['id','editionId','name','kind','lat','lng','geometry','courseIds','visible'])),owners:[],parcels:[],equipment:[],volunteerDirectory:[],equipmentTypes:[],providerTypes:s.providerTypes.map(r=>pick(r,['id','name'])),providers:s.providers.filter(r=>coordinates(r)&&normalize(`${r.typeId} ${s.providerTypes.find(t=>t.id===r.typeId)?.name}`).includes('photo')).map(r=>pick(r,['id','company','typeId','lat','lng'])),messages:[],settings:{...(s.settings?.eventName?{eventName:s.settings.eventName}:{}),...(Object.keys(publicBranding).length?{branding:publicBranding}:{}),...(s.settings?.association?.name?{association:pick(s.settings.association,['name','contact'])}:{})}};
 }
 export function migrate(raw,seed){
   if(raw?.schemaVersion===3){const next=structuredClone(raw);for(const key of ['equipment','providers'])for(const record of next[key]||[])delete record.editionId;return validate(next);}

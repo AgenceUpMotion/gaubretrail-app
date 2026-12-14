@@ -127,5 +127,11 @@ export function createMapHost() {
       for (const overlay of overlays) overlay.mount();
       if (camera) real[camera[0]](...camera.slice(1));
     },
+    dispose() {
+      for (const event of events) real?.off(...event.args);
+      for (const overlay of [...overlays]) overlay.remove();
+      events.length = 0; sources.clear(); layers.clear(); images.clear();
+      real = null; library = null;
+    },
   };
 }

@@ -2,7 +2,7 @@ import './dom-environment.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fireEvent } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 import { startPortal } from '../portal.js';
 import { publicState } from '../server/public-state.mjs';
 import { seedState } from './helpers.mjs';
@@ -11,6 +11,8 @@ test('Public home hides the wrapped map and searches published missions in eithe
   history.replaceState(null, '', '/');
   localStorage.clear();
   const state = seedState();
+  state.settings.eventName = 'Les foulées du lac';
+  state.settings.association = { name: 'Club du lac', contact: 'club@example.org' };
   const [summer, winter] = state.editions;
   state.volunteers = [
     { id: 'visible', firstName: 'René', lastName: 'Dupont', active: true, publicVisible: true },
@@ -32,8 +34,11 @@ test('Public home hides the wrapped map and searches published missions in eithe
     throw Error(`Unexpected fetch: ${url}`);
   };
   try {
-    await startPortal({ loadMap: () => { mapLoads++; throw Error('Unexpected map load'); } });
+    await act(async () => { await startPortal({ loadMap: () => { mapLoads++; throw Error('Unexpected map load'); } }); });
     assert.equal(mapLoads, 0);
+    assert.equal(document.title, 'Les foulées du lac · Kelpost');
+    assert.match(document.querySelector('.portal-brand').textContent, /Kelpost/);
+    assert.match(document.querySelector('.public-hero h1').textContent, /Les foulées du lac/);
     assert.equal(document.getElementById('portal').hidden, false);
     assert.equal(window.getComputedStyle(document.querySelector('.workspace')).display, 'none');
     assert.equal(window.getComputedStyle(document.querySelector('.topbar')).display, 'none');
@@ -44,7 +49,7 @@ test('Public home hides the wrapped map and searches published missions in eithe
       assert.match(document.getElementById('portalResults').textContent, /Parking/);
     }
     fireEvent.input(input, { target: { value: 'Secret' } });
-    assert.equal(document.querySelectorAll('.public-person').length, 1);
+    assert.equal(document.querySelectorAll('.public-person').length, 0);
     fireEvent.change(document.getElementById('publicEdition'), { target: { value: winter.id } });
     assert.match(document.getElementById('portalResults').textContent, /Aucune mission publiée pour cette édition/);
     fireEvent.change(document.getElementById('publicEdition'), { target: { value: summer.id } });

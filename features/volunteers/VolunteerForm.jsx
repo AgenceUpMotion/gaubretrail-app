@@ -1,13 +1,15 @@
 'use client';
 import React, { useState } from 'react';
 import Modal from '../../components/ui/Modal';
+import AvailabilityEditor from '../../components/ui/AvailabilityEditor';
+import { participationDetails } from '../../lib/participation.mjs';
 import { normalize } from '../../domain.js';
 import { assignmentHours, editionIds, saveVolunteer, volunteerName } from './model.mjs';
 
 export default function VolunteerForm({ initial, state, editionId, onSave, onClose, getSnapshot, organizationMember = false }) {
   const [base] = useState(state);
   const [draft, setDraft] = useState(() => ({
-    firstName: '', lastName: '', phone: '', email: '', notes: '', active: true,
+    firstName: '', lastName: '', phone: '', email: '', notes: '', active: true, publicVisible: false,
     organizationMember,
     ...initial, ...(!organizationMember ? { editionIds: initial.id ? editionIds(state, initial) : [editionId] } : {}),
   }));
@@ -18,6 +20,9 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
   const suggestions = !draft.id && terms.some(term => term.length >= 2)
     ? state.volunteers.filter(volunteer => terms.every(term => normalize(`${volunteer.firstName} ${volunteer.lastName} ${volunteer.phone || ''} ${volunteer.email || ''}`).includes(term))).slice(0, 6) : [];
   const assignments = state.assignments.filter(a => a.volunteerId === draft.id).sort((a, b) => b.date.localeCompare(a.date));
+  const participation = participationDetails(draft, editionId);
+  const updateParticipation = (key, value) => update('participations', { ...draft.participations, [editionId]: { ...participation, [key]: value } });
+  const missionTypes = [...new Set(state.posts.filter(post => post.editionId === editionId).map(post => post.postType || 'Commissaire'))];
 
   async function submit(event) {
     event.preventDefault();
@@ -41,16 +46,19 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
                 value={draft[key]} onChange={event => update(key, event.target.value)} />
             </label>)}
           <label>Notes privées<textarea name="notes" rows={3} value={draft.notes} onChange={event => update('notes', event.target.value)}/></label>
-          {[['active', organizationMember ? 'Actif dans l’équipe organisation' : 'Actif']].map(([key, title]) =>
+          {[['active', organizationMember ? 'Actif dans l’équipe organisation' : 'Actif'], ['publicVisible', 'Le bénévole autorise la publication de son nom et de ses missions']].map(([key, title]) =>
             <label className="org-check" key={key}><input type="checkbox" name={key} checked={Boolean(draft[key])} onChange={event => update(key, event.target.checked)}/>{title}</label>)}
         </div>
+        <label className="org-check"><input type="checkbox" disabled={!draft.publicVisible} checked={draft.publicVisible === true && (participation.publicVisible ?? !Object.values(draft.participations || {}).some(p => p.publicVisible !== undefined))} onChange={event => updateParticipation('publicVisible', event.target.checked)}/>Accord de publication pour cette édition</label>
+        <AvailabilityEditor date={state.editions.find(e => e.id === editionId)?.date || ''} value={participation.availabilitySlots || []} onChange={slots => updateParticipation('availabilitySlots', slots)} disabled={busy}/>
+        <fieldset><legend>Souhaits pour cette édition</legend>{missionTypes.map(type => <label className="org-check" key={type}><input type="checkbox" checked={(participation.missionTypes || []).includes(type)} onChange={event => updateParticipation('missionTypes', event.target.checked ? [...(participation.missionTypes || []), type] : (participation.missionTypes || []).filter(item => item !== type))}/>{type}</label>)}<label>Nom du binôme<input value={participation.friend?.name || ''} onChange={event => updateParticipation('friend', event.target.value ? { name: event.target.value } : null)}/></label></fieldset>
         {suggestions.length > 0 && <section className="volunteer-suggestions"><h3>Fiches déjà présentes dans l’annuaire</h3>
           {suggestions.map(volunteer => <button type="button" key={volunteer.id} onClick={() => setDraft({ ...volunteer, phone: volunteer.phone || '', email: volunteer.email || '', notes: volunteer.notes || '', ...(!organizationMember ? { editionIds: [...new Set([...editionIds(state, volunteer), editionId])] } : {}) })}>
             {volunteerName(volunteer)} · Utiliser cette fiche
           </button>)}
         </section>}
       </fieldset>
-      {draft.application && <section className="volunteer-application"><h3>Demande d’inscription</h3><p>Reçue le {new Date(draft.application.submittedAt).toLocaleString('fr-FR')}.</p><dl>{draft.application.availability && <><dt>Disponibilités</dt><dd>{draft.application.availability}</dd></>}{draft.application.missionTypes?.length > 0 && <><dt>Types de mission</dt><dd>{draft.application.missionTypes.join(' · ')}</dd></>}{draft.application.missions?.length > 0 && <><dt>Missions souhaitées</dt><dd>{draft.application.missions.map(mission => `${mission.number} · ${mission.name}`).join(' · ')}</dd></>}{draft.application.preference && <><dt>Autre envie</dt><dd>{draft.application.preference}</dd></>}{draft.application.friend?.name && <><dt>Avec un copain</dt><dd>{draft.application.friend.name}</dd></>}{draft.application.notes && <><dt>Message</dt><dd>{draft.application.notes}</dd></>}</dl></section>}
+      {(participation.availability || participation.notes) && <section className="volunteer-application"><h3>Demande pour cette édition</h3><p>{participation.availability}</p><p>{participation.notes}</p></section>}
       {draft.id && <section><h3>Participations et postes</h3><ul>
         {assignments.map(assignment => <li key={assignment.id}>{state.editions.find(e => e.id === assignment.editionId)?.name} · {assignment.date} · {assignmentHours(assignment)} → {state.posts.find(p => p.id === assignment.postId)?.name}</li>)}
         {(draft.history || []).map((entry, index) => <li key={index}>{entry.year} · {entry.role} · {entry.location} (historique importé)</li>)}

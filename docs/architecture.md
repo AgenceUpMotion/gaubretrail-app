@@ -43,7 +43,7 @@ Une erreur de sauvegarde conserve le dernier snapshot confirmé. Deux écritures
 
 Le bootstrap principal appelle maintenant `startPortal` explicitement. Il ne dépend plus d’un effet de bord lors de l’import ni d’un indicateur global `window`. Un démarrage est partagé par conteneur lors du rejeu des effets de Strict Mode.
 
-La durée de vie complète de la carte et des autres écrans historiques n’est pas encore gérée par React. Tant que cette migration reste ouverte, conserver une seule route applicative et éviter de remonter l’ensemble du shell à chaque navigation. Le démontage complet des listeners et objets de carte appartient à la prochaine étape de l’adaptateur cartographique.
+L’adaptateur dispose maintenant les racines React, les observateurs, les événements de la carte et la carte WebGL lors du démontage réel du shell. Le rejeu des effets Strict Mode conserve le même démarrage. Les autres formulaires historiques restent à migrer ; conserver une seule route applicative tant que cette transition est ouverte.
 
 ## Contrat API conservé
 
@@ -56,14 +56,14 @@ La durée de vie complète de la carte et des autres écrans historiques n’est
 | `GET /api/state` | Document complet et révision ; connexion obligatoire |
 | `PUT /api/state` | Validation et sauvegarde ; connexion, origine autorisée et révision obligatoires |
 
-Le serveur expose uniquement la capacité `state`, comme l’ancienne API PHP. La gestion de plusieurs comptes, les candidatures et la messagerie ne sont pas implémentées par cette étape et restent masquées. Les sessions durent 12 heures ; changer le hash ou l’identifiant configuré les invalide.
+Le serveur expose les capacités `state`, `applications`, `accounts`, `backups` et `audit`. Les candidatures sont séparées du planning et leur validation est transactionnelle. Les comptes nominatifs ont les rôles organisateur ou administrateur ; le compte configuré par environnement sert de secours. Les sessions durent 12 heures et les changements de compte les invalident. La messagerie reste masquée. Voir [la mise à jour de l’organisation](ameliorations-organisation.md).
 
 La publication exige un bénévole actif ayant autorisé la visibilité de ses missions et un poste public. Le formulaire React rend cette autorisation explicite. Les fichiers privés d’initialisation ne sont plus copiés dans `public/`.
 
 ## Prochaines migrations
 
 1. Affectations et postes : déplacer leurs sélecteurs hors de `organization.js`, conserver calculs de couverture, chevauchements et horaires.
-2. Accueil / connexion et navigation : remplacer la lecture de `index.html` et le shell historique par la composition React.
+2. L’accueil, la connexion, le tableau de bord, les candidatures, les comptes, les sauvegardes et le journal sont maintenant des composants React dans `features/portal/` et `features/organization/`. Le shell cartographique reste extrait de `index.html`.
 3. Parcours, logistique et propriétaires : composants par fonctionnalité, formulaires réutilisables et même repository.
 4. Carte : composant à référence de conteneur, initialisation explicite, `map.remove()` et nettoyage des événements au démontage.
 5. Retirer les fonctions historiques devenues inutiles et les CSS associés, après vérification des usages depuis les autres écrans.

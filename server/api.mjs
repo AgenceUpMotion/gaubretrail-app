@@ -1,54 +1,26 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { missionScope, personalMission } from './missions.mjs';
+import { njukoVault } from './njuko-vault.mjs';
+import { feedConfiguration, fetchFeed, normalizeSettings, serverSettings } from './feeds.mjs';
+import { createClubs } from './clubs.mjs';
 import { getStorage } from './state-storage.mjs';
-import { validPasswordHash, verifyPassword } from './passwords.mjs';
+import { hashPassword, validPasswordHash, verifyPassword } from './passwords.mjs';
 import { publicState } from './public-state.mjs';
+import { applicationPayload, legacyApplications, reviewState } from './applications.mjs';
 import { HttpError } from './errors.mjs';
+import { stampRaceOperations } from './race-operations.mjs';
 
 const COOKIE = 'gaubretrail_session';
-const headers = {
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'same-origin',
-};
+const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { ...headers, ...extra } });
-
-const applicationText = (data, key, limit, required = false) => {
-  const value = typeof data?.[key] === 'string' ? data[key].trim() : '';
-  if (required && !value) throw new HttpError(422, `Champ obligatoire : ${key}.`);
-  if (value.length > limit) throw new HttpError(422, `Champ trop long : ${key}.`);
-  return value;
+const digest = value => createHash('sha256').update(value).digest('hex');
+const credentials = user => digest(`${user.username}:${user.passwordHash}:${user.version || 0}:${user.role}`);
+const safeUser = user => user ? { id: user.id, username: user.username, name: user.name, role: user.role, active: user.active, version: user.version } : null;
+const revisionOf = value => {
+  if (!/^\d+$/.test(String(value ?? '')) || !Number.isSafeInteger(Number(value))) throw new HttpError(428, 'La révision des données est nécessaire.');
+  return Number(value);
 };
-
-function applicationPayload(data, state) {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'Demande d’inscription invalide.');
-  if (applicationText(data, 'website', 200)) return { honeypot: true };
-  if (data.consent !== true) throw new HttpError(422, 'Votre accord est nécessaire pour envoyer cette demande.');
-  const firstName = applicationText(data, 'firstName', 100, true);
-  const lastName = applicationText(data, 'lastName', 100, true);
-  const email = applicationText(data, 'email', 200, true).toLowerCase();
-  const phone = applicationText(data, 'phone', 50);
-  const availability = applicationText(data, 'availability', 2000);
-  const preference = applicationText(data, 'preference', 500);
-  const notes = applicationText(data, 'notes', 2000);
-  const friendVolunteerId = applicationText(data, 'friendVolunteerId', 100);
-  const friendName = applicationText(data, 'friendName', 200);
-  const editionId = applicationText(data, 'editionId', 100, true);
-  const preferredMissionTypes = Array.isArray(data.preferredMissionTypes) ? [...new Set(data.preferredMissionTypes)] : [];
-  if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(422, 'Adresse e-mail invalide.');
-  if (!state.editions.some(edition => edition.id === editionId)) throw new HttpError(422, 'Édition introuvable.');
-  if (preferredMissionTypes.length > 8 || preferredMissionTypes.some(type => typeof type !== 'string' || !type || type.length > 100)) throw new HttpError(422, 'Sélection de missions invalide.');
-  const availableMissionTypes = new Set(state.posts.filter(post => post.editionId === editionId).map(post => post.postType || 'Commissaire'));
-  if (preferredMissionTypes.some(type => !availableMissionTypes.has(type))) throw new HttpError(422, 'Un type de mission sélectionné est introuvable.');
-  const friendVolunteer = friendVolunteerId ? state.volunteers.find(volunteer => volunteer.id === friendVolunteerId) : null;
-  if (friendVolunteerId && !friendVolunteer) throw new HttpError(422, 'Le bénévole choisi est introuvable.');
-  return { firstName, lastName, email, phone, availability, preference, notes, editionId, missionTypes: preferredMissionTypes, friend: friendVolunteer ? { volunteerId: friendVolunteer.id, name: `${friendVolunteer.firstName} ${friendVolunteer.lastName}`.trim() } : friendName ? { name: friendName } : null };
-}
-
-const applicationDetails = application => ({
-  submittedAt: new Date().toISOString(), editionId: application.editionId,
-  availability: application.availability, preference: application.preference,
-  notes: application.notes, missionTypes: application.missionTypes, friend: application.friend,
-});
+const passwordValid = password => typeof password === 'string' && password.length >= 12 && password.length <= 256;
 
 export async function readJson(request, limit = 12 * 1024 * 1024) {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Un corps JSON est nécessaire.');
@@ -68,97 +40,163 @@ export async function readJson(request, limit = 12 * 1024 * 1024) {
   catch { throw new HttpError(400, 'Corps JSON invalide.'); }
 }
 
-export function createApi({ storage = getStorage, env = process.env } = {}) {
+export function createApi({ storage = getStorage, env = process.env, clubs = null, readNjuko = fetchFeed } = {}) {
   return async function handle(request, route) {
     try {
-      const db = await storage();
-      const username = env.GAUBRE_ADMIN_USERNAME || 'organisation';
-      const hash = env.GAUBRE_ADMIN_PASSWORD_HASH;
-      const configured = validPasswordHash(hash);
-      const credentialHash = createHash('sha256').update(`${username}:${hash || ''}`).digest('hex');
-      const token = request.headers.get('cookie')?.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
-      const admin = configured && await db.hasSession(token, credentialHash);
-      const method = request.method;
-      const secure = env.NODE_ENV === 'production';
-      const cookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`;
-
-      if (!['GET', 'HEAD'].includes(method)) {
-        const expected = env.GAUBRE_APP_ORIGIN || (secure ? '' : new URL(request.url).origin);
+      if(env.GAUBRE_CLUB_DOMAIN) clubs ||= createClubs(env);
+      const club=clubs?.resolveHost((request.headers.get('host') || new URL(request.url).host).toLowerCase());
+      const method = request.method, secure = env.NODE_ENV === 'production';
+      if (!['GET','HEAD'].includes(method)) {
+        const expected = club?.origin || env.GAUBRE_APP_ORIGIN || (secure ? '' : new URL(request.url).origin);
         if (!expected || request.headers.get('origin') !== expected) throw new HttpError(403, 'Origine de la requête non autorisée.');
       }
-      if (route === 'session' && method === 'GET') {
-        return json({ available: true, configured, admin, capabilities: ['state', 'applications'], user: admin ? { id: 'primary', name: env.GAUBRE_ADMIN_NAME || 'Organisation', role: 'organizer' } : null });
+      if (club && !club.dbid) {
+        if (route==='session' && method==='GET') return json({activation:true});
+        if (route==='activate' && method==='POST') { await clubs.activate(club,await readJson(request,4096));return json({ok:true},201); }
+        throw new HttpError(403,'Activez votre espace.');
       }
+      const db = club ? clubs.storage(club) : await storage();
+      const primary = { id: 'primary', username: env.GAUBRE_ADMIN_USERNAME || 'organisation', name: env.GAUBRE_ADMIN_NAME || 'Organisation', passwordHash: env.GAUBRE_ADMIN_PASSWORD_HASH, role: 'admin', active: true, version: 0 };
+      const configured = !club && validPasswordHash(primary.passwordHash);
+      const token = request.headers.get('cookie')?.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
+      const session = await db.session(token);
+      const account = session?.userId === 'primary' ? (configured ? primary : null) : session ? await db.findUser(session.userId) : null;
+      const user = account?.active && session?.credentialHash === credentials(account) ? account : null;
+      const actor = user ? { id: user.id, name: user.name } : null;
+      const cookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`;
+
+      if (route === 'session' && method === 'GET') return json({ available: true, ...(club?{independent:true}:{}), configured: Boolean(club || configured), admin: Boolean(user), capabilities: ['state', 'applications', 'accounts', 'backups', 'audit', ...(env.GAUBRE_NJUKO_SYNC==='1'?['njuko-sync']:[]), ...(clubs && !club && user?.role==='admin'?['clubs']:[])], user: safeUser(user) });
       if (route === 'public' && method === 'GET') {
         const document = await db.read();
         return json({ revision: document.revision, state: publicState(document.state) });
       }
       if (route === 'applications' && method === 'POST') {
-        const application = applicationPayload(await readJson(request, 8192), (await db.read()).state);
-        // Bots receive a successful response but never create a record.
+        const application = applicationPayload(await readJson(request, 16384), (await db.read()).state);
         if (application.honeypot) return json({ ok: true }, 201);
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const document = await db.read();
-          const duplicate = document.state.volunteers.find(volunteer => String(volunteer.email || '').trim().toLowerCase() === application.email);
-          const details = applicationDetails(application);
-          if (duplicate) {
-            const editionIds = Array.isArray(duplicate.editionIds) ? duplicate.editionIds : document.state.editions.map(edition => edition.id);
-            if (editionIds.includes(application.editionId)) return json({ ok: true, alreadyRegistered: true });
-            const next = structuredClone(document.state);
-            const volunteer = next.volunteers.find(item => item.id === duplicate.id);
-            volunteer.editionIds = [...new Set([...editionIds, application.editionId])];
-            if (!volunteer.phone && application.phone) volunteer.phone = application.phone;
-            volunteer.application = details;
-            volunteer.applicationHistory = [...(volunteer.applicationHistory || []), details];
-            if (!volunteer.active) volunteer.applicationPending = true;
-            try {
-              const result = await db.save(next, document.revision);
-              return json({ ok: true, addedToEdition: true, revision: result.revision }, 201);
-            } catch (error) {
-              if (error instanceof HttpError && error.status === 409 && attempt < 2) continue;
-              throw error;
-            }
-          }
-          const volunteer = {
-            id: randomUUID(), firstName: application.firstName, lastName: application.lastName,
-            email: application.email, phone: application.phone, editionIds: [application.editionId], active: false,
-            applicationPending: true,
-            application: details, applicationHistory: [details],
-          };
-          try {
-            const result = await db.save({ ...document.state, volunteers: [...document.state.volunteers, volunteer] }, document.revision);
-            return json({ ok: true, revision: result.revision }, 201);
-          } catch (error) {
-            if (error instanceof HttpError && error.status === 409 && attempt < 2) continue;
-            throw error;
-          }
-        }
+        await db.consumeRateLimit('applications:global', 300, 15 * 60 * 1000);
+        await db.consumeRateLimit(`applications:email:${digest(application.email)}`, 3, 60 * 60 * 1000);
+        await db.submitApplication(application);
+        // Identical response for existing contacts, new contacts and duplicates.
+        return json({ ok: true }, 201);
       }
       if (route === 'login' && method === 'POST') {
-        if (!configured) throw new HttpError(503, 'Le compte organisateur doit être configuré sur le serveur.');
         const data = await readJson(request, 4096);
-        await db.consumeLoginAttempt('organizer');
-        const valid = await verifyPassword(data?.password, hash);
-        if (!valid || data?.username !== username) throw new HttpError(401, 'Identifiant ou mot de passe incorrect.');
-        await db.clearLoginAttempts('organizer');
+        const username = typeof data?.username === 'string' ? data.username.trim().toLowerCase().slice(0, 200) : '';
+        const attemptKey = `account:${digest(username)}`;
+        await db.consumeRateLimit('login:global', 100, 15 * 60 * 1000);
+        await db.consumeLoginAttempt(attemptKey);
+        const candidate = configured && username === primary.username.toLowerCase() ? primary : await db.findUserByUsername(username);
+        const valid = await verifyPassword(data?.password, candidate?.passwordHash || (club ? undefined : primary.passwordHash));
+        if (!candidate?.active || !valid) {
+          if (!club && !configured && !candidate) throw new HttpError(503, 'Le compte organisateur doit être configuré sur le serveur.');
+          throw new HttpError(401, 'Identifiant ou mot de passe incorrect.');
+        }
+        await db.clearLoginAttempts(attemptKey);
         await db.deleteSession(token);
-        return json({ ok: true }, 200, { 'Set-Cookie': cookie(await db.createSession(credentialHash), 43200) });
+        return json({ ok: true }, 200, { 'Set-Cookie': cookie(await db.createSession(credentials(candidate), candidate.id), 43200) });
       }
-      if (['state', 'logout'].includes(route) && !admin) throw new HttpError(401, 'Connexion administrateur nécessaire.');
+      if(route==='my-mission' && ['GET','POST'].includes(method)){
+        const key=request.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+        if(!key)throw new HttpError(403,'Lien privé nécessaire.');
+        if(method==='POST')await db.consumeRateLimit('reply:'+digest(key),20,60000);
+        return json(await personalMission(db,key,method==='POST'?await readJson(request,1024):null));
+      }
+      if (!user) throw new HttpError(401, 'Connexion administrateur nécessaire.');
+      if(route==='volunteer-link' && ['POST','DELETE'].includes(method)){
+        const {volunteerId,editionId}=await readJson(request,2048)||{};
+        if(typeof volunteerId!=='string'||typeof editionId!=='string')throw new HttpError(422,'Sélection invalide.');
+        if(method==='DELETE'){await db.revokeVolunteerLinks(volunteerId,editionId,actor);return json({ok:true});}
+        missionScope((await db.read()).state,volunteerId,editionId);
+        return json(await db.createVolunteerLink(volunteerId,editionId,actor),201);
+      }
+      if ((route==='feeds' && method==='GET') || route==='feeds/config') {
+        const params=new URL(request.url).searchParams;
+        const edition=params.get('edition');
+        if(params.get('source')!=='njuko') throw new HttpError(404,'Source inconnue.');
+        if(!(await db.read()).state.editions.some(e=>e.id===edition))throw new HttpError(422,'Édition introuvable.');
+        const scope=club?'club:'+club.slug:'main';
+        const fixed=serverSettings(env,scope,edition);
+        const vault=fixed?null:njukoVault(env,club?'club:'+club.dbid:'main',edition);
+        if(route==='feeds/config'){
+          if(user.role!=='admin')throw new HttpError(403,'Connexion réservée aux administrateurs.');
+          if(method==='GET')return json({managed:Boolean(fixed),editable:Boolean(vault),connected:Boolean(fixed||vault?.read())});
+          if(!vault)throw new HttpError(403,'Configuration gérée sur le serveur.');
+          if(method==='DELETE'){vault.clear();return json({ok:true});}
+          if(method!=='PUT')throw new HttpError(405,'Méthode non disponible.');
+          await db.consumeRateLimit('connect:njuko:'+user.id,5,60000);
+          const input=normalizeSettings(await readJson(request,16384));
+          const result=await readNjuko(feedConfiguration(env,scope,edition,input));
+          vault.save(input);
+          return json(result);
+        }
+        await db.consumeRateLimit('feed:njuko:'+user.id,12,60000);
+        return json(await readNjuko(feedConfiguration(env,scope,edition,vault?.read())));
+      }
+      if (route==='clubs' && clubs && !club && user.role==='admin') {
+        if(method==='GET')return json({clubs:clubs.list()});
+        if(method==='POST')return json(clubs.invite((await readJson(request,1024))?.slug),201);
+      }
+      if (route.startsWith('backups/') && user.role!=='admin') throw new HttpError(403,'Sauvegardes privées réservées aux administrateurs.');
       if (route === 'logout' && method === 'POST') {
         await db.deleteSession(token);
         return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
       }
       if (route === 'state' && method === 'GET') return json(await db.read());
       if (route === 'state' && method === 'PUT') {
-        const revision = request.headers.get('if-match');
-        if (!/^\d+$/.test(revision || '') || !Number.isSafeInteger(Number(revision))) throw new HttpError(428, 'La révision des données est nécessaire.');
-        return json(await db.save(await readJson(request), Number(revision)));
+        const incoming=await readJson(request),revision=revisionOf(request.headers.get('if-match'));
+        return json(await db.save(stampRaceOperations((await db.read()).state,incoming,actor),revision,actor));
       }
-      throw new HttpError(['session', 'login', 'logout', 'state', 'public', 'applications'].includes(route) ? 405 : 404, 'Point d’accès ou méthode non disponible.');
+      if (route === 'applications' && method === 'GET') {
+        const editionId = new URL(request.url).searchParams.get('editionId');
+        const document = await db.read();
+        return json({ applications: [...await db.listApplications(), ...legacyApplications(document.state)].filter(a => !editionId || a.editionId === editionId), revision: document.revision });
+      }
+      if (route === 'applications/review' && method === 'POST') {
+        const data = await readJson(request, 4096), document = await db.read();
+        const revision = revisionOf(data?.revision);
+        if (revision !== document.revision) throw new HttpError(409, 'Les données ont changé. Rechargez les candidatures.');
+        if (!['accepted', 'rejected'].includes(data.decision)) throw new HttpError(422, 'Décision invalide.');
+        const application = [...await db.listApplications(), ...legacyApplications(document.state)].find(a => a.id === data.id);
+        if (!application || application.status !== 'pending') throw new HttpError(409, 'Cette candidature a déjà été traitée.');
+        const next = reviewState(document.state, application, data.decision);
+        return json(application.legacyVolunteerId ? await db.save(next, revision, actor, `application.${data.decision}`) : await db.reviewApplication({ ...application, status: data.decision, reviewedAt: new Date().toISOString(), reviewedBy: user.id }, next, revision, actor));
+      }
+      if (route === 'audit' && method === 'GET') return json({ entries: await db.listAudit() });
+      if (route === 'backups' && method === 'GET') return json({ backups: await db.listBackups() });
+      if (route.startsWith('backups/') && method === 'GET') return json({ state: await db.readBackup(route.slice(8)) });
+      if (route === 'backups/restore' && method === 'POST') {
+        if (user.role !== 'admin') throw new HttpError(403, 'Seul un administrateur peut restaurer les données.');
+        const data = await readJson(request, 4096);
+        return json(await db.save(await db.readBackup(data?.id), revisionOf(data?.revision), actor, 'backup.restore'));
+      }
+      if (route === 'users') {
+        if (user.role !== 'admin') throw new HttpError(403, 'Accès administrateur nécessaire pour gérer les comptes.');
+        if (method === 'GET') return json({ users: [...(club?[]:[safeUser(primary)]), ...(await db.listUsers()).map(safeUser)] });
+        if (['POST', 'PUT'].includes(method)) {
+          const data = await readJson(request, 8192);
+          const existing = method === 'PUT' ? await db.findUser(data?.id) : null;
+          if (method === 'PUT' && !existing) throw new HttpError(404, 'Compte nominatif introuvable.');
+          const username = String(data?.username || '').trim().toLowerCase(), name = String(data?.name || '').trim();
+          if (!/^[a-z0-9@._+\-]{3,200}$/.test(username) || (!club && username === primary.username.toLowerCase())) throw new HttpError(422, 'Identifiant indisponible ou invalide.');
+          if (!name || name.length > 120 || !['admin', 'organizer'].includes(data.role) || typeof data.active !== 'boolean') throw new HttpError(422, 'Compte invalide.');
+          if ((!existing || data.password) && !passwordValid(data.password)) throw new HttpError(422, 'Le mot de passe doit contenir entre 12 et 256 caractères.');
+          if(club && existing?.id===user.id && (!data.active || data.role!=='admin'))throw new HttpError(422,'Un autre administrateur doit modifier votre rôle.');
+          const record = { id: existing?.id || randomUUID(), username, name, role: data.role, active: data.active, version: data.version, passwordHash: data.password ? await hashPassword(data.password) : existing.passwordHash };
+          return json({ user: safeUser(await db.saveUser(record, actor)) }, existing ? 200 : 201);
+        }
+      }
+      if (route === 'account' && method === 'PUT') {
+        if (user.id === 'primary') throw new HttpError(422, 'Le compte de secours se configure sur le serveur. Créez un compte nominatif dans Utilisateurs.');
+        const data = await readJson(request, 4096);
+        if (!await verifyPassword(data?.currentPassword, user.passwordHash)) throw new HttpError(401, 'Mot de passe actuel incorrect.');
+        if (!passwordValid(data?.password)) throw new HttpError(422, 'Le mot de passe doit contenir entre 12 et 256 caractères.');
+        await db.saveUser({ ...user, passwordHash: await hashPassword(data.password) }, actor);
+        return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
+      }
+      throw new HttpError(['session', 'login', 'logout', 'state', 'public', 'applications', 'users', 'account', 'audit', 'backups'].includes(route) ? 405 : 404, 'Point d’accès ou méthode non disponible.');
     } catch (error) {
       if (!(error instanceof HttpError)) console.error('GaubreTrail API:', error.message);
-      return json({ error: error instanceof HttpError ? error.message : 'Le serveur ne peut pas traiter la demande.' }, error instanceof HttpError ? error.status : 500);
+      return json({ error: error instanceof HttpError ? error.message : 'Le serveur ne peut pas traiter la demande.' }, error instanceof HttpError ? error.status : 500, error?.status === 429 ? { 'Retry-After': '900' } : {});
     }
   };
 }

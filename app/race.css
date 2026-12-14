@@ -1,0 +1,43 @@
+.race-feature-intro { padding: 24px 0; max-width: 900px; }
+.race-feature-intro h1 { margin: 8px 0; font-size: clamp(25px, 3vw, 36px); letter-spacing: -.025em; }
+.race-feature-intro p { color: var(--gt-muted); line-height: 1.65; }
+.race-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0; }
+.race-section-heading { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+.race-section-heading h2 { margin: 0; }
+.race-incident { margin-top: 16px; padding: 18px; border: 1px solid var(--gt-line); border-left: 5px solid var(--gt-magenta); border-radius: 12px; }
+.race-incident.severity-urgent { border-left-color: #ba2929; }
+.race-incident header, .race-post header { display: flex; justify-content: space-between; align-items: start; gap: 14px; flex-wrap: wrap; }
+.race-incident header span, .race-post small { font-size: 12px; color: var(--gt-muted); }
+.race-incident p, .race-task p { white-space: pre-wrap; }
+.race-post { border-bottom: 1px solid var(--gt-line); padding: 18px 0; }
+.race-post h3 { margin: 8px 0; }
+.race-attendance { display: flex; align-items: center; gap: 12px; padding: 10px 0; flex-wrap: wrap; }
+.race-attendance > span { flex: 1; min-width: 150px; }
+.race-attendance small { display: block; color: var(--gt-muted); font-size: 12px; }
+.timeline-scroll { overflow-x: auto; padding: 12px 6px 20px 0; }
+.timeline-axis, .timeline-row { display: grid; grid-template-columns: 220px minmax(540px, 1fr); gap: 18px; min-width: 800px; align-items: center; }
+.timeline-axis { height: 40px; font-size: 12px; }
+.timeline-axis > div { position: relative; height: 30px; margin-right: 25px; }
+.timeline-axis small { position: absolute; transform: translateX(-40%); white-space: nowrap; font-size: 10px; }
+.timeline-row { padding: 8px 0; border-bottom: 1px solid #eee; font-size: 13px; }
+.timeline-row > span small { display: block; color: var(--gt-muted); font-size: 11px; }
+.timeline-track { position: relative; min-height: 40px; background: repeating-linear-gradient(90deg,#eee 0,#eee 1px,transparent 1px,transparent 8.33%); margin-right: 25px; }
+.timeline-bar { position: absolute; top: 4px; min-height: 30px; background: #ffdf62; border: 1px solid #8a6b00; border-radius: 6px; color: #181818; }
+.timeline-bar.is-estimated { border-style: dashed; }
+.timeline-bar.is-course { background: #181818; color: #fff; border-color: #181818; }
+.timeline-bar span { display: block; padding: 4px 6px; white-space: nowrap; font-size: 10px; }
+.timeline-track > small { display: block; padding: 8px; }
+.personal-missions { max-width: 860px; margin: 0 auto; padding: 24px 18px; }
+.personal-missions header { border-bottom: 5px solid var(--gt-magenta); margin-bottom: 24px; padding-bottom: 16px; }
+.personal-missions article { background: #fff; border: 1px solid var(--gt-line); padding: 22px; border-radius: 18px; margin: 18px 0; }
+.personal-missions article p { white-space: pre-wrap; }
+.personal-missions .race-actions button { min-height: 44px; }
+.message-preview { padding: 18px; border: 1px solid var(--gt-line); border-radius: 14px; background: #fff; white-space: pre-wrap; }
+.race-recipient-list { max-height: 280px; overflow: auto; display: grid; gap: 8px; padding: 12px; border: 1px solid var(--gt-line); border-radius: 12px; }
+@media (max-width: 800px) {
+  .race-feature-intro { padding: 16px 0; }
+  .race-actions > button { flex: 1 1 180px; min-height: 44px; }
+  .race-incident header, .race-post header { display: block; }
+  .race-post header label { display: block; margin-top: 10px; }
+  .race-attendance > select { flex: 1; min-width: 160px; }
+}

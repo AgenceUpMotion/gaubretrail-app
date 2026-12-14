@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#ffffff" />
-  <title>Gaubre’Trail · Organisation & bénévoles</title>
+  <title>Kelpost · Gestion des bénévoles</title>
   <link rel="stylesheet" href="./styles.css?v=20260911-13" />
   <link rel="stylesheet" href="./organization.css?v=20260910-6" />
   <link rel="stylesheet" href="./volunteer-table.css?v=20260911-25" />
@@ -13,12 +13,12 @@
   <link rel="stylesheet" href="./brand.css?v=20260911-4" />
 </head>
 <body class="portal-view">
-  <div id="portal"><p class="portal-loading" role="status">Chargement de Gaubre’Trail…</p></div>
+  <div id="portal"><p class="portal-loading" role="status">Chargement de Kelpost…</p></div>
   <header class="topbar">
     <div class="view-badge"><span>⛰</span> Carte 3D</div>
     <div class="topbar-brand"><img data-brand-logo src="./assets/logo-gaubretrail.svg" alt="Gaubre’Trail"></div>
     <div class="topbar-actions">
-      <a class="mobile-map-home" href="./index.html">← Accueil</a>
+      <a class="mobile-map-home" href="/">← Accueil</a>
       <button id="managerButton" class="topbar-action manager-action">👥 Gestion du trail</button>
       <button id="planButton" class="topbar-action secondary-action">Plan d'arrivée</button>
     </div>
@@ -62,7 +62,9 @@
       </section>
 
       <section class="panel-section options secondary-options">
-        <div class="section-title"><strong>Fond et décor</strong></div>
+        <div class="section-title"><strong>Vue du terrain</strong></div>
+        <div class="terrain-buttons"><button id="flyFlat">Plan 2D</button><button id="flyRelief">Relief 3D</button><button id="flySite">Départ</button></div>
+        <label class="terrain-scale">Échelle verticale <output id="reliefValue">×4</output><input id="reliefScale" type="range" min="1" max="8" step=".5" value="4"></label>
         <div class="toggles">
           <label><span>Vue satellite</span><input id="satelliteToggle" type="checkbox"></label>
           <label><span>Plan du village</span><input id="eventToggle" type="checkbox" checked></label>
@@ -80,7 +82,7 @@
       <div id="map"></div>
       <button id="mobileMapScrim" class="mobile-map-scrim" type="button" aria-label="Fermer le panneau de la carte" hidden></button>
       <div class="map-title">
-        <span><strong id="routeTitle">42 KM</strong> · GAUBRE'TRAIL</span>
+        <span><strong id="routeTitle">42 KM</strong> · <span id="mapBrand">Kelpost</span></span>
         <h1 id="mapHeading">Les parcours en relief</h1>
       </div>
       <div id="mobileMapSearch" class="volunteer-finder">
@@ -98,7 +100,11 @@
         <span id="drawingHelp">Cliquez pour ajouter des points.</span>
         <div><button id="cancelDrawing" type="button">Annuler</button><button id="finishDrawing" type="button">Terminer</button></div>
       </div>
-      <div class="map-hint">Glisser pour déplacer · molette pour zoomer · clic droit pour pivoter</div>
+      <section id="flight" hidden aria-label="Survol 3D du tracé">
+        <div class="flight-head"><select aria-label="Parcours à survoler" id="flyCourse"></select><output id="flightProgress"></output><button aria-label="Réduire le lecteur" id="flyMin" aria-expanded="true">−</button></div>
+        <div class="flight-scrub"><svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true"><path id="flyGraph" fill="none" stroke="currentColor" stroke-width="2"/></svg><input id="flySlider" aria-label="Distance parcourue en kilomètres" type="range" min="0" step="0.001" value="0"></div>
+        <div class="flight-actions"><button id="flyPlay" aria-pressed="false">▶ Survol</button><select id="flySpeed" aria-label="Vitesse de survol"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select><button id="flyReset">Vue d’ensemble</button></div>
+      </section>
       <button id="menuButton" class="menu-button" aria-label="Afficher les contrôles">⚙ Parcours</button>
       <nav class="mobile-map-dock" aria-label="Actions de la carte">
         <button id="mobileCourses" type="button" aria-label="Choisir les parcours et voir les profils"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></svg><span>Parcours</span></button>

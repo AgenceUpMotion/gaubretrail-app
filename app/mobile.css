@@ -37,7 +37,7 @@
   #orgEditionButton span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #organization .org-main { grid-row: 2; width: 100%; height: auto; min-height: 0; min-width: 0; margin: 0; padding: 16px 14px 24px; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scroll-padding-top: 14px; background: var(--gt-canvas); }
   #orgContent { width: 100%; min-width: 0; }
-  #orgMobileNav { grid-row: 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 5px 8px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--gt-line); background: #fff; box-shadow: 0 -4px 20px #211b4e06; }
+  #orgMobileNav { grid-row: 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 5px 8px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--gt-line); background: #fff; box-shadow: 0 -4px 20px #24231e06; }
   #organization #orgMobileNav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 54px; padding: 6px 2px; border: 0; border-radius: 12px; background: transparent; color: var(--gt-muted); font-size: 10px; font-weight: 750; touch-action: manipulation; }
   #orgMobileNav svg, #orgMobileMenu svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
   #organization #orgMobileNav button[aria-current] { color: var(--gt-indigo); background: var(--gt-soft); }

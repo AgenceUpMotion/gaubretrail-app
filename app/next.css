@@ -8,14 +8,14 @@ body {
   display: contents;
 }
 
-/* Navigation hover follows the purple Gaubre’Trail identity. */
+/* Navigation hover follows the shared Gaubre’Trail identity. */
 #organization #orgNav .nav-item:hover:not(.active) {
   background: rgba(255, 255, 255, .08) !important;
   color: #fff !important;
 }
 
 #organization #orgNav .nav-item:hover:not(.active) .nav-item-icon {
-  color: #f176d8;
+  color: #665000;
 }
 
 /* MapLibre positions markers from the map origin using an inline transform.

@@ -1,4 +1,5 @@
-export const DEFAULT_BRANDING = Object.freeze({primaryColor:'#333399',secondaryColor:'#d900ae'});
+import { eventName } from './lib/event-name.mjs';
+export const DEFAULT_BRANDING = Object.freeze({primaryColor:'#181818',secondaryColor:'#ffcc00'});
 const DEFAULT_LOGO='./assets/logo-gaubretrail.svg';
 const validColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 const validLogo=value=>{
@@ -9,23 +10,33 @@ const validLogo=value=>{
 
 export function brandLogoUrl(settings){
   const logo=settings?.branding?.logo;
-  return validLogo(logo)?logo:DEFAULT_LOGO;
+  return validLogo(logo)?logo:eventName(settings)==='Gaubre’Trail'?DEFAULT_LOGO:'./assets/trail.svg';
 }
 
 export function applyBranding(settings){
-  const branding=settings?.branding||{};
+  const configured=settings?.branding||{};
+  // Upgrade the former stock palette while preserving deliberate custom colors.
+  const branding=configured.primaryColor?.toLowerCase()==='#333399'&&configured.secondaryColor?.toLowerCase()==='#d900ae'?DEFAULT_BRANDING:configured;
   const primary=validColor(branding.primaryColor)?branding.primaryColor:DEFAULT_BRANDING.primaryColor;
   const secondary=validColor(branding.secondaryColor)?branding.secondaryColor:DEFAULT_BRANDING.secondaryColor;
   const root=document.documentElement.style;
   root.setProperty('--gt-indigo',primary);
-  root.setProperty('--gt-indigo-dark',`color-mix(in srgb, ${primary} 48%, #171535)`);
+  root.setProperty('--gt-indigo-dark',`color-mix(in srgb, ${primary} 70%, #000000)`);
   root.setProperty('--gt-magenta',secondary);
-  root.setProperty('--gt-gradient',`linear-gradient(71.32deg, ${primary} -1.7%, ${secondary} 100%)`);
+  root.setProperty('--gt-gradient',`linear-gradient(110deg, ${primary} 0%, color-mix(in srgb, ${primary} 84%, ${secondary}) 100%)`);
   root.setProperty('--gt-gradient-soft',`linear-gradient(135deg, color-mix(in srgb, ${primary} 9%, white), color-mix(in srgb, ${secondary} 9%, white))`);
   root.setProperty('--gt-soft',`color-mix(in srgb, ${primary} 9%, white)`);
-  root.setProperty('--gt-line',`color-mix(in srgb, ${primary} 12%, #e6e1ed)`);
+  root.setProperty('--gt-line',`color-mix(in srgb, ${primary} 12%, #e6e3d9)`);
+  const rgb=secondary.slice(1).match(/../g).map(part=>parseInt(part,16)/255).map(channel=>channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4);
+  const luminance=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+  root.setProperty('--gt-on-accent',luminance>.179?'#181818':'#ffffff');
+  root.setProperty('--gt-accent-ink',`color-mix(in srgb, ${secondary} 40%, #181818)`);
+  const name=eventName(settings);
+  document.title=name+' · Kelpost';
+  const mapBrand=document.getElementById('mapBrand');
+  if(mapBrand)mapBrand.textContent=name;
   const logo=brandLogoUrl(settings);
-  for(const image of document.querySelectorAll('[data-brand-logo]'))image.src=logo;
+  for(const image of document.querySelectorAll('[data-brand-logo]')){image.src=logo;image.alt=name;}
 }
 
 export function applySeasonTheme(season='summer'){
@@ -34,5 +45,5 @@ export function applySeasonTheme(season='summer'){
   document.body.classList.add('edition-summer');
   document.documentElement.dataset.season=winter?'winter':'summer';
   document.documentElement.style.colorScheme='light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#181818');
 }

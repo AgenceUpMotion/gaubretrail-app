@@ -25,4 +25,4 @@ for (const file of ['maplibre-gl-worker.mjs', 'maplibre-gl-shared.mjs']) {
   copyFileSync(join(root, 'node_modules', 'maplibre-gl', 'dist', file), join(publicDirectory, file));
 }
 
-console.log('Ressources Gaubre’Trail synchronisées pour Next.js.');
+console.log('Ressources Kelpost synchronisées pour Next.js.');

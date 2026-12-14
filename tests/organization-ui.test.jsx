@@ -1,0 +1,70 @@
+import './dom-environment.mjs';
+import React from 'react';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanup, render, fireEvent, within, waitFor } from '@testing-library/react';
+import { PublicPortal } from '../features/portal/PublicPortal';
+import { Applications, Backups } from '../features/organization/Views';
+import { createStateStore } from '../lib/state-store.mjs';
+import { createStorage } from '../server/state-storage.mjs';
+import { createApi } from '../server/api.mjs';
+import { publicState } from '../server/public-state.mjs';
+import { hashPassword } from '../server/passwords.mjs';
+import { seedState } from './helpers.mjs';
+
+test('Public registration collects consent and structured availability without exposing a directory', async () => {
+  localStorage.clear(); history.replaceState(null,'','/');
+  const seed=seedState(), storage=createStorage(':memory:',seed);
+  const api=createApi({storage:()=>storage,env:{GAUBRE_APP_ORIGIN:'http://localhost'}});
+  const store=createStateStore(publicState(seed),async()=>{});
+  const repo={store,state:store.getSnapshot(),capabilities:['applications'],request:async(route,method,body)=>{
+    const response=await api(new Request(`http://localhost/api/${route}`,{method,headers:{Origin:'http://localhost','Content-Type':'application/json'},body:JSON.stringify(body)}),route);
+    const result=await response.json();if(!response.ok)throw Error(result.error);return result;
+  }};
+  try {
+    const screen=render(<PublicPortal repo={repo}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Devenir bénévole →'}));
+    const dialog=screen.getByRole('dialog',{name:'Devenir bénévole'});
+    assert.equal(within(dialog).queryByLabelText('Bénévole déjà inscrit'),null);
+    fireEvent.change(within(dialog).getByLabelText('Prénom *'),{target:{value:'Claire'}});
+    fireEvent.change(within(dialog).getByLabelText('Nom *'),{target:{value:'Martin'}});
+    fireEvent.change(within(dialog).getByLabelText('Email *'),{target:{value:'claire@example.test'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'+ Ajouter un créneau'}));
+    fireEvent.change(within(dialog).getByLabelText('Date du créneau 1'),{target:{value:'2026-12-01'}});
+    fireEvent.change(within(dialog).getByLabelText('Début du créneau 1'),{target:{value:'07:00'}});
+    fireEvent.change(within(dialog).getByLabelText('Fin du créneau 1'),{target:{value:'12:00'}});
+    fireEvent.click(within(dialog).getByLabelText(/J’accepte que l’organisation/));
+    assert.equal(within(dialog).getByLabelText(/J’autorise la publication/).checked,false);
+    fireEvent.submit(within(dialog).getByRole('button',{name:'Envoyer ma candidature'}).closest('form'));
+    await waitFor(()=>assert.equal(storage.listApplications().length,1));
+    assert.equal(storage.listApplications()[0].publicVisible,false);
+    assert.deepEqual(storage.listApplications()[0].availabilitySlots,[{date:'2026-12-01',start:'07:00',end:'12:00'}]);
+    assert.equal(storage.read().state.volunteers.length,0);assert.equal(storage.read().revision,1);
+    await waitFor(()=>assert.ok(screen.getByRole('dialog',{name:'Votre demande a bien été reçue'})));
+  } finally {cleanup();storage.close();localStorage.clear();}
+});
+
+test('React application review confirms one edition and reloads persisted state', async () => {
+  const storage=createStorage(':memory:',seedState());
+  const env={GAUBRE_APP_ORIGIN:'http://localhost',GAUBRE_ADMIN_USERNAME:'test',GAUBRE_ADMIN_PASSWORD_HASH:await hashPassword('test-password')};
+  const api=createApi({storage:()=>storage,env});let cookie='';
+  const request=async(route,method='GET',body)=>{const response=await api(new Request(`http://localhost/api/${route}`,{method,headers:{Origin:'http://localhost',Cookie:cookie,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),route.split('?')[0]);if(route==='login')cookie=response.headers.get('set-cookie').split(';')[0];const result=await response.json();if(!response.ok)throw Error(result.error);return result;};
+  const [summer,winter]=storage.read().state.editions;
+  const application={firstName:'Claire',lastName:'Martin',email:'claire@example.test',consent:true};
+  await request('applications','POST',{...application,editionId:summer.id});await request('applications','POST',{...application,editionId:winter.id});await request('login','POST',{username:'test',password:'test-password'});
+  let reloads=0;const repo={request};
+  try {
+    const screen=render(<Applications repo={repo} state={storage.read().state} editionId={summer.id} onReload={async()=>{reloads++;}}/>);
+    const accept=await screen.findByRole('button',{name:'Accepter la candidature'});fireEvent.click(accept);
+    assert.equal(storage.read().state.volunteers.length,0);
+    fireEvent.click(within(screen.getByRole('dialog',{name:'Valider cette participation'})).getByRole('button',{name:'Confirmer la décision'}));
+    await waitFor(()=>assert.equal(reloads,1));
+    assert.deepEqual(storage.read().state.volunteers[0].editionIds,[summer.id]);assert.equal(storage.listApplications().find(a=>a.editionId===winter.id).status,'pending');
+  } finally {cleanup();storage.close();}
+});
+
+test('Backup UI exposes restoration only for administrators', async () => {
+  const repo={user:{id:'u',role:'organizer'},request:async()=>({backups:[{id:'revision:1',revision:1,type:'revision',createdAt:Date.now()}]})};
+  try {const screen=render(<Backups repo={repo} state={seedState()}/>);await screen.findByText(/Version · révision 1/);assert.equal(screen.queryByRole('button',{name:'Télécharger'}),null);assert.equal(screen.queryByRole('button',{name:'Restaurer'}),null);assert.equal(screen.queryByText('Importer une sauvegarde'),null);}
+  finally{cleanup();}
+});

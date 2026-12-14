@@ -1,0 +1,72 @@
+import { label, normalize, uid, conflicts, coverage } from '../../domain.js';
+import { availableFor, participates, participationDetails, slotInterval } from '../../lib/participation.mjs';
+
+export function postSlots(post, edition) {
+  const date = post.date || edition.date;
+  const slots = post.timeSlots?.length ? post.timeSlots.map(([start, end]) => ({ date, start, end })) : [{ date, endDate: post.endDate, start: post.start, end: post.end }];
+  const valid=slots.filter(slot => slotInterval(slot));
+  const sorted=valid.map(slotInterval).sort((a,b)=>a[0]-b[0]);
+  if(sorted.some(([start],i)=>i>0 && start<sorted[i-1][1])) return [];
+  return valid;
+}
+
+export function planAssignments(state, editionId) {
+  const edition = state.editions.find(item => item.id === editionId);
+  if (!edition) return { planned: [], skipped: [] };
+  const posts = state.posts.filter(post => post.editionId === editionId && postSlots(post, edition).length);
+  const candidates = state.volunteers.filter(volunteer => !volunteer.organizationMember && participates(volunteer, editionId));
+  const preferences = volunteer => participationDetails(volunteer, editionId).missionTypes || [];
+  const matches = (volunteer, post) => !preferences(volunteer).length || preferences(volunteer).includes(post.postType || 'Commissaire');
+  const assigned = new Set(state.assignments.filter(a => a.editionId === editionId).map(a => a.volunteerId));
+  const pending = candidates.filter(v => !assigned.has(v.id));
+  const byName = new Map();
+  for (const volunteer of candidates) { const name = normalize(label(volunteer)); byName.set(name, [...(byName.get(name) || []), volunteer]); }
+  const shifts=posts.map(post=>({post, slots:postSlots(post,edition).map(slot=>({
+    slot,remaining:Math.max(0,post.required-coverage(state,{...post,...slot,endDate:slot.endDate,timeSlots:undefined}).assigned)
+  }))}));
+  const planned = [], skipped = [], done = new Set();
+  const choose = (people, targetPostId, mate) => shifts
+    .filter(({post})=>(!targetPostId||post.id===targetPostId)&&people.every(person=>matches(person,post)))
+    .map(({post,slots})=>{
+      const available=slots.filter(({slot,remaining})=>remaining>=people.length &&
+        (!targetPostId || [...state.assignments,...planned.map(item=>item.assignment)].some(a=>
+          a.postId===post.id && a.volunteerId===mate.id && a.date===slot.date && a.start===slot.start && a.end===slot.end &&
+          (a.endDate||a.date)===(slot.endDate||slot.date))) &&
+        people.every(person=>availableFor(person,editionId,[slot])&&!conflicts(state,{...slot,volunteerId:person.id}).length));
+      return {post,available,need:available.reduce((total,s)=>total+s.remaining,0)};
+    }).filter(item=>item.available.length)
+    .sort((a,b)=>b.need-a.need || String(a.post.number).localeCompare(String(b.post.number),'fr',{numeric:true}))[0];
+  for (const volunteer of pending) {
+    if (done.has(volunteer.id)) continue;
+    const friend = participationDetails(volunteer, editionId).friend;
+    const friends = friend?.volunteerId ? candidates.filter(v => v.id === friend.volunteerId) : byName.get(normalize(friend?.name || '')) || [];
+    if (friend && (friends.length !== 1 || friends[0].id === volunteer.id)) { skipped.push({ volunteer, reason: 'Binôme introuvable ou ambigu. Vérifiez les noms et la participation à cette édition.' }); done.add(volunteer.id); continue; }
+    const mate = friends[0];
+    const people = mate && mate.id !== volunteer.id && !done.has(mate.id) ? [volunteer, mate] : [volunteer];
+    const friendAssignment = mate ? state.assignments.find(a => a.editionId === editionId && a.volunteerId === mate.id) || planned.find(item => item.volunteer.id === mate.id)?.assignment : null;
+    const group = friendAssignment ? [volunteer] : people;
+    const placement = choose(group, friendAssignment?.postId,mate);
+    if (!placement) {
+      for (const person of group) { skipped.push({ volunteer: person, reason: 'Aucun poste compatible avec les disponibilités, les souhaits et le binôme. Vérifiez les créneaux dans la fiche.' }); done.add(person.id); }
+      continue;
+    }
+    const {post,available}=placement;
+    for (const person of group) {
+      for (const {slot} of available) planned.push({ volunteer: person, post, assignment: { id: uid(), editionId, volunteerId: person.id, postId: post.id, ...slot }, paired: Boolean(mate) });
+      done.add(person.id);
+    }
+    for(const shift of available)shift.remaining-=group.length;
+  }
+  return { planned, skipped };
+}
+
+export function planningOverview(state, editionId) {
+  const posts = state.posts.filter(post => post.editionId === editionId);
+  const assignments = state.assignments.filter(a => a.editionId === editionId);
+  return {
+    posts, uncovered: posts.filter(p => coverage(state, p).status !== 'Complet'),
+    conflicts: assignments.filter(a => conflicts(state, a).length),
+    missing: posts.filter(p => !postSlots(p, state.editions.find(e => e.id === editionId)).length || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)),
+    inactive: assignments.filter(a => !participates(state.volunteers.find(v => v.id === a.volunteerId), editionId)),
+  };
+}

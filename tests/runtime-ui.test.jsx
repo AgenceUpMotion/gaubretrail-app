@@ -27,7 +27,7 @@ test('Customization saves brand colors and updates the shared visual theme', asy
     throw Error(`Unexpected fetch: ${url}`);
   };
   try {
-    await startPortal();
+    await act(async () => { await startPortal(); });
     await act(async () => document.querySelector('[data-nav="customization"]').click());
     const form = document.getElementById('customizationForm');
     assert.ok(form);
@@ -94,7 +94,7 @@ test('Full admin bootstrap: legacy navigation, React save and return to assignme
     throw Error(`Unexpected fetch: ${url}`);
   };
   try {
-    const portal = await startPortal();
+    let portal; await act(async () => { portal = await startPortal(); });
     assert.equal(document.querySelectorAll('#organization').length, 1);
     await act(async () => document.querySelector('[data-nav="volunteers"]').click());
     const area = document.querySelector('[data-react-feature="volunteers"]');
@@ -140,7 +140,7 @@ test('Course form saves two intermediate timing points', async () => {
     throw Error(`Unexpected fetch: ${url}`);
   };
   try {
-    await startPortal();
+    await act(async () => { await startPortal(); });
     await act(async () => document.querySelector('[data-nav="courses"]').click());
     await act(async () => document.querySelector(`[data-field-edit="${courseId}"]`).click());
     const form = document.getElementById('entityForm');

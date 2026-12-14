@@ -13,11 +13,17 @@ export default function ApplicationRuntime({ markup }) {
   useEffect(() => {
     let active = true;
     const container = shell.current;
-    if (!boots.has(container)) boots.set(container, import('../portal.js').then(module => module.startPortal()));
-    boots.get(container).catch(() => {
+    if (!boots.has(container)) boots.set(container, { users: 0, promise: import('../portal.js').then(module => module.startPortal()) });
+    const boot = boots.get(container);
+    boot.users++;
+    boot.promise.catch(() => {
       if (active) setError("L’application n’a pas pu être initialisée. Vérifiez le serveur puis rechargez la page.");
     });
-    return () => { active = false; };
+    return () => {
+      active = false; boot.users--;
+      // Strict Mode replays effects synchronously; dispose only on an actual unmount.
+      queueMicrotask(() => { if (!boot.users && !boot.disposed) { boot.disposed = true; boots.delete(container); boot.promise.then(runtime => runtime.dispose?.()).catch(() => {}); } });
+    };
   }, []);
 
   useEffect(() => {

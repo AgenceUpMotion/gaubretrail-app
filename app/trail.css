@@ -1,0 +1,75 @@
+/* Map controls sit above the canvas and below the panels and dialogs. */
+#flight {
+  position:absolute; bottom:54px; left:50%; transform:translateX(-50%); z-index:5;
+  width:min(490px,calc(100% - 260px)); padding:12px 16px;
+  background:linear-gradient(145deg,#172e28f7,#0b1918f5);
+  color:#fafcf7; border:1px solid #ffffff36; border-radius:20px;
+  box-shadow:0 12px 40px #102e3355; backdrop-filter:blur(16px);
+  font:500 13px/1.35 system-ui,sans-serif;
+}
+#flight[hidden],#flight.compact :is(.flight-actions,.flight-scrub),body:has(#interactiveProfile:not([hidden])) #flight,body:has(.is-picking) #flight {display:none}
+.flight-head,.flight-actions,.terrain-buttons {display:flex;align-items:center;gap:8px}
+#flight button,#flight select {
+  padding:6px 11px; background:#ffffff14; border:1px solid #ffffff18;
+  color:#fff; font:inherit; border-radius:11px; min-height:36px; cursor:pointer;
+}
+#flight select option {color:#121e1b;background:#fff}
+#flight button:hover,#flight select:hover{background:#ffffff29}
+#flight #flyPlay {background:var(--gt-magenta,#ffcd00);color:var(--gt-on-accent,#111);font-weight:800;min-width:100px}
+#flight #flyCourse {max-width:45%;font-weight:700}
+#flight #flyReset,#flightProgress {margin-left:auto}
+#flightProgress {font-variant-numeric:tabular-nums;white-space:nowrap}
+.flight-scrub {position:relative;height:48px;color:#b1e6af;margin:4px 0 8px}
+.flight-scrub svg {width:100%;height:34px;opacity:.92}
+#flight .flight-scrub input {display:block;position:absolute;bottom:0;left:0;width:100%;height:16px;cursor:ew-resize;margin:0;accent-color:var(--gt-magenta,#ffcd00)}
+.flight-beacon{display:block;width:21px;height:21px;border-radius:50%;background:#ffcb18;border:4px solid #152e26;box-shadow:0 0 0 3px white,0 0 0 14px #ffe65a5e}
+body[data-independent-club] :is(#planButton,label[hidden]){display:none!important}
+.terrain-buttons button{flex:1;background:#e6eee6;color:#19352e;padding:10px 3px;border-radius:10px;font-weight:700;font-size:12px;border:0}
+.terrain-scale{display:block;margin:14px 0;font-size:13px;font-weight:600}
+.terrain-scale output{float:right}
+#reliefScale{display:block;width:100%;accent-color:#1d4436}
+body .topbar-actions .mobile-map-home{display:inline-flex;color:inherit;text-decoration:none;font-size:12px;font-weight:700;align-items:center}
+.club-setup{max-width:680px;margin:4vh auto;padding:clamp(20px,5vw,46px);background:white;border-radius:28px;box-shadow:0 12px 45px #17292317}
+.club-setup fieldset{border:0;min-width:0;padding:0;display:grid;gap:14px}
+.club-setup legend{font-weight:800;margin:18px 0 10px}
+.relief-alert{background:#fff5e3;border-left:5px solid #ba4d14}
+#organization .race-actions button,.public-hero .race-actions button:not(.primary-button){padding:11px 15px;border-radius:12px;min-height:44px;font-weight:700}
+.public-hero .race-actions button:not(.primary-button){color:var(--gt-indigo);background:white;border:1px solid var(--gt-line)}
+.public-hero .race-actions .primary-button{margin-top:0}
+body .portal-footer a{color:inherit;text-decoration:underline}
+.trail-grid {display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.trail-grid article {padding:20px;background:white;border-radius:18px;border:1px solid var(--gt-line);min-width:0}
+.trail-grid h3 {margin:8px 0}
+.trail-grid p,.trail-section p {line-height:1.55;overflow-wrap:anywhere}
+.trail-section {display:grid;gap:18px;max-width:1200px;margin:auto}
+.trail-section :is(input:not([type=checkbox]),textarea,select),.club-setup :is(input,select) {width:100%;min-width:0;min-height:44px;border:1px solid #c5cfc8;background:white;border-radius:10px;padding:10px;color:#182b24;font:inherit}
+.trail-section label {display:grid;gap:6px;font-size:14px;font-weight:650}
+.trail-section h2{margin-top:0}
+.trail-section .readout {font-size:clamp(24px,3vw,40px);font-weight:850;font-variant-numeric:tabular-nums}
+.trail-section details {padding:12px 0;border-bottom:1px solid var(--gt-line)}
+.trail-section summary{font-weight:700;cursor:pointer}
+.trail-section a{color:inherit}
+.trail-section .primary-button,.club-setup .primary-button{color:var(--gt-on-accent,#111);background:var(--gt-magenta,#ffcc00);border-radius:12px;padding:12px 18px;font-weight:750;border:none}
+.trail-section button:disabled {opacity:.5}
+.passages .stop{display:grid;grid-template-columns:1.6fr 1.1fr 1fr minmax(100px,auto);align-items:start;gap:12px;padding:16px 0;border-top:1px solid var(--gt-line);font-variant-numeric:tabular-nums}
+.passages .stop h3,.passages .stop strong{display:block;font-size:15px;margin:6px 0}
+.passages .stop small{font-weight:650;color:var(--gt-muted)}
+.passages .late{display:inline-block;background:#fff0e4;color:#952c06;padding:4px 8px;border-radius:6px}
+.passages summary{font-weight:700;cursor:pointer}
+.passages .stop form,.passages .stop label{display:grid;gap:8px;margin-top:8px;max-width:185px}
+.passages .delay{background:#e8f1eb;color:#153529;padding:14px;display:flex;gap:12px;border-radius:12px;align-items:center;flex-wrap:wrap}
+.passages .delay input{accent-color:#204f3c;flex:1;min-width:120px}
+.passages :is(button,input:not([type=range]),select){padding:9px 12px;border:1px solid var(--gt-line);border-radius:8px;background:white;color:#1b332f;min-height:42px}
+@media(max-width:850px){.passages .stop{grid-template-columns:1fr 1fr}.passages .stop details{grid-column:1/-1}}
+@media(max-width:1100px){
+  #flight{width:min(420px,calc(100% - 134px));bottom:76px}
+}
+@media(max-width:800px){
+  #flight{left:10px;transform:none;width:min(460px,calc(100% - 76px));bottom:calc(88px + env(safe-area-inset-bottom));padding:10px;font-size:11px}
+  #flight button,#flight select{padding:7px;min-height:38px}
+  #flight #flyPlay{min-width:auto}
+  #flight #flyCourse{max-width:36%}
+  .flight-head,.flight-actions{gap:4px}
+  .club-setup{margin:0;border-radius:0}
+}
+@media(max-height:560px){#flight .flight-scrub{height:20px}#flight .flight-scrub svg{display:none}}

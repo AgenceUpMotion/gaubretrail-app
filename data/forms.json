@@ -68,6 +68,16 @@
         "number"
       ],
       [
+        "participants",
+        "Nombre de coureurs prévus",
+        "integer"
+      ],
+      [
+        "date",
+        "Date de départ (si différente de l’édition)",
+        "date"
+      ],
+      [
         "loss",
         "D− (m)",
         "number"
@@ -236,6 +246,16 @@
         "publicVisible",
         "Poste visible publiquement",
         "checkbox"
+      ],
+      [
+        "publicContactName",
+        "Référent à afficher publiquement (avec son accord)",
+        "text"
+      ],
+      [
+        "publicContactPhone",
+        "Téléphone du référent à afficher publiquement",
+        "tel"
       ]
     ]
   },
@@ -316,6 +336,11 @@
         "courseIds",
         "Parcours concernés",
         "courses"
+      ],
+      [
+        "passagesPerRunner",
+        "Passages par coureur (boucles)",
+        "integer"
       ],
       [
         "km",

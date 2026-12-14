@@ -1,3 +1,4 @@
+import {mountFlight} from './map/flight.mjs';
 import * as maplibregl from 'maplibre-gl';
 import {createLandscapeLayer,fetchLandscape,fallbackLandscape} from './landscape.js';
 import {applySeasonTheme} from './theme.js';
@@ -57,19 +58,12 @@ const EVENT_VILLAGE_3D = createEventVillage3D(CASTLE, FINISH_CENTER);
 const LANDEBAUDIERE_HALL = [-1.0711116, 46.9462587];
 const LANDEBAUDIERE_PARKING = [-1.0721457, 46.9464085];
 const COURSE_BOUNDS = [[-1.0995306, 46.9117739], [-0.9960511, 46.9708749]];
-const ROUTES = {
-  42: {color:'#111111', outline:'#ffffff', width:5.3},
-  26: {color:'#ef3340', outline:'#ffffff', width:5.0},
-  17: {color:'#2088ff', outline:'#ffffff', width:5.0},
-  8:  {color:'#24a148', outline:'#ffffff', width:5.0}
-};
-async function fetchJsonRequired(url,label='fichier JSON'){const response=await fetch(url,{cache:'no-store'}),text=await response.text();if(!response.ok)throw Error(`${label} introuvable : ${url} (${response.status}).`);try{return JSON.parse(text);}catch{throw Error(`${label} invalide : ${url} renvoie du HTML au lieu de JSON.`);}}
-
+const localVenue = !document.body.dataset.independentClub;
 const map = new maplibregl.Map({
   container:'map',
   style:baseStyle,
-  center:EVENT_CENTER,
-  zoom:13.2,
+  center:localVenue?EVENT_CENTER:[2.35,46.6],
+  zoom:localVenue?13.2:5,
   pitch:62,
   bearing:-28,
   maxPitch:75,
@@ -88,13 +82,13 @@ map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), 'bottom-
 map.addControl(new maplibregl.FullscreenControl(), 'bottom-right');
 map.addControl(new maplibregl.ScaleControl({maxWidth:120, unit:'metric'}), 'bottom-left');
 
-let selectedRoute = new URLSearchParams(location.search).get('route') || '42';
+let disposeFlight;
 let terrainEnabled = true;
 // The Vendée is naturally gentle: a stronger vertical scale keeps valleys and
 // rises readable from the 3D camera without changing the underlying terrain.
 let terrainExaggeration = 4;
 let landscapeLayer = null;
-let management = null;
+
 let activeEdition = 'summer';
 let eventVillageVisible = true;
 let siteBuildingIds=new Set();
@@ -102,7 +96,7 @@ let siteBuildingIds=new Set();
 let resolveReady,rejectReady;
 export const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject;});
 export {map,maplibregl};
-export function connectOrganization(org){management=org;applyEdition(org.getEdition().season,org.getEdition());}
+export function connectOrganization(org){disposeFlight?.();applyEdition(org.getEdition().season,org.getEdition());disposeFlight=mountFlight(map,maplibregl,org);}
 export function raiseOperationalLayers(){
   for(const layer of map.getStyle().layers||[]){
     if(/^route-|^org-course-/.test(layer.id)){
@@ -117,11 +111,17 @@ map.once('style.load', async () => {
   // our controlled Three.js / local layers, otherwise the same buildings stack.
   stylizeDiorama();
   addTerrain();
-  await addSiteContext();
-  installEventVillage(map,maplibregl,{castle:CASTLE,finish:FINISH_CENTER},findFirstLabelLayer());
-  await addRoutes();
-  await fitRoute(selectedRoute, false);
-  loadLandscape();
+  map.setSky({'sky-color':'#75b9df','horizon-color':'#f9edcf','fog-color':'#c5dee4','horizon-fog-blend':0.48,'sky-horizon-blend':0.65,'fog-ground-blend':0.15});
+  if(localVenue) {
+    await addSiteContext();
+    installEventVillage(map,maplibregl,{castle:CASTLE,finish:FINISH_CENTER},findFirstLabelLayer());
+    loadLandscape().catch(error=>console.warn('Décor 3D indisponible',error));
+  } else {
+    for(const id of ['treesToggle','eventToggle'])document.getElementById(id).closest('label').hidden=true;
+    document.getElementById('planButton').hidden=true;
+    document.getElementById('landscapeStatus').textContent='Relief numérique et bâtiments du fond de carte.';
+    document.querySelector('.panel-footer small').textContent='';
+  }
   raiseOperationalLayers();
   resolveReady();
   console.info('Carte prête : style, relief et parcours initialisés.');
@@ -136,12 +136,6 @@ function applyEdition(edition,details){
   const editionHint=document.querySelector('#editionHint'),mapHeading=document.querySelector('#mapHeading'),routeTitle=document.querySelector('#routeTitle');
   if(editionHint)editionHint.textContent=edition==='winter'?'Parcours nocturnes de cette édition.':'Parcours estivaux.';
   if(mapHeading)mapHeading.textContent=edition==='winter'?'Édition hiver · nocturne':'Les parcours en relief';
-  if(routeTitle)routeTitle.textContent=edition==='winter'?'HIVER':`${selectedRoute} KM`;
-  Object.keys(ROUTES).forEach(distance=>{
-    const visibility=edition==='summer'&&distance===selectedRoute?'visible':'none';
-    if(map.getLayer(`route-${distance}`))map.setLayoutProperty(`route-${distance}`,'visibility',visibility);
-    if(map.getLayer(`route-${distance}-outline`))map.setLayoutProperty(`route-${distance}-outline`,'visibility',visibility);
-  });
   setEventVillageVisibility(map,eventVillageVisible&&edition==='summer');
   if(landscapeLayer)landscapeLayer.eventVisible=eventVillageVisible&&edition==='summer';
   if(landscapeLayer)map.triggerRepaint();
@@ -220,10 +214,10 @@ function stylizeDiorama(){
         paint(layer.id,'line-opacity',0.96);
       }
     }
-    if(layer.type==='fill-extrusion' && /building/.test(id)){
+    if(localVenue && layer.type==='fill-extrusion' && /building/.test(id)){
       try{ map.setLayoutProperty(layer.id,'visibility','none'); }catch(_err){}
     }
-    if(layer.type==='symbol'){
+    if(layer.type==='symbol' && localVenue){
       if(layer.paint?.['text-color']!==undefined) paint(layer.id,'text-color','#405448');
       if(layer.paint?.['text-halo-color']!==undefined) paint(layer.id,'text-halo-color','#f2f5eb');
       try{const current=map.getFilter(layer.id),withoutTown=['!=',['coalesce',['get','name:fr'],['get','name'],''],'La Gaubretière'];map.setFilter(layer.id,current?['all',current,withoutTown]:withoutTown);}catch(_err){}
@@ -241,51 +235,13 @@ function addTerrain(){
     });
   }
   map.setTerrain({source:'gaubre-terrain', exaggeration:terrainExaggeration});
+  map.addSource('trail-shadow',{type:'raster-dem',tiles:['https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14});
   if (!map.getLayer('gaubre-hillshade')) {
     map.addLayer({
-      id:'gaubre-hillshade', type:'hillshade', source:'gaubre-terrain',
-      paint:{'hillshade-exaggeration':0.3,'hillshade-shadow-color':'#182016','hillshade-highlight-color':'#ffffff'}
+      id:'gaubre-hillshade', type:'hillshade', source:'trail-shadow',
+      paint:{'hillshade-exaggeration':0.52,'hillshade-shadow-color':'#182016','hillshade-highlight-color':'#ffffff'}
     }, findFirstLabelLayer());
   }
-}
-
-async function addRoutes(){
-  for (const [distance, cfg] of Object.entries(ROUTES)) {
-    let data;try{data=await fetchJsonRequired(`./data/routes/${distance}.geojson`,`trace ${distance} km`);}catch(error){console.warn(error.message);continue;}
-    const routeCoordinates=data.features[0]?.geometry?.coordinates;
-    // Preserve the imported coordinates, including actual start and finish.
-    map.addSource(`route-${distance}`, {type:'geojson', data});
-    map.addLayer({
-      id:`route-${distance}-outline`, type:'line', source:`route-${distance}`,
-      layout:{'line-join':'round','line-cap':'round'},
-      paint:{'line-color':cfg.outline,'line-width':['interpolate',['linear'],['zoom'],10,4,17,10],'line-opacity':0.86}
-    });
-    map.addLayer({
-      id:`route-${distance}`, type:'line', source:`route-${distance}`,
-      layout:{'line-join':'round','line-cap':'round'},
-      paint:{'line-color':cfg.color,'line-width':['interpolate',['linear'],['zoom'],10,2.2,17,6.7],'line-opacity':1}
-    });
-  }
-  setRouteVisibility(selectedRoute);
-}
-
-function setRouteVisibility(distance){
-  selectedRoute = String(distance);
-  Object.keys(ROUTES).forEach(d=>{
-    const v = activeEdition==='summer' && d===selectedRoute ? 'visible' : 'none';
-    if (map.getLayer(`route-${d}`)) map.setLayoutProperty(`route-${d}`,'visibility',v);
-    if (map.getLayer(`route-${d}-outline`)) map.setLayoutProperty(`route-${d}-outline`,'visibility',v);
-  });
-  document.querySelectorAll('.route').forEach(b=>b.classList.toggle('active',b.dataset.route===selectedRoute));
-  const routeTitle=document.querySelector('#routeTitle');
-  if(routeTitle && activeEdition==='summer') routeTitle.textContent=`${selectedRoute} KM`;
-}
-
-async function fitRoute(distance, animate=true){
-  let data;try{data=await fetchJsonRequired(`./data/routes/${distance}.geojson`,`trace ${distance} km`);}catch(error){console.warn(error.message);if(!animate)flyEvent();return;}
-  const coords = data.features[0].geometry.coordinates;
-  const b = coords.reduce((bb,c)=>bb.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
-  map.fitBounds(b,{padding:{top:70,bottom:70,left:innerWidth>800?70:55,right:55}, pitch:52, bearing:-18, duration:animate?1600:0, maxZoom:14});
 }
 
 function findFirstLabelLayer(){
@@ -303,12 +259,12 @@ function setSatelliteVisibility(visible){
 }
 
 // UI
-for(const btn of document.querySelectorAll('.route[data-route]')) btn.addEventListener('click',()=>{if(management){selectedRoute=btn.dataset.route;return;}setRouteVisibility(btn.dataset.route);fitRoute(btn.dataset.route)});
+
 document.querySelector('#satelliteToggle')?.addEventListener('change',e=>setSatelliteVisibility(e.target.checked));
 document.querySelector('#eventToggle')?.addEventListener('change',e=>{eventVillageVisible=e.target.checked;setEventVillageVisibility(map,eventVillageVisible&&activeEdition==='summer');if(landscapeLayer){landscapeLayer.eventVisible=eventVillageVisible&&activeEdition==='summer';map.triggerRepaint();}});
 document.querySelector('#treesToggle').addEventListener('change',e=>{if(landscapeLayer){landscapeLayer.treesVisible=e.target.checked;map.triggerRepaint();}});
-document.querySelector('#buildingsToggle').addEventListener('change',e=>{if(landscapeLayer){landscapeLayer.buildingsVisible=e.target.checked;map.triggerRepaint();}});
-document.querySelector('#terrainToggle').addEventListener('change',e=>{terrainEnabled=e.target.checked;map.setTerrain(terrainEnabled?{source:'gaubre-terrain',exaggeration:terrainExaggeration}:null); if(map.getLayer('gaubre-hillshade'))map.setLayoutProperty('gaubre-hillshade','visibility',terrainEnabled?'visible':'none');if(landscapeLayer)map.triggerRepaint();});
+document.querySelector('#buildingsToggle').addEventListener('change',e=>{if(landscapeLayer){landscapeLayer.buildingsVisible=e.target.checked;map.triggerRepaint();}else if(!localVenue){for(const layer of map.getStyle().layers)if(layer.type==='fill-extrusion'&&/building/.test(layer.id))map.setLayoutProperty(layer.id,'visibility',e.target.checked?'visible':'none');}});
+document.querySelector('#terrainToggle').addEventListener('change',e=>{terrainExaggeration=Number(document.querySelector('#reliefScale').value);terrainEnabled=e.target.checked;map.setTerrain(terrainEnabled?{source:'gaubre-terrain',exaggeration:terrainExaggeration}:null); if(map.getLayer('gaubre-hillshade'))map.setLayoutProperty('gaubre-hillshade','visibility',terrainEnabled?'visible':'none');if(landscapeLayer)map.triggerRepaint();});
 const dlg=document.querySelector('#planDialog');
 document.querySelector('#planButton').addEventListener('click',()=>dlg.showModal());
 document.querySelector('#closePlan').addEventListener('click',()=>dlg.close());
@@ -335,5 +291,7 @@ document.querySelector('#closeMapOptions').addEventListener('click',closeMobileM
 document.querySelector('#closeMapSearch').addEventListener('click',closeMobileMapPanels);
 mapScrim.addEventListener('click',closeMobileMapPanels);
 document.querySelector('#publicVolunteerResults').addEventListener('click',event=>{if(event.target.closest('[data-missions]'))closeMobileMapPanels(false);});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!mapScrim.hidden)closeMobileMapPanels();});
+const onMapEscape=event=>{if(event.key==='Escape'&&!mapScrim.hidden)closeMobileMapPanels();};document.addEventListener('keydown',onMapEscape);
 updateMobileMapControls();
+
+export function dispose(){disposeFlight?.();document.removeEventListener('keydown',onMapEscape);map.remove();if(window.__gaubretrailMap===map)delete window.__gaubretrailMap;}

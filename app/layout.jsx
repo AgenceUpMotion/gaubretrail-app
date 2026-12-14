@@ -8,18 +8,21 @@ import '../dashboard.css';
 import '../brand.css';
 import './modern.css';
 import './mobile.css';
+import './features.css';
+import './race.css';
+import './trail.css';
 
 export const metadata = {
-  icons: { icon: '/assets/logo-gaubretrail.svg' },
-  title: 'Gaubre’Trail · Organisation & bénévoles',
-  description: 'Carte des parcours et espace de gestion du Gaubre’Trail.',
+  icons: { icon: '/assets/kelpost.svg' },
+  title: 'Kelpost · Gestion des bénévoles',
+  description: 'Organisez vos événements, vos équipes de bénévoles et leurs missions avec Kelpost.',
 };
 
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#333399',
+  themeColor: '#181818',
 };
 
 export default function RootLayout({ children }) {
