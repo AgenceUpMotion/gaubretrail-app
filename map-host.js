@@ -70,6 +70,7 @@ export function createMapHost() {
       if (real?.getLayer(id)) real.setLayoutProperty(id, key, value);
     },
     getLayoutProperty: (id, key) => real ? real.getLayoutProperty(id, key) : layers.get(id)?.layout?.[key],
+    getContainer: () => real ? real.getContainer() : document.getElementById('map'),
     getCanvas: () => real?.getCanvas() || canvas,
     queryTerrainElevation: (point) => real?.queryTerrainElevation(point) ?? null,
     getTerrain: () => real?.getTerrain(),

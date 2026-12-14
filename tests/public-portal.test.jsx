@@ -64,3 +64,54 @@ test('Public home hides the wrapped map and searches published missions in eithe
     localStorage.clear();
   }
 });
+
+test('Opening the public map frames the visible courses and clears the loading notice', async () => {
+  history.replaceState(null, '', '/?map=1&edition=summer-2026');
+  const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
+  document.body.innerHTML = markup;
+  const container = document.getElementById('map');
+  Object.defineProperty(container, 'clientHeight', { value: 500 });
+  const canvas = document.createElement('canvas');
+  const sources = new Map(), layers = new Map(), fits = [];
+  const map = {
+    getContainer: () => container,
+    getCanvas: () => canvas,
+    getSource: id => sources.get(id),
+    addSource: id => sources.set(id, { setData() {} }),
+    removeSource: id => sources.delete(id),
+    getLayer: id => layers.get(id),
+    addLayer: layer => layers.set(layer.id, layer),
+    removeLayer: id => layers.delete(id),
+    fitBounds: (bounds, options) => fits.push({ bounds, options }),
+    moveLayer() {}, on() {}, off() {}, resize() {}, remove() {},
+  };
+  const state = publicState(seedState());
+  const originalFetch = globalThis.fetch;
+  globalThis.innerWidth = window.innerWidth;
+  globalThis.fetch = async url => {
+    if (url === './api/session') return Response.json({ configured: true, admin: false });
+    if (url === './api/public') return Response.json({ state, revision: 1 });
+    if (url === './data/forms.json' || url === './data/routes/42.geojson') {
+      return Response.json(JSON.parse(readFileSync(new URL(`../${url.slice(2)}`, import.meta.url), 'utf8')));
+    }
+    throw Error(`Unexpected fetch: ${url}`);
+  };
+  let portal;
+  try {
+    await act(async () => {
+      portal = await startPortal({ loadMap: async () => ({ map, connectOrganization() {} }) });
+    });
+    assert.equal(document.getElementById('mapLoadNotice')?.textContent, undefined);
+    assert.equal(fits.length, 1);
+    assert.equal(fits[0].options.padding.bottom, 160);
+    assert.ok(layers.has('org-course-summer-42'));
+  } finally {
+    await act(async () => portal?.dispose());
+    globalThis.fetch = originalFetch;
+    delete globalThis.innerWidth;
+    document.body.className = '';
+    document.body.replaceChildren();
+    localStorage.clear();
+    history.replaceState(null, '', '/');
+  }
+});
