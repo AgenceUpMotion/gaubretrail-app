@@ -1,10 +1,10 @@
 # Mise à jour de l’organisation
 
-Le thème par défaut utilise le noir `#181818` et le jaune `#ffcc00`, avec du texte sombre sur les boutons jaunes. L’ancien thème standard violet/magenta est remplacé automatiquement ; les autres personnalisations restent disponibles.
+Le thème Kelpost utilise le noir `#151515`, le jaune `#FCFE47`, le rose, la menthe et le crème. Le bouton **Mode sombre** conserve la préférence sur l’appareil, indépendamment de l’édition. L’identité de l’association peut surcharger les deux couleurs principales et son logo. Les anciennes palettes standard sont reprises avec les nouvelles couleurs Kelpost.
 
 ## Données et candidatures
 
-- La publication exige un poste public, un bénévole actif, une participation validée et `publicVisible: true` sur sa fiche. Les anciens bénévoles dont ce choix est absent restent privés.
+- L’API et l’export publics présentent uniquement l’événement et ses éditions. Les choix historiques de publication restent dans les données existantes. L’accès aux statuts et aux missions utilise des liens privés individuels.
 - Le formulaire ne propose plus d’annuaire public. Le binôme se renseigne par son nom.
 - Les candidatures sont stockées séparément du document d’organisation. Une inscription publique ne change ni les contacts ni la révision du planning. Les réponses publiques ne révèlent pas si une adresse est déjà connue.
 - Les demandes sont limitées à trois par adresse et par heure, et 300 au total par quart d’heure. Le contrôle est persistant dans la base, indépendant des cookies et des en-têtes IP du navigateur.
@@ -52,4 +52,4 @@ Pour Supabase, exécuter **toutes les migrations dans l’ordre**, notamment `su
 
 L’accueil, la connexion, le tableau de bord, les candidatures, les comptes, le journal et les sauvegardes sont maintenant des composants React. Les autres écrans continuent de fonctionner avec l’adaptateur existant ; la conversion complète de la carte et des formulaires historiques reste progressive.
 
-Les bénévoles autorisant la publication peuvent télécharger ou imprimer leur fiche depuis leurs missions publiques. Les organisateurs peuvent aussi exporter la fiche d’un bénévole privé depuis l’annuaire et la lui remettre. Le fichier HTML est autonome : horaires, consignes, GPS et contact référent explicitement renseigné sur le poste sont disponibles sans réseau. La carte interactive et les liens d’itinéraire nécessitent une connexion. Aucun stockage permanent du document privé complet n’est ajouté au navigateur.
+Les bénévoles affectés peuvent télécharger ou imprimer leur fiche depuis leur accès individuel. Les organisateurs peuvent aussi exporter la fiche d’un bénévole depuis l’annuaire et la lui remettre. Le fichier HTML autonome contient les horaires, consignes, coordonnées du poste et contact référent renseigné. La carte interactive et les liens d’itinéraire nécessitent une connexion. Une copie privée téléchargée reste lisible après révocation.

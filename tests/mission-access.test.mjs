@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createApi } from '../server/api.mjs';
+import { createStorage } from '../server/state-storage.mjs';
+import { hashPassword } from '../server/passwords.mjs';
+import { seedState, testTrace } from './helpers.mjs';
+
+const origin = 'http://localhost';
+function client(db,env={}) {
+  const api=createApi({storage:()=>db,env:{GAUBRE_APP_ORIGIN:origin,...env}});
+  return (path,{method='GET',token,cookie,body}={})=>api(new Request(`${origin}/api/${path}`,{
+    method,headers:{Origin:origin,...(token?{Authorization:`Bearer ${token}`} : {}),...(cookie?{Cookie:cookie} : {}),...(body?{'Content-Type':'application/json'}:{})},
+    body:body?JSON.stringify(body):undefined,
+  }),path.split('?')[0]);
+}
+
+test('A volunteer map requires a current valid assignment and sends only associated courses and its markers',async()=>{
+  const state=seedState();
+  const [summer,winter]=state.editions;
+  const editionId=summer.id;
+  const trace=testTrace();
+  trace.features[0].properties={note:'metadata kept private'};
+  state.courses=[{id:'course',editionId,name:'Course autorisée',distance:5,color:'#abcdef',geojson:trace},
+    {id:'other',editionId,name:'Autre course',distance:5,geojson:testTrace()},
+    {id:'winter',editionId:winter.id,name:'Course hiver',distance:5,geojson:testTrace()}];
+  state.posts=[{id:'post',editionId,name:'Mon poste',number:'1',required:1,lat:45.01,lng:1.01,courseIds:['course']},
+    {id:'other-post',editionId,name:'Poste non affecté',number:'2',required:1,lat:45.02,lng:1.02,courseIds:['course']},
+    {id:'unlinked',editionId,name:'Poste sans parcours',number:'3',required:1,lat:45.03,lng:1.03}];
+  state.aidStations=[];
+  state.volunteers=[{id:'person',firstName:'A',lastName:'B',active:true,editionIds:[editionId]}];
+  state.assignments=[{id:'assignment',editionId,volunteerId:'person',postId:'post',date:'2026-12-14'},
+    {id:'unlinked-assignment',editionId,volunteerId:'person',postId:'unlinked',date:'2026-12-14'}];
+  let now=Date.now();
+  const db=createStorage(':memory:',state,()=>now);
+  const request=client(db);
+  const mapPath='my-mission/map?editionId='+editionId;
+  try {
+    assert.equal((await request(mapPath)).status,403);
+    assert.equal((await request(`course-trace?editionId=${editionId}&courseId=course`)).status,401);
+    const {token}=db.createVolunteerLink('person',editionId);
+    assert.equal((await request('my-mission/map?editionId='+winter.id,{token})).status,403);
+    const profile=await (await request('my-mission',{token})).json();
+    assert.equal(profile.mapAvailable,true);
+    assert.equal(profile.state.courses,undefined);
+    const response=await request(mapPath,{token});
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    const scope=await response.json();
+    assert.deepEqual(scope.courses.map(course=>course.id),['course']);
+    assert.deepEqual(scope.posts.map(post=>post.id),['post']);
+    assert.deepEqual(scope.courses[0].geojson.features[0].properties,{});
+    assert.deepEqual(scope.courses[0].geojson.features[0].geometry.coordinates,[[1.01,45.01],[1.02,45.02]]);
+
+    const proposed=structuredClone(state);
+    proposed.assignments[0].status='proposed';
+    db.save(proposed,1);
+    assert.equal((await request(mapPath,{token})).status,404);
+    const unassigned={...state,assignments:[]};
+    db.save(unassigned,2);
+    assert.equal((await (await request('my-mission',{token})).json()).status,'accepted');
+    assert.equal((await request(mapPath,{token})).status,404);
+    for (const [index,status] of ['pending','rejected'].entries()) {
+      const person={...state.volunteers[0],participations:{[editionId]:{status}}};
+      db.save({...state,volunteers:[person]},3+index);
+      assert.equal((await request(mapPath,{token})).status,404);
+    }
+    db.save(state,5);
+    assert.equal((await request(mapPath,{token})).status,200);
+    db.revokeVolunteerLinks('person',editionId);
+    assert.equal((await request(mapPath,{token})).status,403);
+    const expired=db.createVolunteerLink('person',editionId);
+    now=expired.expires;
+    assert.equal((await request(mapPath,{token:expired.token})).status,403);
+  }finally{db.close();}
+});
+
+test('Organizer-issued application links show pending, accepted or rejected status without granting a mission map',async()=>{
+  const db=createStorage(':memory:',seedState());
+  const request=client(db,{GAUBRE_ADMIN_USERNAME:'test',GAUBRE_ADMIN_PASSWORD_HASH:await hashPassword('a-test-password')});
+  const [summer,winter]=db.read().state.editions;
+  try{
+    const login=await request('login',{method:'POST',body:{username:'test',password:'a-test-password'}});
+    const cookie=login.headers.get('set-cookie').split(';')[0];
+    for(const [index,decision] of ['accepted','rejected'].entries()){
+      await request('applications',{method:'POST',body:{firstName:'Candidate',lastName:'Privée',email:`candidate${index}@example.test`,editionId:summer.id,consent:true}});
+      const application=db.listApplications().find(item=>item.status==='pending');
+      const body={applicationId:application.id,editionId:summer.id};
+      assert.equal((await request('application-link',{method:'POST',body})).status,401);
+      assert.equal((await request('application-link',{method:'POST',cookie,body:{...body,editionId:winter.id}})).status,404);
+      const issued=await request('application-link',{method:'POST',cookie,body});
+      assert.equal(issued.status,201);
+      const {token}=await issued.json();
+      const pending=await (await request('my-mission',{token})).json();
+      assert.equal(pending.status,'pending');
+      assert.equal(pending.state,undefined);
+      assert.equal((await request(`my-mission/map?editionId=${summer.id}`,{token})).status,403);
+      const review=await request('applications/review',{method:'POST',cookie,body:{id:application.id,decision,revision:db.read().revision}});
+      assert.equal(review.status,200);
+      assert.equal((await (await request('my-mission',{token})).json()).status,decision);
+      assert.equal((await request('application-link',{method:'DELETE',cookie,body})).status,200);
+      assert.equal((await request('my-mission',{token})).status,403);
+    }
+  }finally{db.close();}
+});

@@ -1,0 +1,169 @@
+/* Kelpost V4 surface and control styles shared by the migrated views. */
+:root { color-scheme: light; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --gt-canvas: #151515;
+  --gt-paper: #1b1b1b;
+  --gt-card: #242424;
+  --gt-ink: #fff7e8;
+  --gt-muted: #c4c1ba;
+  --gt-border: #e5ded0;
+  --gt-line: #686868;
+  --gt-soft: #2a2a2a;
+  --gt-focus: #91e0c3;
+}
+
+.theme-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: var(--gt-outline);
+  border-radius: var(--gt-radius-sm);
+  background: var(--gt-paper);
+  color: var(--gt-ink);
+  font-size: 21px;
+  line-height: 1;
+}
+.theme-toggle span { display: grid; place-items: center; }
+.theme-toggle svg { width: 20px; height: 20px; }
+.theme-toggle .theme-sun, [data-theme='dark'] .theme-toggle .theme-moon { display: none; }
+[data-theme='dark'] .theme-toggle .theme-sun { display: grid; }
+.theme-toggle:hover { background: var(--gt-soft); }
+.primary-button,
+#organization #orgAdd,
+#organization .org-form button[type='submit'],
+#organization #personalMessageForm button { color: var(--gt-on-accent) !important; }
+.toggles label span:has(img) { display: flex; align-items: center; gap: 7px; }
+.toggles img { width: 18px; height: 22px; }
+.post-status-legend span i { display: inline-grid; place-items: center; width: 17px; height: 17px; border: 1px solid var(--gt-black); color: var(--gt-black); font: 800 12px/1 var(--gt-body); }
+.post-status-legend span .is-complete { background: var(--gt-mint); }
+.post-status-legend span .is-incomplete { background: var(--gt-warning); }
+.post-status-legend span .is-empty { background: var(--gt-pink); }
+.brand-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Public and individual spaces */
+body.portal-view { background: var(--gt-canvas); color: var(--gt-ink); }
+.portal-header { background: var(--gt-paper); border-bottom: 1px solid var(--gt-line); }
+.portal-brand img { width: clamp(110px, 13vw, 154px); height: 48px; object-position: left center; }
+.portal-header nav { gap: clamp(9px, 2vw, 26px); }
+.portal-header nav a:not([aria-current]) { color: var(--gt-ink); box-shadow: none; }
+.public-hero {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr);
+  gap: clamp(26px, 5vw, 75px);
+  margin: clamp(20px, 4vw, 48px) 0 25px;
+  padding: clamp(25px, 4.8vw, 62px);
+  border: 1.5px solid var(--gt-black);
+  border-radius: var(--gt-radius-lg);
+  background: var(--gt-yellow);
+  color: var(--gt-black);
+  box-shadow: var(--gt-shadow);
+}
+.public-hero h1 { margin-top: 16px; font-weight: var(--gt-title-weight); font-size: clamp(36px, 5.3vw, 72px); }
+.public-hero p { color: inherit; max-width: 46ch; }
+.hero-actions { flex-wrap: wrap; }
+#portal .hero-access, #organization .dashboard-welcome .dashboard-primary {
+  background: var(--gt-black) !important;
+  border-color: var(--gt-black) !important;
+  color: var(--gt-cream) !important;
+  box-shadow: 3px 3px 0 var(--gt-pink);
+}
+#portal .hero-join { background: var(--gt-pink); color: var(--gt-black); }
+.hero-pin {
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 38px);
+  min-height: 240px;
+  border: 1.5px solid var(--gt-black);
+  border-radius: var(--gt-radius-lg);
+  background: radial-gradient(#15151520 1px, transparent 1px) var(--gt-cream) 0 0 / 13px 13px;
+  box-shadow: 5px 5px 0 var(--gt-black);
+  transform: rotate(3deg);
+}
+.hero-pin img { width: auto; height: clamp(100px, 18vw, 178px); }
+.portal-card, .organizer-login, #portal .club-setup .dashboard-card {
+  background: var(--gt-card);
+  color: var(--gt-ink);
+}
+.portal-card { box-shadow: 4px 4px 0 var(--gt-pink); }
+.edition-card-public { box-shadow: 4px 4px 0 var(--gt-mint); }
+.portal-card h2, .organizer-login h2, .organizer-story h1 { font-weight: var(--gt-title-weight); }
+.portal-field, .portal-field input, .portal-field select { background: var(--gt-paper); color: var(--gt-ink); }
+.portal-field input::placeholder { color: var(--gt-muted); }
+.mission-lookup form { display: grid; gap: 12px; }
+.mission-lookup .direction-button { justify-self: start; min-height: 44px; padding: 8px 14px; border: var(--gt-outline); color: var(--gt-ink); }
+#privateLinkHelp { color: var(--gt-muted); font-size: .875rem; line-height: 1.5; }
+.mission-page { display: grid; gap: 16px; }
+.mission-back { color: var(--gt-ink); justify-self: start; }
+.mission-heading { margin: 0; padding: clamp(18px, 4vw, 32px); border: 1.5px solid var(--gt-black); border-radius: var(--gt-radius-lg); background: var(--gt-mint); color: var(--gt-black); box-shadow: var(--gt-shadow-sm); }
+.mission-heading p { margin: 0; }
+.mission-context { font-weight: 750; }
+.mission-heading h1 { font-weight: var(--gt-title-weight) !important; }
+
+/* Organizer frame and dashboard */
+#organization .org-header { background: var(--gt-paper); color: var(--gt-ink); border-bottom: 1px solid var(--gt-line) !important; }
+#organization .org-header button { color: var(--gt-ink) !important; box-shadow: none; }
+.organizer-dashboard { color: var(--gt-ink); }
+.dashboard-welcome h1 { font-weight: var(--gt-title-weight); }
+.race-feature-intro h1, .race-section-heading h2 { font-family: var(--gt-display); font-weight: var(--gt-title-weight); }
+.race-attendance select { min-height: 44px; }
+.race-desk-actions { padding: 14px; border: 1.5px solid var(--gt-black); border-radius: var(--gt-radius); background: var(--gt-mint); color: var(--gt-black); }
+#organization .race-desk-actions :is(button, label, small) { color: var(--gt-black); }
+#organization .race-desk-actions button { background: var(--gt-cream); border: 1px solid var(--gt-black); min-height: 44px; }
+.race-desk .org-kpis article { background: var(--gt-card); color: var(--gt-ink); }
+.race-desk .org-kpis article span { color: var(--gt-muted); }
+.race-desk .org-kpis article:nth-child(3) { border-bottom-color: var(--gt-pink); }
+#organization .dashboard-links button { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; box-shadow: none; color: var(--gt-ink) !important; }
+.organizer-dashboard .org-kpis { margin-block: 20px; }
+.organizer-dashboard .org-kpis article { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; background: var(--gt-card); color: var(--gt-ink); }
+.organizer-dashboard .org-kpis article span { order: -1; padding-inline-end: 41px; font-weight: 650; color: inherit; }
+.organizer-dashboard .org-kpis article b { font-family: var(--gt-display); color: inherit; margin: 0; }
+.organizer-dashboard .org-kpis article[data-emphasis='warning'] { background: var(--gt-yellow); color: var(--gt-black); }
+.organizer-dashboard .org-kpis .action-icon { width: 32px; height: 32px; padding: 6px; border: 1px solid var(--gt-black); border-radius: var(--gt-radius-sm); color: var(--gt-black); background: var(--gt-mint); }
+.organizer-dashboard .org-kpis article:first-child .action-icon { background: var(--gt-pink); }
+.organizer-dashboard .org-kpis article[data-emphasis='warning'] .action-icon { background: var(--gt-warning); }
+.dashboard-coverage, .organizer-dashboard .dashboard-card { background: var(--gt-card); color: var(--gt-ink); }
+.dashboard-coverage b span { color: var(--gt-muted); }
+
+/* Night mode for the portal, planning views, operational panels and map chrome. */
+[data-theme='dark'] :is(.organizer-login, .portal-card, .dashboard-card, .trail-section, .org-main, .react-dialog, #orgDialog, #missionDialog) { color: var(--gt-ink); }
+[data-theme='dark'] :is(.dashboard-card, .roadbook-card, .customization-card, .application-card, .mobile-menu-dialog, .map-detail, .profile-box, .live-traffic-panel, .panel, .topbar, .map-title, .map-hint) { color: var(--gt-ink); background: var(--gt-card); border-color: var(--gt-line); }
+[data-theme='dark'] :is(.portal-card, .organizer-login, .org-main, .dashboard-card, .trail-section, .org-form, .panel) :is(h1, h2, h3, label, legend, strong, small) { color: inherit; }
+[data-theme='dark'] :is(.org-form, .org-toolbar, .portal-field, .dashboard-card, .customization-card, .join-dialog) :is(input:not([type='checkbox'],[type='radio'],[type='color']), textarea, select, option) { background: var(--gt-paper) !important; border-color: var(--gt-line) !important; color: var(--gt-ink) !important; }
+[data-theme='dark'] :is(.org-form, .dashboard-card, .portal-card, .trail-section) button:not(.primary-button,.theme-toggle,.maplibregl-ctrl button) { color: var(--gt-ink); background: var(--gt-soft); border-color: var(--gt-line); }
+[data-theme='dark'] #portal .club-setup button:not(.primary-button,.maplibregl-ctrl button) { color: var(--gt-ink); background: var(--gt-soft); border-color: var(--gt-line); }
+[data-theme='dark'] :is(.org-main,.race-view,.trail-section,.org-dialog) :is(table, thead, th, td) { background-color: var(--gt-paper); color: var(--gt-ink); border-color: var(--gt-line); }
+[data-theme='dark'] :is(.eyebrow, .edition-info, .dashboard-tip, .dashboard-task, .portal-footer, .race-feature-intro p) { color: var(--gt-muted) !important; }
+[data-theme='dark'] :is(.maplibregl-popup-content,.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale,.maplibregl-ctrl-group) { background: var(--gt-card) !important; color: var(--gt-ink) !important; border-color: var(--gt-line) !important; }
+[data-theme='dark'] .maplibregl-ctrl button .maplibregl-ctrl-icon { filter: invert(1); }
+[data-theme='dark'] .maplibregl-canvas { filter: brightness(.68) saturate(.8) contrast(1.13); }
+[data-theme='dark'] :is(.map-stage,.mission-map-canvas) { background: var(--gt-canvas); }
+[data-theme='dark'] .primary-button { color: var(--gt-on-accent) !important; }
+[data-theme='dark'] :is(.team-label, .portal-icon, .mission-heading, .mission-heading h1) { color: var(--gt-black) !important; }
+[data-theme='dark'] :is(.dashboard-card,.race-actions) a { color: var(--gt-mint); }
+
+@media (max-width: 700px) {
+  .portal-header .portal-width { gap: 8px; }
+  .portal-header nav [aria-current] { display: none; }
+  .portal-header nav a:not([aria-current]) { min-height: 44px; padding-inline: 8px; text-align: center; font-size: 12px; }
+  .portal-header nav a .action-icon { display: none; }
+  .public-hero { grid-template-columns: minmax(0,1fr); gap: 23px; margin-top: 19px; padding: 22px 18px; text-align: left; }
+  .public-hero .team-label { display: inline-flex; margin-bottom: 12px; }
+  .public-hero h1 { font-size: clamp(32px, 9.2vw, 48px); }
+  .public-hero p { text-wrap: initial; }
+  .hero-actions { display: grid; grid-template-columns: minmax(0,1fr); }
+  .hero-pin { width: min(94%, 290px); min-height: 143px; justify-self: center; }
+  .race-desk .org-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .organizer-dashboard .org-kpis article { padding: 14px; }
+  .organizer-dashboard .org-kpis .action-icon { top: 10px; right: 9px; width: 27px; height: 27px; }
+  .organizer-dashboard .org-kpis article span { padding-inline-end: 23px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  :is(.portal-header, .public-hero, .organizer-dashboard, .theme-toggle) :is(a, button) { transition: none; }
+}

@@ -1,5 +1,5 @@
 // Shared by the browser and server. No DOM, storage or network dependencies.
-import { canPublish, participates, validAvailability } from './lib/participation.mjs';
+import { participates, validAvailability } from './lib/participation.mjs';
 import { validateRaceOperations } from './lib/race-state.mjs';
 export const collections=['editions','courses','volunteers','assignments','posts','aidStations','owners','parcels','equipmentTypes','equipment','providerTypes','providers','messages','mapElements'];
 export const uid=()=>crypto.randomUUID();
@@ -182,22 +182,22 @@ export function validate(s){
   for(const e of s.editions){const numbers=new Set();for(const p of scoped(s,'posts',e.id)){if(numbers.has(String(p.number)))throw Error('Numéro de poste déjà utilisé dans cette édition.');numbers.add(String(p.number));}}
   return s;
 }
-export function publicData(s){
-  // Explicit allowlists: private data never leaves the server via this endpoint.
-  const pick=(r,keys)=>Object.fromEntries(keys.filter(k=>r[k]!==undefined).map(k=>[k,r[k]]));
-  const postIds=new Set(s.posts.filter(p=>p.publicVisible).map(p=>p.id)),assignedVolunteerIds=new Set(s.assignments.filter(a=>postIds.has(a.postId)&&canPublish(s.volunteers.find(v=>v.id===a.volunteerId),a.editionId)).map(a=>a.volunteerId));
-  const volunteers=s.volunteers.filter(v=>v.publicVisible===true&&v.active&&assignedVolunteerIds.has(v.id)).map(v=>({
-    ...pick(v,['id','firstName','lastName','active','publicVisible']),
-    editionIds:[...new Set(s.assignments.filter(a=>a.volunteerId===v.id && postIds.has(a.postId) && canPublish(v,a.editionId)).map(a=>a.editionId))]
-  }));
-  const ids=new Set(volunteers.map(v=>v.id)),branding=s.settings?.branding||{},publicBranding={};
-  for(const key of ['primaryColor','secondaryColor'])if(validBrandColor(branding[key]))publicBranding[key]=branding[key];
-  if(validBrandLogo(branding.logo))publicBranding.logo=branding.logo;
-  return {schemaVersion:3,editions:s.editions.map(r=>pick(r,['id','season','year','name','date','site','lat','lng','registration'])),courses:s.courses.map(r=>pick(r,['id','editionId','name','distance','gain','loss','departureTime','firstDuration','lastDuration','intermediateTimes','volunteerLeadMinutes','volunteerTailMinutes','color','visible','source','geojson'])),volunteers,
-    assignments:s.assignments.filter(a=>ids.has(a.volunteerId)&&postIds.has(a.postId)&&canPublish(s.volunteers.find(v=>v.id===a.volunteerId),a.editionId)).map(r=>pick(r,['id','volunteerId','postId','editionId','date','endDate','start','end','instructions'])),
-    posts:s.posts.filter(r=>r.publicVisible).map(r=>pick(r,['id','editionId','number','postType','name','lat','lng','date','endDate','start','end','timeSlots','required','instructions','courseIds','publicVisible','publicContactName','publicContactPhone'])),
-    aidStations:s.aidStations.filter(r=>r.visible).map(r=>pick(r,['id','editionId','number','name','lat','lng','courseIds','km','information','start','end','visible'])),
-    mapElements:s.mapElements.filter(r=>r.visible).map(r=>pick(r,['id','editionId','name','kind','lat','lng','geometry','courseIds','visible'])),owners:[],parcels:[],equipment:[],volunteerDirectory:[],equipmentTypes:[],providerTypes:s.providerTypes.map(r=>pick(r,['id','name'])),providers:s.providers.filter(r=>coordinates(r)&&normalize(`${r.typeId} ${s.providerTypes.find(t=>t.id===r.typeId)?.name}`).includes('photo')).map(r=>pick(r,['id','company','typeId','lat','lng'])),messages:[],settings:{...(s.settings?.eventName?{eventName:s.settings.eventName}:{}),...(Object.keys(publicBranding).length?{branding:publicBranding}:{}),...(s.settings?.association?.name?{association:pick(s.settings.association,['name','contact'])}:{})}};
+export const signupMissionTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement'];
+
+export function publicData(state) {
+  const pick = (record, keys) => Object.fromEntries(keys.filter(key => record[key] !== undefined).map(key => [key, record[key]]));
+  const settings = {};
+  const branding = state.settings?.branding || {};
+  const publicBranding = Object.fromEntries(['primaryColor', 'secondaryColor'].filter(key => validBrandColor(branding[key])).map(key => [key, branding[key]]));
+  if (validBrandLogo(branding.logo)) publicBranding.logo = branding.logo;
+  if (Object.keys(publicBranding).length) settings.branding = publicBranding;
+  if (state.settings?.eventName) settings.eventName = state.settings.eventName;
+  if (state.settings?.association?.name) settings.association = pick(state.settings.association, ['name', 'contact']);
+  return {
+    schemaVersion: 3,
+    editions: state.editions.map(edition => pick(edition, ['id', 'season', 'year', 'name', 'date', 'site', 'registration'])),
+    settings,
+  };
 }
 export function migrate(raw,seed){
   if(raw?.schemaVersion===3){const next=structuredClone(raw);for(const key of ['equipment','providers'])for(const record of next[key]||[])delete record.editionId;return validate(next);}

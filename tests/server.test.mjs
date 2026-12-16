@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createStorage } from '../server/state-storage.mjs';
 import { hashPassword } from '../server/passwords.mjs';
 import { createApi, readJson } from '../server/api.mjs';
-import { seedState } from './helpers.mjs';
+import { seedState, testTrace } from './helpers.mjs';
 
 test('API: authentication, origin, validation, revision conflicts and revoked sessions', async () => {
   const storage = createStorage(':memory:', seedState());
@@ -41,7 +41,7 @@ test('API: authentication, origin, validation, revision conflicts and revoked se
   } finally { storage.close(); }
 });
 
-test('Public API: publication consent and allowlists keep private fields private', async () => {
+test('Public API exposes edition information without traces, operational points or volunteer identities', async () => {
   const seed = seedState();
   const editionId = seed.editions[0].id;
   const post = seed.posts.find(item => item.editionId === editionId);
@@ -53,17 +53,18 @@ test('Public API: publication consent and allowlists keep private fields private
   ];
   seed.assignments = seed.volunteers.map(volunteer => ({ id: volunteer.id, volunteerId: volunteer.id, postId: post.id, editionId, date: '2026-07-01', notes: 'PRIVATE_ASSIGNMENT' }));
   seed.owners = [{ id: 'owner', lastName: 'PRIVATE_OWNER' }];
+  seed.courses[0].geojson = testTrace();
+  seed.courses[0].visible = false;
+  seed.mapElements = [{ id: 'secret-point', editionId, name: 'PRIVATE_MARKER', lat: 45, lng: 1, visible: true }];
   const storage = createStorage(':memory:', seed);
   try {
     const response = await createApi({ storage: () => storage, env: {} })(new Request('http://localhost/api/public'), 'public');
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.deepEqual(data.state.volunteers.map(volunteer => volunteer.id), ['visible']);
-    assert.deepEqual(data.state.volunteerDirectory, []);
-    assert.equal(data.state.assignments.length, 1);
-    assert.deepEqual(Object.fromEntries(['required', 'date', 'start', 'end'].map(key => [key, data.state.posts[0][key]])), { required: 2, date: '2026-07-01', start: '08:00', end: '10:00' });
-    assert.doesNotMatch(JSON.stringify(data), /SECRET_PHONE|SECRET_EMAIL|SECRET_NOTES|INACTIVE_NAME|PRIVATE_NAME/);
-    assert.deepEqual(data.state.owners, []);
+    assert.deepEqual(Object.keys(data.state).sort(), ['editions', 'schemaVersion', 'settings']);
+    assert.equal(data.state.editions[0].id, editionId);
+    assert.equal(data.state.editions[0].lat, undefined);
+    assert.doesNotMatch(JSON.stringify(data), /Alice|SECRET_PHONE|SECRET_EMAIL|SECRET_NOTES|PRIVATE_MARKER|PRIVATE_NAME|LineString|\.geojson/);
   } finally { storage.close(); }
 });
 

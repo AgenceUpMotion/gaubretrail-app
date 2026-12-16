@@ -24,10 +24,16 @@ export function courseCoordinates(course, traces = {}) {
   const geojson = course.geojson || traces[course.id];
   return (geojson?.type === 'FeatureCollection' ? geojson.features : geojson?.type === 'Feature' ? [geojson] : []).filter(f => f.geometry?.type === 'LineString').flatMap(f => f.geometry.coordinates);
 }
+export async function fetchCourseTrace(course,fetcher=globalThis.fetch){
+  const query=new URLSearchParams({editionId:course.editionId,courseId:course.id});
+  const response=await fetcher(`./api/course-trace?${query}`,{cache:'no-store'});
+  if(!response.ok)throw Error(`Trace indisponible pour ${course.name}.`);
+  return response.json();
+}
 export async function loadEditionTraces(state, editionId, fetcher = globalThis.fetch) {
   const traces = {}, warnings = [];
   await Promise.all(state.courses.filter(c => c.editionId === editionId && !c.geojson && c.source).map(async course => {
-    try { if (!/^\.\/data\/routes\/\d+\.geojson$/.test(course.source)) throw Error('Source non autorisée'); const response = await fetcher(course.source); if (!response.ok) throw Error('Trace indisponible'); traces[course.id] = await response.json(); }
+    try { traces[course.id] = await fetchCourseTrace(course,fetcher); }
     catch { warnings.push(`Trace indisponible pour ${course.name}.`); }
   })); return { traces, warnings };
 }

@@ -52,13 +52,19 @@ L’adaptateur dispose maintenant les racines React, les observateurs, les évé
 | `GET /api/session` | Disponibilité, état de connexion, configuration, capacités |
 | `POST /api/login` | Identifiant + mot de passe ; cookie HttpOnly, SameSite=Strict, Secure en production |
 | `POST /api/logout` | Révocation de la session |
-| `GET /api/public` | Projection publique, sans coordonnées privées, notes, propriétaires ou conversations |
+| `GET /api/public` | Informations générales, éditions et identité publique. L’export public utilise la même projection |
 | `GET /api/state` | Document complet et révision ; connexion obligatoire |
 | `PUT /api/state` | Validation et sauvegarde ; connexion, origine autorisée et révision obligatoires |
+| `GET /api/course-trace` | Trace du parcours. Session organisateur et édition concordante |
+| `GET /api/map-assets/{ressource}` | Contexte du site et plan d’arrivée. Session organisateur de l’espace principal |
+| `GET /api/my-mission` | Statut de candidature ou fiche individuelle. Lien privé actif pour le sujet et l’édition |
+| `POST /api/my-mission` | Confirmation ou désistement pour une affectation existante, avec révision |
+| `GET /api/my-mission/map` | Traces associées aux postes affectés et marqueurs de ces postes. Lien de mission actif et édition concordante |
+| `POST` / `DELETE` sur `application-link` et `volunteer-link` | Création ou révocation par un organisateur |
 
 Le serveur expose les capacités `state`, `applications`, `accounts`, `backups` et `audit`. Les candidatures sont séparées du planning et leur validation est transactionnelle. Les comptes nominatifs ont les rôles organisateur ou administrateur ; le compte configuré par environnement sert de secours. Les sessions durent 12 heures et les changements de compte les invalident. La messagerie reste masquée. Voir [la mise à jour de l’organisation](ameliorations-organisation.md).
 
-La publication exige un bénévole actif ayant autorisé la visibilité de ses missions et un poste public. Le formulaire React rend cette autorisation explicite. Les fichiers privés d’initialisation ne sont plus copiés dans `public/`.
+Le lien de suivi d’une candidature donne accès à son statut. Le lien de mission donne accès à la participation validée et à ses affectations enregistrées. La carte exige des parcours explicitement liés aux postes affectés. Chaque lecture des données privées vérifie le lien dans le stockage de l’association et répond avec `Cache-Control: no-store`. Le suivi et les missions réutilisent le stockage des liens existants avec des sujets distincts. [Ressources privées et recette](plateforme.md#carte-et-ressources-privées)
 
 ## Prochaines migrations
 

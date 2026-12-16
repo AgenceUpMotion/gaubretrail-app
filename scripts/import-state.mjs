@@ -2,12 +2,12 @@ import { isDeepStrictEqual } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { migrate } from '../domain.js';
-import { getStorage } from '../server/state-storage.mjs';
+import { getStorage, readInitialState } from '../server/state-storage.mjs';
 
 const file = process.argv[2];
 if (!file) throw Error('Usage : npm run import:state -- chemin/vers/sauvegarde-privee.json');
 const raw = JSON.parse(readFileSync(resolve(file), 'utf8'));
-const seed = JSON.parse(readFileSync(resolve('data/organization.json'), 'utf8'));
+const seed = readInitialState();
 const next = migrate(raw.state || raw, seed);
 const storage = await getStorage();
 try {

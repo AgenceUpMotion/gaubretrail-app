@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-const [kmlPath='imports/mymaps-points.kml',organizationPath='data/organization.json',bundlePath='imports/benevoles-ete-2026.json']=process.argv.slice(2);
+const [kmlPath='imports/mymaps-points.kml',organizationPath='.storage/geometry/organization.json',bundlePath='imports/benevoles-ete-2026.json']=process.argv.slice(2);
 const readJson=path=>JSON.parse(fs.readFileSync(path,'utf8').replace(/^\uFEFF/,''));
 const decode=value=>value.replace(/<!\[CDATA\[([\s\S]*?)]]>/g,'$1').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&apos;',"'").trim();
 const tag=(xml,name)=>decode(xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`,'i'))?.[1]||'');
@@ -54,7 +54,7 @@ function applyAidStations(target){
 applyAidStations(bundle);
 applyAidStations(organization);
 
-bundle.sourceMap={type:'google-mymaps',mid:'1aCmqYlCmXDHeDepBTVeD0zIs27s-H14',name:tag(kml,'name'),importedAt:new Date().toISOString()};
+bundle.sourceMap={type:'google-mymaps',name:tag(kml,'name'),importedAt:new Date().toISOString()};
 fs.writeFileSync(organizationPath,JSON.stringify(organization,null,2)+'\n');
 fs.writeFileSync(bundlePath,'\uFEFF'+JSON.stringify(bundle,null,2)+'\n');
 console.log(`${commissionerPoints.length} postes et ${aidPoints.length} ravitaillements importés depuis My Maps.`);

@@ -4,13 +4,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, render, fireEvent, within, waitFor } from '@testing-library/react';
 import { PublicPortal } from '../features/portal/PublicPortal';
-import { Applications, Backups } from '../features/organization/Views';
+import { Applications, Backups, Dashboard } from '../features/organization/Views';
 import { createStateStore } from '../lib/state-store.mjs';
 import { createStorage } from '../server/state-storage.mjs';
 import { createApi } from '../server/api.mjs';
 import { publicState } from '../server/public-state.mjs';
 import { hashPassword } from '../server/passwords.mjs';
 import { seedState } from './helpers.mjs';
+
+test('Dashboard shows active volunteers and coverage for the selected edition only', async () => {
+  const state = seedState();
+  const [summer, winter] = state.editions;
+  const slot = { editionId: summer.id, date: '2026-06-01', start: '08:00', end: '10:00' };
+  state.volunteers = [
+    { id: 'one', active: true, editionIds: [summer.id] },
+    { id: 'two', active: false, editionIds: [summer.id] },
+    { id: 'three', active: true, editionIds: [winter.id] },
+  ];
+  state.posts = [{ ...slot, id: 'start', required: 2 }, { ...slot, editionId: winter.id, id: 'finish', required: 5 }];
+  state.assignments = ['one', 'two'].map(id => ({ ...slot, id, volunteerId: id, postId: 'start' }));
+  const repo = { capabilities: ['applications'], request: async () => ({ applications: [{ status: 'pending' }] }) };
+  try {
+    const screen = render(<Dashboard repo={repo} state={state} editionId={summer.id}/>);
+    await waitFor(() => assert.equal(screen.getByText('Examiner les candidatures').closest('tr').cells[1].textContent, '1'));
+    assert.equal(screen.getByText('Postes terrain').closest('article').querySelector('strong').textContent, '1');
+    assert.equal(screen.getByText('Bénévoles').closest('article').querySelector('strong').textContent, '1');
+    const progress = screen.getByRole('progressbar', { name: 'Places couvertes' });
+    assert.equal(progress.value, 1);
+    assert.equal(progress.max, 2);
+    assert.ok(screen.getByText('50%'));
+  } finally { cleanup(); }
+});
 
 test('Public registration collects consent and structured availability without exposing a directory', async () => {
   localStorage.clear(); history.replaceState(null,'','/');
@@ -34,7 +58,7 @@ test('Public registration collects consent and structured availability without e
     fireEvent.change(within(dialog).getByLabelText('Début du créneau 1'),{target:{value:'07:00'}});
     fireEvent.change(within(dialog).getByLabelText('Fin du créneau 1'),{target:{value:'12:00'}});
     fireEvent.click(within(dialog).getByLabelText(/J’accepte que l’organisation/));
-    assert.equal(within(dialog).getByLabelText(/J’autorise la publication/).checked,false);
+    assert.equal(within(dialog).queryByLabelText(/J’autorise la publication/),null);
     fireEvent.submit(within(dialog).getByRole('button',{name:'Envoyer ma candidature'}).closest('form'));
     await waitFor(()=>assert.equal(storage.listApplications().length,1));
     assert.equal(storage.listApplications()[0].publicVisible,false);

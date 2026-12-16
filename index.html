@@ -16,11 +16,12 @@
   <div id="portal"><p class="portal-loading" role="status">Chargement de Kelpost…</p></div>
   <header class="topbar">
     <div class="view-badge"><span>⛰</span> Carte 3D</div>
-    <div class="topbar-brand"><img data-brand-logo src="./assets/logo-gaubretrail.svg" alt="Gaubre’Trail"></div>
+    <div class="topbar-brand"><img data-brand-logo src="/assets/kelpost-logo.svg" alt="Kelpost"></div>
     <div class="topbar-actions">
       <a class="mobile-map-home" href="/">← Accueil</a>
       <button id="managerButton" class="topbar-action manager-action">👥 Gestion du trail</button>
       <button id="planButton" class="topbar-action secondary-action">Plan d'arrivée</button>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="Mode sombre" title="Mode sombre"><span class="theme-moon" aria-hidden="true">☾</span><span class="theme-sun" aria-hidden="true">☀</span></button>
     </div>
   </header>
 
@@ -54,22 +55,30 @@
         <div class="section-title"><strong>Filtres de la carte</strong></div>
         <div class="toggles">
           <label><span>Bénévoles</span><input id="staffToggle" type="checkbox" checked></label>
-          <div class="post-status-legend" aria-label="Couleurs des postes"><span><i class="is-complete"></i>Équipe complète</span><span><i class="is-incomplete"></i>À renforcer</span><span><i class="is-empty"></i>À affecter</span></div>
+          <div class="post-status-legend" aria-label="États des postes"><span><i class="is-complete" aria-hidden="true">✓</i>Équipe complète</span><span><i class="is-incomplete" aria-hidden="true">!</i>À renforcer</span><span><i class="is-empty" aria-hidden="true">×</i>À affecter</span></div>
           <label id="ownersToggleControl"><span>Propriétaires</span><input id="ownersToggle" type="checkbox" checked></label>
-          <label><span>Ravitaillements</span><input id="aidToggle" type="checkbox" checked></label>
-          <label><span>Photographes</span><input id="photographersToggle" type="checkbox" checked></label>
+          <label><span><img src="/assets/kelpost-map/ravito.svg" alt="">Ravitaillements</span><input id="aidToggle" type="checkbox" checked></label>
+          <label><span><img src="/assets/kelpost-map/camera.svg" alt="">Photographes</span><input id="photographersToggle" type="checkbox" checked></label>
+          <label><span><img src="/assets/kelpost-map/balisage.svg" alt="">Points de terrain</span><input id="mapPointsToggle" type="checkbox" checked></label>
         </div>
       </section>
 
       <section class="panel-section options secondary-options">
         <div class="section-title"><strong>Vue du terrain</strong></div>
         <div class="terrain-buttons"><button id="flyFlat">Plan 2D</button><button id="flyRelief">Relief 3D</button><button id="flySite">Départ</button></div>
+        <button id="flyOpen" type="button" aria-controls="flight" aria-expanded="false" hidden>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 19 10 5l4 8 3-5 5 11H3Z M7 11l3 2 3-2"/></svg>
+          Survol du parcours
+        </button>
+        <label id="reliefOptions" hidden>Kelpost Relief
+          <select id="reliefQuality"><option value="eco">Économique</option><option value="standard">Standard</option><option value="high">Élevé</option></select>
+        </label>
         <label class="terrain-scale">Échelle verticale <output id="reliefValue">×4</output><input id="reliefScale" type="range" min="1" max="8" step=".5" value="4"></label>
         <div class="toggles">
           <label><span>Vue satellite</span><input id="satelliteToggle" type="checkbox"></label>
           <label><span>Plan du village</span><input id="eventToggle" type="checkbox" checked></label>
-          <label><span>Arbres Three.js</span><input id="treesToggle" type="checkbox" checked></label>
-          <label><span>Bâtiments Three.js</span><input id="buildingsToggle" type="checkbox" checked></label>
+          <label><span>Arbres 3D</span><input id="treesToggle" type="checkbox" checked></label>
+          <label><span>Bâtiments 3D</span><input id="buildingsToggle" type="checkbox" checked></label>
           <label><span>Relief 3D</span><input id="terrainToggle" type="checkbox" checked></label>
         </div>
         <p id="landscapeStatus" class="landscape-status">Chargement de la végétation 3D…</p>
@@ -87,8 +96,8 @@
       </div>
       <div id="mobileMapSearch" class="volunteer-finder">
         <button id="closeMapSearch" class="mobile-sheet-close" type="button" aria-label="Fermer la recherche">×</button>
-        <label for="publicVolunteerSearch">Retrouver mon poste</label>
-        <small>Recherchez votre nom pour afficher vos missions.</small>
+        <label for="publicVolunteerSearch">Rechercher un bénévole affecté</label>
+        <small>Consultez les affectations de cette édition.</small>
         <div class="finder-search-field">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 5 5"></path></svg>
           <input id="publicVolunteerSearch" type="search" autocomplete="off" placeholder="Prénom ou nom…">
@@ -101,9 +110,15 @@
         <div><button id="cancelDrawing" type="button">Annuler</button><button id="finishDrawing" type="button">Terminer</button></div>
       </div>
       <section id="flight" hidden aria-label="Survol 3D du tracé">
-        <div class="flight-head"><select aria-label="Parcours à survoler" id="flyCourse"></select><output id="flightProgress"></output><button aria-label="Réduire le lecteur" id="flyMin" aria-expanded="true">−</button></div>
+        <div class="flight-head">
+          <strong>Survol</strong>
+          <select aria-label="Parcours à survoler" id="flyCourse"></select>
+          <button type="button" aria-label="Fermer le survol" id="flyClose">×</button>
+        </div>
+        <output id="flightProgress" aria-live="off"></output>
+        <div id="flightDetails"></div>
         <div class="flight-scrub"><svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true"><path id="flyGraph" fill="none" stroke="currentColor" stroke-width="2"/></svg><input id="flySlider" aria-label="Distance parcourue en kilomètres" type="range" min="0" step="0.001" value="0"></div>
-        <div class="flight-actions"><button id="flyPlay" aria-pressed="false">▶ Survol</button><select id="flySpeed" aria-label="Vitesse de survol"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select><button id="flyReset">Vue d’ensemble</button></div>
+        <div class="flight-actions"><button id="flyPlay" aria-pressed="false">▶ Lecture</button><select id="flySpeed" aria-label="Vitesse de survol"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select><button id="flyReset">Vue d’ensemble</button></div>
       </section>
       <button id="menuButton" class="menu-button" aria-label="Afficher les contrôles">⚙ Parcours</button>
       <nav class="mobile-map-dock" aria-label="Actions de la carte">
@@ -260,7 +275,8 @@
 
   <dialog id="planDialog">
     <button id="closePlan" class="close-plan">×</button>
-    <img src="./assets/plan-gaubretrail-2026.jpg" alt="Plan Gaubre'Trail 2026" />
+    <img alt="Plan Gaubre’Trail 2026" hidden />
+    <p role="status" hidden>Le plan d’arrivée est indisponible.</p>
   </dialog>
 </body>
 </html>

@@ -42,13 +42,14 @@ test('React form edits and saves, keeps search/focus and preserves history', asy
 test('React create, status filter, toggle and edition switch use the shared snapshot', async () => {
   const props = fixture();
   const view = render(<VolunteersPage key={props.editionId} {...props}/>);
-  fireEvent.click(screen.getByRole('button', { name: '+ Ajouter' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ajouter un bénévole' }));
   const dialog = screen.getByRole('dialog');
   fireEvent.change(within(dialog).getByLabelText('Prénom *'), { target: { value: 'Paul' } });
   fireEvent.change(within(dialog).getByLabelText('Nom *'), { target: { value: 'Bernard' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
   await waitFor(() => assert.ok(!screen.queryByRole('dialog')));
   assert.equal(props.repository.state.volunteers.length, 2);
+  fireEvent.click(screen.getByLabelText('Autres actions de Bernard Paul'));
   fireEvent.click(screen.getByRole('button', { name: 'Désactiver Bernard Paul' }));
   await waitFor(() => assert.equal(props.repository.state.volunteers.find(v => v.firstName === 'Paul').active, false));
   fireEvent.change(screen.getByLabelText('Filtrer par statut'), { target: { value: 'inactive' } });
@@ -84,6 +85,7 @@ test('Organization team stays visible across editions and new members have no ed
   assert.equal(member.editionIds, undefined);
   view.rerender(<VolunteersPage {...props} editionId={props.editionId} organizationOnly/>);
   assert.ok(screen.getByRole('button', { name: 'Modifier Durand Paul' }));
+  fireEvent.click(screen.getByLabelText('Autres actions de Martin Élodie'));
   fireEvent.click(screen.getByRole('button', { name: 'Transférer vers les bénévoles Martin Élodie' }));
   await waitFor(() => assert.equal(props.repository.state.volunteers.find(volunteer => volunteer.id === 'v').organizationMember, false));
   assert.deepEqual(props.repository.state.volunteers.find(volunteer => volunteer.id === 'v').editionIds, [props.editionId, winter]);
@@ -106,6 +108,7 @@ test('Failed saves retain the open form and draft; linked volunteers cannot be d
   linked.assignments.push({ id: 'a', editionId: props.editionId, volunteerId: 'v', postId: linked.posts.find(p => p.editionId === props.editionId).id, date: '2026-07-01' });
   await props.repository.store.save(linked);
   render(<VolunteersPage {...props}/>);
+  fireEvent.click(screen.getByLabelText('Autres actions de Martin Élodie'));
   fireEvent.click(screen.getByRole('button', { name: 'Supprimer Martin Élodie' }));
   const confirmation = screen.getByRole('dialog');
   fireEvent.click(within(confirmation).getByRole('button', { name: 'Supprimer', exact: true }));

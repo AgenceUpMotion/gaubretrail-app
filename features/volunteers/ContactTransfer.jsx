@@ -2,17 +2,17 @@
 import React, { useState } from 'react';
 import { exportContacts, prepareContactImport } from '../../contacts.js';
 import Modal from '../../components/ui/Modal';
+import { downloadFile } from '../../lib/download.mjs';
+
+export function downloadVolunteerContacts(records, editionId, format = 'csv') {
+  downloadFile(`benevoles-${editionId}.${format}`, exportContacts(records, 'volunteers', format),
+    format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json');
+}
 
 export default function ContactTransfer({ records, state, editionId, onSave, getSnapshot, disabled }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  function download(format) {
-    const url = URL.createObjectURL(new Blob([exportContacts(records, 'volunteers', format)], { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = `benevoles-${editionId}.${format}`; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
   async function prepare(event) {
     const file = event.target.files[0];
     event.target.value = '';
@@ -35,8 +35,8 @@ export default function ContactTransfer({ records, state, editionId, onSave, get
   }
   return <>
     <div className="contact-tools"><span>Transférer cet annuaire</span>
-      <button disabled={disabled} onClick={() => download('csv')}>Exporter CSV</button>
-      <button disabled={disabled} onClick={() => download('json')}>Exporter JSON</button>
+      <button disabled={disabled} onClick={() => downloadVolunteerContacts(records, editionId, 'csv')}>Exporter CSV</button>
+      <button disabled={disabled} onClick={() => downloadVolunteerContacts(records, editionId, 'json')}>Exporter JSON</button>
       <label className="file-button">Importer CSV / JSON<input disabled={disabled} type="file" accept=".csv,.json" aria-label="Importer cet annuaire" onChange={prepare}/></label>
     </div>
     {error && !preview && <p role="alert" className="org-error">{error}</p>}

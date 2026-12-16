@@ -1,10 +1,18 @@
-import {profile} from '../domain.js';
+import {courseColor} from './kilometers.mjs';
+import {profile,routePosition} from '../domain.js';
 
 // Arc-length indexing lets the camera track long GPX files without scanning
 // the entire trace for every animation frame.
 export function flightTrack(coords) {
   const {distance,points}=profile(coords);
   if (!Number.isFinite(distance) || distance<=0) return null;
+  let gain=0;
+  for(let i=0;i<points.length;i++){
+    const p=points[i],previous=points[i-1];
+    if(p.elevation===null)gain=null;
+    else if(previous&&gain!==null)gain+=Math.max(0,p.elevation-previous.elevation);
+    p.gain=gain;
+  }
   function sample(km) {
     const d=Math.min(distance,Math.max(0,km));
     let lo=0, hi=points.length-1;
@@ -12,7 +20,7 @@ export function flightTrack(coords) {
     const a=points[lo],b=points[hi], ratio=(d-a.distance)/(b.distance-a.distance||1);
     const center=[0,1].map(i=>a.coordinate[i]+ratio*(b.coordinate[i]-a.coordinate[i]));
     const elevation=a.elevation===null||b.elevation===null?null:a.elevation+(b.elevation-a.elevation)*ratio;
-    return {center,elevation};
+    return {center,elevation,gain:b.gain===null?null:a.gain+ratio*(b.gain-a.gain)};
   }
   function camera(km) {
     const pos=sample(km), horizon=Math.min(.28,distance/8);
@@ -22,15 +30,40 @@ export function flightTrack(coords) {
   return {distance,sample,camera};
 }
 
+export function segmentedFlight(segments,stops=[]){
+  let distance=0,gain=0;
+  const parts=[],events=[];
+  for(const coords of segments){
+    const track=flightTrack(coords);
+    if(!track)continue;
+    parts.push({track,start:distance,gain});
+    for(const stop of stops){
+      const offset=routePosition(coords,stop);
+      if(offset&&offset.distanceKm<=.08)events.push({km:distance+offset.progress*track.distance,label:stop.label});
+    }
+    distance+=track.distance;
+    const ascent=track.sample(track.distance).gain;
+    gain=ascent===null||gain===null?null:gain+ascent;
+  }
+  if(!parts.length)return null;
+  events.sort((a,b)=>a.km-b.km);
+  function at(km,method){
+    const part=parts.find(p=>km<=p.start+p.track.distance)||parts.at(-1);
+    const pos=part.track[method](km-part.start);
+    return {...pos,segment:part.start,gain:pos.gain===null||part.gain===null?null:pos.gain+part.gain};
+  }
+  return {distance,events,sample:km=>at(km,'sample'),camera:km=>at(km,'camera')};
+}
+
 export function mountFlight(map,library,org) {
   const get=id=>document.getElementById(id);
-  const dock=get('flight'), select=get('flyCourse'), play=get('flyPlay'), slider=get('flySlider');
-  let track=null,km=0,frame=0,last=0,marker=null,bearing=null,generation=0,key='',points=[];
+  const openButton=get('flyOpen'), dock=get('flight'), select=get('flyCourse'), play=get('flyPlay'), slider=get('flySlider');
+  let track=null,km=0,frame=0,last=0,marker=null,bearing=null,generation=0,key='',points=[],estimates=[];
   const bindings=new AbortController();
   const on=(id,type,fn)=>get(id).addEventListener(type,fn,{signal:bindings.signal});
   function stop(){
     cancelAnimationFrame(frame);frame=0;last=0;
-    play.textContent='▶ Survol';play.setAttribute('aria-pressed','false');
+    play.textContent='▶ Lecture';play.setAttribute('aria-pressed','false');
   }
   function update(){
     if(!track)return;
@@ -38,6 +71,16 @@ export function mountFlight(map,library,org) {
     slider.value=String(km);
     const altitude=pos.elevation??points[Math.round(km/track.distance*120)];
     get('flightProgress').textContent=km.toFixed(1).replace('.',',')+' / '+track.distance.toFixed(1).replace('.',',')+' km'+(Number.isFinite(altitude)?' · '+Math.round(altitude)+' m':'');
+    const index=track.events.findIndex(event=>event.km>=km-.025);
+    const next=index<0?[]:track.events.slice(index,index+2);
+    const estimated=estimates[Math.floor(km/track.distance*120)];
+    const gain=pos.gain??estimated;
+    const details=[gain==null?'D+ indisponible':(pos.gain===null?'D+ estimé ':'D+ ')+Math.round(gain)+' m'];
+    const milestone=Math.floor(km)+1;
+    if(milestone<=track.distance)details.push('Borne '+milestone+' dans '+Math.round((milestone-km)*1000)+' m');
+    for(const event of next)details.push(event.label+' · '+event.km.toFixed(2).replace('.',',')+' km');
+    const caption=details.join('   /   ');
+    if(get('flightDetails').textContent!==caption)get('flightDetails').textContent=caption;
     return pos;
   }
   function follow(){
@@ -60,40 +103,66 @@ export function mountFlight(map,library,org) {
     frame=requestAnimationFrame(animate);
   }
   function draw(){
-    if(!track)return;
+    if(!track||!map.getTerrain()&&points.length&&points.some(Number.isFinite))return;
+    const sections=[];
     points=Array.from({length:121},(_,i)=>{
       const p=track.sample(i/120*track.distance);
-      const dem=map.queryTerrainElevation(p.center);
+      sections.push(p.segment);
+      const dem=p.elevation===null?map.queryTerrainElevation(p.center):null;
       return p.elevation ?? (dem?dem/(map.getTerrain()?.exaggeration||1):null);
     });
+    let total=0;
+    estimates=points.map((height,i)=>{
+      if(height===null)total=null;
+      else if(total!==null&&i&&sections[i]===sections[i-1])total+=Math.max(0,height-points[i-1]);
+      return total;
+    });
     const data=points.filter(Number.isFinite),min=Math.min(...data),span=Math.max(1,Math.max(...data)-min);
-    const line=points.map((y,i)=>Number.isFinite(y)?((i&&Number.isFinite(points[i-1])?'L':'M')+i*5+' '+(34-30*(y-min)/span).toFixed(2)):'').join(' ');
+    const line=points.map((y,i)=>Number.isFinite(y)?((i&&sections[i]===sections[i-1]&&Number.isFinite(points[i-1])?'L':'M')+i*5+' '+(34-30*(y-min)/span).toFixed(2)):'').join(' ');
     get('flyGraph').setAttribute('d',line);
     update();
   }
   async function load(){
     const id=++generation;
-    stop();marker?.remove();marker=null;track=null;km=0;bearing=null;
+    const course=org.visibleCourses().find(c=>String(c.id)===select.value);
+    dock.style.setProperty('--course-color',courseColor(course||{}));
+    stop();marker?.remove();marker=null;track=null;points=[];km=0;bearing=null;
     play.disabled=true;slider.disabled=true;get('flyGraph').setAttribute('d','');
     get('flightProgress').textContent='Lecture de la trace…';
     try{
-      const coords=await org.courseCoordinates(select.value);
+      get('flightDetails').textContent='';
+      const segments=await org.courseSegments(select.value);
       if(id!==generation)return;
-      track=flightTrack(coords);
+      track=segmentedFlight(segments,org.flightStops().filter(p=>!p.courseIds?.length||p.courseIds.includes(select.value)));
       if(!track)throw Error('Trace vide');
       slider.max=String(track.distance);play.disabled=false;slider.disabled=false;draw();
     }catch{if(id===generation)get('flightProgress').textContent='Trace indisponible';}
   }
   function refresh(){
     const courses=org.visibleCourses().filter(c=>c.geojson||c.source);
-    const newKey=JSON.stringify(courses.map(c=>[c.id,c.name,c.distance,c.source,c.geojson]));
+    openButton.hidden=!courses.length;
+    if(!courses.length){closePlayer();return;}
+    if(dock.hidden)return;
+    const newKey=JSON.stringify([org.flightStops(),courses.map(c=>[c.id,c.name,c.color,c.distance,c.source,c.geojson])]);
     if(key===newKey)return;
     key=newKey;
     const selected=select.value;
     select.replaceChildren(...courses.map(c=>new Option(c.name,c.id)));
     if(courses.some(c=>c.id===selected))select.value=selected;
-    dock.hidden=!courses.length;
-    if(courses.length)void load();else{generation++;stop();marker?.remove();marker=null;track=null;}
+    void load();
+  }
+  function closePlayer(){
+    stop();
+    generation++;
+    marker?.remove();
+    marker=null;track=null;points=[];estimates=[];key='';
+    dock.hidden=true;
+    openButton.setAttribute('aria-expanded','false');
+  }
+  function dismiss(){
+    closePlayer();
+    const mobile=get('mobileOptions');
+    (mobile?.getClientRects().length?mobile:openButton).focus({preventScroll:true});
   }
   on('flyPlay','click',()=>{
     if(frame)return stop();
@@ -109,18 +178,25 @@ export function mountFlight(map,library,org) {
   on('flySlider','input',()=>{stop();map.stop();km=Number(slider.value);bearing=null;follow();});
   on('flyCourse','change',load);
   on('flyReset','click',()=>{stop();km=0;bearing=null;marker?.remove();marker=null;update();org.fitCourses();});
-  on('flyMin','click',()=>{const small=dock.classList.toggle('compact');get('flyMin').textContent=small?'+':'−';get('flyMin').setAttribute('aria-expanded',String(!small));});
+  on('flyOpen','click',()=>{
+    if(!dock.hidden)return dismiss();
+    dock.hidden=false;
+    openButton.setAttribute('aria-expanded','true');
+    refresh();
+    select.focus({preventScroll:true});
+  });
+  on('flyClose','click',dismiss);
+  on('flight','keydown',event=>{if(event.key==='Escape')dismiss();});
   on('reliefScale','input',()=>{
     const value=Number(get('reliefScale').value);
     get('reliefValue').textContent='×'+value;
     get('terrainToggle').checked=true;
-    map.setTerrain({source:'gaubre-terrain',exaggeration:value});
-    map.setLayoutProperty('gaubre-hillshade','visibility','visible');
+    get('terrainToggle').dispatchEvent(new Event('change'));
   });
   for(const [id,pitch] of [['flyFlat',0],['flyRelief',64]])on(id,'click',()=>{
     stop();get('terrainToggle').checked=Boolean(pitch);
     get('terrainToggle').dispatchEvent(new Event('change'));
-    map.easeTo({pitch,bearing:pitch?-22:0,duration:650});
+    map.easeTo({pitch,duration:650});
   });
   on('flySite','click',()=>{
     stop();const edition=org.getEdition();
@@ -132,6 +208,7 @@ export function mountFlight(map,library,org) {
   map.on('idle',draw);
   document.addEventListener('trail-courses',refresh,{signal:bindings.signal});
   document.addEventListener('visibilitychange',stop,{signal:bindings.signal});
+  closePlayer();
   refresh();
-  return ()=>{stop();generation++;bindings.abort();map.off('idle',draw);marker?.remove();for(const type of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off(type,interrupt);};
+  return ()=>{closePlayer();openButton.hidden=true;bindings.abort();map.off('idle',draw);for(const type of ['dragstart','zoomstart','rotatestart','pitchstart'])map.off(type,interrupt);};
 }

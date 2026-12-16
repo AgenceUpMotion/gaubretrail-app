@@ -28,14 +28,12 @@ body[data-independent-club] :is(#planButton,label[hidden]){display:none!importan
 .terrain-scale{display:block;margin:14px 0;font-size:13px;font-weight:600}
 .terrain-scale output{float:right}
 #reliefScale{display:block;width:100%;accent-color:#1d4436}
-body .topbar-actions .mobile-map-home{display:inline-flex;color:inherit;text-decoration:none;font-size:12px;font-weight:700;align-items:center}
+body .topbar-actions .mobile-map-home{display:inline-flex;text-decoration:none;font-size:12px;font-weight:700;align-items:center}
 .club-setup{max-width:680px;margin:4vh auto;padding:clamp(20px,5vw,46px);background:white;border-radius:28px;box-shadow:0 12px 45px #17292317}
 .club-setup fieldset{border:0;min-width:0;padding:0;display:grid;gap:14px}
 .club-setup legend{font-weight:800;margin:18px 0 10px}
 .relief-alert{background:#fff5e3;border-left:5px solid #ba4d14}
-#organization .race-actions button,.public-hero .race-actions button:not(.primary-button){padding:11px 15px;border-radius:12px;min-height:44px;font-weight:700}
-.public-hero .race-actions button:not(.primary-button){color:var(--gt-indigo);background:white;border:1px solid var(--gt-line)}
-.public-hero .race-actions .primary-button{margin-top:0}
+#organization .race-actions button{padding:11px 15px;border-radius:12px;min-height:44px;font-weight:700}
 body .portal-footer a{color:inherit;text-decoration:underline}
 .trail-grid {display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 .trail-grid article {padding:20px;background:white;border-radius:18px;border:1px solid var(--gt-line);min-width:0}
@@ -73,3 +71,23 @@ body .portal-footer a{color:inherit;text-decoration:underline}
   .club-setup{margin:0;border-radius:0}
 }
 @media(max-height:560px){#flight .flight-scrub{height:20px}#flight .flight-scrub svg{display:none}}
+
+#reliefOptions:not([hidden]) {display:flex;align-items:center;justify-content:space-between;font-weight:800;margin:10px 0}
+#reliefQuality {border:1.5px solid #151515;border-radius:12px;background:#91e0c3;color:#151515;padding:7px;font:inherit}
+#flightDetails {margin-top:5px;color:#91e0c3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#flight.compact #flightDetails {display:none}
+#flight #flyCourse {min-width:0}
+
+/* Keep course and badge colors identical in winter, dark and satellite views. */
+body #map .maplibregl-canvas {filter:none}
+
+.map-stage {container-type:inline-size}
+@container (max-width:560px){
+  #flight{box-sizing:border-box;left:8px;transform:none;width:calc(100% - 64px);padding:9px;font-size:11px}
+  #flight button,#flight select{padding:6px;min-height:36px}
+  #flight #flyPlay{min-width:auto}
+  #flight .flight-actions{flex-wrap:wrap;gap:4px}
+  #flight .flight-head{gap:4px}
+  #flightProgress{white-space:normal;text-align:right}
+  #flight #flyCourse{max-width:36%}
+}

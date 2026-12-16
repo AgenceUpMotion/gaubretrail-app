@@ -34,6 +34,7 @@ test('Supabase storage preserves seed, revisions, sessions and login limits', as
   let state;
   let previous;
   const sessions = new Map();
+  const application = { id: 'suivi-test', status: 'pending', editionId: 'summer-2026' };
   let attempts = 0;
   const json = (body, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status });
   const fetch = async (input, init = {}) => {
@@ -67,12 +68,18 @@ test('Supabase storage preserves seed, revisions, sessions and login limits', as
       return json(row && (!credential || row.credential_hash === credential) ? [{ token_hash: token, user_id: row.user_id, credential_hash: row.credential_hash }] : []);
     }
     if (url.pathname.endsWith('/gaubretrail_login_limits')) return json(null);
+    if (url.pathname.endsWith('/gaubretrail_applications')) {
+      assert.equal(url.searchParams.get('limit'), '1');
+      return json(url.searchParams.get('id') === `eq.${application.id}` ? [{ payload: application }] : []);
+    }
     throw Error(`Unexpected request: ${url}`);
   };
   const storage = await createSupabaseStorage({ url: 'https://example.supabase.co/', secretKey: 'server-only', fetch }, seedState(), () => 1_000);
 
   const initial = await storage.read();
   assert.equal(initial.revision, 1);
+  assert.deepEqual(await storage.findApplication(application.id), application);
+  assert.equal(await storage.findApplication('absente'), null);
   const next = structuredClone(initial.state);
   next.editions[0].name = 'Supabase';
   assert.deepEqual(await storage.save(next, 1), { revision: 2 });

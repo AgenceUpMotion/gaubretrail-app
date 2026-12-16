@@ -13,7 +13,7 @@ const editionName = option('--edition');
 const apply = args.includes('--apply');
 
 if (!file || !editionName) {
-  throw Error('Usage : node scripts/import-kml-edition.mjs --file "Parcours hiver 2026.kml" --edition "Hiver 2027" [--apply]');
+  throw Error('Usage : node scripts/import-kml-edition.mjs --file ".storage/geometry/Parcours hiver 2026.kml" --edition "Hiver 2027" [--apply]');
 }
 
 const source = 'Parcours hiver 2026.kml';

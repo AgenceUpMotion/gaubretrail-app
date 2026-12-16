@@ -3,8 +3,8 @@
   --muted: #66645f;
   --green: #121212;
   --orange: #ffbe00;
-  --brand-yellow: #ffbe00;
-  --brand-black: #121212;
+  --brand-yellow: var(--gt-yellow, #fcfe47);
+  --brand-black: #151515;
 }
 
 button:focus-visible,
@@ -74,7 +74,7 @@ summary:focus-visible {
 #organization #orgAdd:hover,
 #organization .org-form button[type="submit"]:hover,
 .primary-button:hover {
-  background: #4b2082 !important;
+  background: color-mix(in srgb, var(--brand-yellow) 88%, white) !important;
 }
 
 .eyebrow,

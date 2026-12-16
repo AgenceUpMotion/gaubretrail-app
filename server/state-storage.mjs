@@ -6,6 +6,7 @@ import { validate } from '../domain.js';
 import { HttpError } from './errors.mjs';
 import { stateChanges } from './change-log.mjs';
 import { startAutomaticBackups } from './backup-archive.mjs';
+import { privateResourcePath } from './geometry.mjs';
 
 const tokenHash = token => createHash('sha256').update(token).digest('hex');
 
@@ -120,6 +121,7 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     },
     listApplications({ all = false } = {}) { return db.prepare(all ? 'SELECT payload FROM applications ORDER BY created_at DESC' : "SELECT payload FROM applications WHERE status = 'pending' OR id IN (SELECT id FROM applications WHERE status <> 'pending' ORDER BY created_at DESC LIMIT 200) ORDER BY created_at DESC").all().map(row => JSON.parse(row.payload)); },
+    findApplication(id) { const row=db.prepare('SELECT payload FROM applications WHERE id = ?').get(id);return row?JSON.parse(row.payload):null; },
     reviewApplication(application, state, revision, actor) { return save(state, revision, actor, `application.${application.status}`, application); },
     listUsers() { return db.prepare('SELECT * FROM users ORDER BY name').all().map(user); },
     findUser(id) { return user(db.prepare('SELECT * FROM users WHERE id = ?').get(id)); },
@@ -189,9 +191,19 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
 }
 
 let storage;
+export function readInitialState(env=process.env) {
+  let path;
+  try { path=privateResourcePath(env,'organization.json'); }
+  catch(error) {
+    if(!(error instanceof HttpError)||error.status!==404)throw error;
+    path=resolve('data/organization.json');
+  }
+  return JSON.parse(readFileSync(/* turbopackIgnore: true */ path,'utf8'));
+}
+
 export function getStorage() {
   if (!storage) {
-    const seed = JSON.parse(readFileSync(resolve('data/organization.json'), 'utf8'));
+    const seed = readInitialState();
     const driver = process.env.GAUBRE_STORAGE_DRIVER || 'sqlite';
     if (driver === 'supabase') {
       storage = import('./supabase-storage.mjs').then(({ createSupabaseStorage }) => createSupabaseStorage({

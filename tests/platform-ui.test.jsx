@@ -6,6 +6,25 @@ import {cleanup,render,fireEvent,waitFor} from '@testing-library/react';
 import {Feeds} from '../features/race/Feeds';
 import {Passages} from '../features/race/Passages';
 import {seedState} from './helpers.mjs';
+import {Preparation} from '../features/race/Views';
+import {raceOperations,updateRaceOperations} from '../lib/race-state.mjs';
+
+test('Échéancier · les colonnes enregistrent le démarrage puis la fin d’une tâche',async()=>{
+  const initial=seedState(),editionId=initial.editions[0].id;
+  let state=updateRaceOperations(initial,editionId,ops=>{ops.tasks=[{id:'task-reference',title:'Préparer les équipes',status:'todo',dueDate:'2026-12-20',responsible:'Organisation',notes:''}];});
+  const repo={state};
+  const props=()=>({state,editionId,repo,onSave:async next=>{state=next;repo.state=next;},onReload:async()=>{}});
+  const screen=render(<Preparation {...props()}/>);
+  try{
+    fireEvent.click(screen.getByRole('button',{name:'Démarrer'}));
+    await waitFor(()=>assert.equal(raceOperations(state,editionId).tasks[0].status,'doing'));
+    screen.rerender(<Preparation {...props()}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Terminer'}));
+    await waitFor(()=>assert.equal(raceOperations(state,editionId).tasks[0].status,'done'));
+    screen.rerender(<Preparation {...props()}/>);
+    assert.ok(!screen.queryByRole('button',{name:'Terminer'}));
+  }finally{cleanup();}
+});
 
 test('Connexion Njuko · secret effacé et validation explicite des effectifs',async()=>{
   const state=seedState(),course=state.courses[0],editionId=course.editionId;
