@@ -1,9 +1,10 @@
 import React from 'react';
 
-export default function AvailabilityEditor({ value = [], onChange, date = '', disabled = false }) {
+export default function AvailabilityEditor({ value = [], onChange, date = '', disabled = false,
+  description = 'Indiquez des horaires précis pour permettre l’affectation automatique. Sans créneau, l’équipe vous affectera manuellement.' }) {
   const update = (index, key, text) => onChange(value.map((slot, i) => i === index ? { ...slot, [key]: text } : slot));
   return <fieldset className="availability-editor" disabled={disabled}><legend>Créneaux disponibles</legend>
-    <p>Indiquez des horaires précis pour permettre l’affectation automatique. Sans créneau, l’équipe vous affectera manuellement.</p>
+    <p>{description}</p>
     {value.map((slot, index) => <div className="availability-slot" key={index}>
       <label>Date<input type="date" required aria-label={`Date du créneau ${index + 1}`} value={slot.date} onChange={e => update(index, 'date', e.target.value)}/></label>
       <label>De<input type="time" required aria-label={`Début du créneau ${index + 1}`} value={slot.start} onChange={e => update(index, 'start', e.target.value)}/></label>

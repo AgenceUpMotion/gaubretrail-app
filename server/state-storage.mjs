@@ -156,6 +156,9 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
         db.exec('COMMIT'); return bundle;
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     },
+    listVolunteerLinkStatuses(editionId) {
+      return db.prepare('SELECT volunteer_id AS volunteerId, MAX(expires) AS expires FROM volunteer_links WHERE edition_id=? AND expires>? GROUP BY volunteer_id').all(editionId,now());
+    },
     createVolunteerLink(volunteerId,editionId,actor) {
       const token=randomBytes(32).toString('hex'),expires=now()+30*86400000;
       db.prepare('DELETE FROM volunteer_links WHERE expires <= ?').run(now());

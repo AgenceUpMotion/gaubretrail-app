@@ -58,12 +58,11 @@ export function Matching({ state, editionId, applications, onNavigate, onSave })
         return <tr key={a.id}><td><b>{label(volunteers.get(a.volunteerId))}</b><small>{post?.postType}</small></td>
           <td>P{post?.number} · {post?.name}</td>
           <td>{a.date}<small>{a.start || 'À préciser'} – {a.endDate && a.endDate !== a.date && a.endDate} {a.end}</small></td>
-          <td>{editable ? <Button className="kp-sm" onClick={() => onNavigate('assignments')}>Ajouter / modifier</Button> : paired ? 'Oui' : '—'}</td></tr>;
+          <td>{editable ? <Button className="kp-sm" onClick={() => onNavigate('posts', a.postId)}>Gérer le poste</Button> : paired ? 'Oui' : '—'}</td></tr>;
       })}
     </DataTable>;
   }
   return <section className="kp-planning">
-    <div className="kp-eyebrow kp-muted">Équipe / Optimisation</div>
     <PageHeader title="Affectation intelligente" description="Des postes couverts, des bénévoles respectés. Validez les propositions avant de les publier.">
       <Button icon="pin" onClick={() => onNavigate('posts')}>Postes</Button>
       <Button icon="checksquare" className="kp-primary" onClick={show}>Proposer les affectations</Button>
@@ -100,7 +99,7 @@ export function Matching({ state, editionId, applications, onNavigate, onSave })
     </div>
     <Card className="kp-plan-section"><header><h2>Planning individuel</h2><p>Affectations déjà validées. Une personne peut avoir plusieurs missions compatibles.</p></header>
       {assignments.length ? planning(assignments.map(assignment => ({ assignment })), true) : <p>Aucune affectation pour cette édition.</p>}
-      <Button onClick={() => onNavigate('assignments')}>Gérer les affectations</Button>
+      <Button onClick={() => onNavigate('posts')}>Gérer les affectations</Button>
     </Card>
   </section>;
 }

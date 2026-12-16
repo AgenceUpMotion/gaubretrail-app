@@ -1,4 +1,4 @@
-import { participates } from '../lib/participation.mjs';
+import { editionMissionAssignments, participates } from '../lib/participation.mjs';
 import { updateRaceOperations,raceOperations } from '../lib/race-state.mjs';
 import { coordinates, publicData } from '../domain.js';
 import { legacyApplications } from './applications.mjs';
@@ -10,10 +10,9 @@ export function missionScope(state,volunteerId,editionId){
   const person=state.volunteers.find(v=>v.id===volunteerId);
   const event=state.editions.find(e=>e.id===editionId);
   if(!person || !event || !participates(person,editionId))throw new HttpError(404,'Aucune participation validée pour cette édition.');
-  const editionPosts=state.posts.filter(post=>post.editionId===editionId);
-  const assignments=state.assignments.filter(a=>a.volunteerId===volunteerId && a.editionId===editionId &&
-    (!a.status || ['validated','confirmed'].includes(a.status)) && editionPosts.some(post=>post.id===a.postId));
-  const posts=editionPosts.filter(post=>assignments.some(a=>a.postId===post.id));
+  const assignments=editionMissionAssignments(state,editionId).filter(a=>a.volunteerId===volunteerId);
+  const postIds=new Set(assignments.map(assignment=>assignment.postId));
+  const posts=state.posts.filter(post=>post.editionId===editionId && postIds.has(post.id));
   return {person,event,assignments,posts};
 }
 const pick=(item,keys)=>Object.fromEntries(keys.map(k=>[k,item[k]]));

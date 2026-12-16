@@ -40,7 +40,6 @@ export function MetricCard({ title, value, description, icon, color, tinted }) {
 export function PageHeader({ date, title, description, children }) {
   return <>
     {date && <div className="kp-row kp-between kp-wrap kp-page-kicker">
-      <span className="kp-eyebrow">Préparation de l'événement</span>
       <StatusBadge tone="info" icon="calendar">{date}</StatusBadge>
     </div>}
     <header className="kp-page-title">

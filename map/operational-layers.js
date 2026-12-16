@@ -1,10 +1,5 @@
 import { normalize } from '../domain.js';
-
-export const POST_STATUS = {
-  complete: { color: '#91e0c3', label: 'Équipe complète', symbol: '✓' },
-  needs_people: { color: '#fff1ad', label: 'À renforcer', symbol: '!' },
-  empty: { color: '#fa65a5', label: 'À affecter', symbol: '×' },
-};
+import { POST_MARKER_HEIGHT, POST_MARKER_WIDTH, POST_STATUS, postMarkerId, postMarkerUrl, postStatus } from './post-markers.mjs';
 
 const markerNames=['arrivee','balisage','barriere','benevole','camera','danger','depart','incident','parking','pc','ravito','secours','wc'];
 const iconId=name=>'kelpost-'+name;
@@ -33,18 +28,16 @@ const pointFeature = (record, type, properties = {}) => ({
   geometry: { type: 'Point', coordinates: [record.lng, record.lat] },
 });
 
-export function postStatus(assigned, required) {
-  if (assigned >= required) return 'complete';
-  return assigned > 0 ? 'needs_people' : 'empty';
-}
-
 export function operationalFeatureCollections({ posts = [], aidStations = [], photographers = [], points = [] }) {
   return {
     posts: {
       type: 'FeatureCollection',
-      features: posts.map(({ record, assigned, required }) => pointFeature(record, 'volunteer_post', {
-        code: String(record.number || ''), status: postStatus(assigned, required), assigned, required,
-      })),
+      features: posts.map(({ record, ...coverage }) => {
+        const status = postStatus(record, coverage);
+        return pointFeature(record, 'volunteer_post', {
+          code: String(record.number || ''), status, marker: postMarkerId(status), assigned: coverage.assigned, required: coverage.required,
+        });
+      }),
     },
     aidStations: { type: 'FeatureCollection', features: aidStations.map(record => pointFeature(record, 'aid_station', { code: String(record.number || '') })) },
     photographers: {
@@ -73,14 +66,14 @@ const addLayer = (map, layer) => {
 
 const loadingIcons=new WeakMap();
 
-function addMarkerImage(map,id,source){
+function addMarkerImage(map,id,source,width=64,height=76){
   if(!globalThis.Image || globalThis.navigator?.userAgent?.includes('jsdom') || map.hasImage?.(id))return;
   if(!loadingIcons.has(map))loadingIcons.set(map,new Set());
   const pending=loadingIcons.get(map);
   if(pending.has(id))return;
   pending.add(id);
   Promise.resolve().then(()=>typeof source==='function'?source():source).then(src=>new Promise((resolve,reject)=>{
-    const image=new Image(64,76);
+    const image=new Image(width,height);
     image.onload=()=>resolve(image);
     image.onerror=reject;
     image.src=src;
@@ -94,6 +87,9 @@ export function ensurePostIcon(map){
 
 export function ensureOperationalLayers(map) {
   for(const name of markerNames)addMarkerImage(map,iconId(name),markerUrl(name));
+  for (const status of Object.keys(POST_STATUS)) {
+    addMarkerImage(map, postMarkerId(status), postMarkerUrl(status), POST_MARKER_WIDTH, POST_MARKER_HEIGHT);
+  }
   addSource(map, 'gt-posts', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 54, clusterMaxZoom: 15 });
   addSource(map, 'gt-aid-stations', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   addSource(map, 'gt-photographers', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -102,12 +98,17 @@ export function ensureOperationalLayers(map) {
 
   addLayer(map, { id: 'gt-post-clusters', type: 'circle', source: 'gt-posts', filter: ['has', 'point_count'], maxzoom: 16, paint: { 'circle-color': '#151515', 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 30, 26], 'circle-stroke-color': '#fff7e8', 'circle-stroke-width': 3 } });
   addLayer(map, { id: 'gt-post-cluster-count', type: 'symbol', source: 'gt-posts', filter: ['has', 'point_count'], maxzoom: 16, layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12, 'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
-  const statusColor = ['match', ['get', 'status'], 'complete', POST_STATUS.complete.color, 'needs_people', POST_STATUS.needs_people.color, POST_STATUS.empty.color];
-  addLayer(map, { id: 'gt-post-points', type: 'circle', source: 'gt-posts', filter: ['!', ['has', 'point_count']], paint: { 'circle-color': statusColor, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 12, 14, 18, 18, 22], 'circle-stroke-color': '#fff', 'circle-stroke-width': 3.5, 'circle-blur': .03 } });
-  const statusSymbol=['match',['get','status'],'complete',POST_STATUS.complete.symbol,'needs_people',POST_STATUS.needs_people.symbol,POST_STATUS.empty.symbol];
-  addLayer(map, { id: 'gt-post-labels', type: 'symbol', source: 'gt-posts', filter: ['!', ['has', 'point_count']], layout: { 'text-field': ['concat',statusSymbol,' ',['get','code']], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 10, 15, 12], 'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-anchor': 'center', 'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-sort-key': ['get', 'required'] }, paint: { 'text-color': '#151515' } });
   const iconLayout={ 'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport', 'icon-size': ['interpolate',['linear'],['zoom'],9,.7,15,1], 'icon-anchor':'bottom', 'icon-allow-overlap':true,'icon-ignore-placement':true };
-  addLayer(map,{id:'gt-post-icons',type:'symbol',source:'gt-posts',minzoom:13,filter:['!',['has','point_count']],layout:{...iconLayout,'icon-image':iconId('benevole'),'icon-offset':[0,-12]}});
+  addLayer(map, {
+    id: 'gt-post-icons', type: 'symbol', source: 'gt-posts', filter: ['!', ['has', 'point_count']],
+    layout: {
+      ...iconLayout, 'icon-image': ['get', 'marker'], 'icon-offset': [0, 2],
+      'text-field': ['get', 'code'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 10, 15, 12],
+      'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-anchor': 'top', 'text-offset': [0, .35],
+      'text-allow-overlap': true, 'text-ignore-placement': true, 'text-optional': true, 'icon-optional': true,
+    },
+    paint: { 'text-color': '#151515', 'text-halo-color': '#fff7e8', 'text-halo-width': 1.5 },
+  });
   addLayer(map, { id: 'gt-aid-stations', type: 'circle', source: 'gt-aid-stations', minzoom: 9, paint: { 'circle-color': '#fff', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 10, 15, 14], 'circle-stroke-color': '#6e3ea0', 'circle-stroke-width': 3.5 } });
   addLayer(map, { id: 'gt-aid-station-icons', type: 'symbol', source: 'gt-aid-stations', minzoom: 9, layout: { ...iconLayout, 'icon-image': iconId('ravito') } });
   addLayer(map, { id: 'gt-aid-station-labels', type: 'symbol', source: 'gt-aid-stations', minzoom: 12, layout: { 'text-field': ['concat', 'R ', ['get', 'code']], 'text-size': 11, 'text-offset': [0, 1.55], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': '#6e3ea0', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });

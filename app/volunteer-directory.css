@@ -20,19 +20,10 @@
   background: var(--bg);
   padding-left: 12px;
 }
-.kelpost-overview .kp-volunteer-search-group { position: relative; display: flex; flex: 1; min-width: 170px; }
-.kelpost-overview .kp-volunteer-search-group .kp-directory-options-button {
-  position: absolute;
-  top: 50%;
-  right: 6px;
-  width: 34px;
-  translate: 0 -50%;
-  color: var(--muted);
-}
 .kelpost-overview .kp-volunteer-search input {
   border: 0;
   background: transparent;
-  padding: 0 42px 0 0;
+  padding: 0 10px 0 0;
   outline: none;
   min-height: 44px;
   min-width: 0;
@@ -41,9 +32,10 @@
   font: inherit;
 }
 .kelpost-overview .kp-volunteer-search:focus-within { outline: 2px solid var(--mint); outline-offset: 2px; }
-.kelpost-overview :is(.kp-volunteer-toolbar, .kp-directory-options) select {
+.kelpost-overview .kp-volunteer-toolbar select {
   display: block;
   min-width: 140px;
+  max-width: min(100%, 220px);
   min-height: 44px;
   border: 1.2px solid var(--border);
   border-radius: 8px;
@@ -53,6 +45,29 @@
   font: inherit;
   line-height: 1.4;
 }
+
+.kelpost-overview .kp-directory-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--mint) 16%, var(--surface));
+}
+.kelpost-overview .kp-directory-bulk strong { margin-inline-end: auto; font-size: 13px; }
+.kelpost-overview .kp-directory-bulk .kp-directory-delete { border-color: var(--gt-danger); }
+.kelpost-overview .kp-directory-table .kp-directory-selection { width: 1%; padding-inline-end: 0; }
+.kelpost-overview .kp-directory-selection input {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--gt-indigo);
+  cursor: pointer;
+}
+.kelpost-overview .kp-directory-selection input:disabled { cursor: default; }
+.kelpost-overview .kp-volunteer-toolbar > .org-error { flex-basis: 100%; }
 
 .kelpost-overview .kp-directory-table-wrap { overflow: auto; }
 .kelpost-overview .kp-directory-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; white-space: nowrap; }
@@ -69,6 +84,7 @@
 .kelpost-overview .kp-directory-table td { padding: 13px 17px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .kelpost-overview .kp-directory-table tr:last-child td { border-bottom: 0; }
 .kelpost-overview .kp-directory-table tbody tr:hover { background: color-mix(in srgb, var(--mint) 12%, var(--surface)); }
+.kelpost-overview .kp-directory-table tbody tr.kp-directory-selected { background: color-mix(in srgb, var(--mint) 25%, var(--surface)); }
 .kelpost-overview .kp-directory-table .kp-directory-tight { position: relative; width: 1%; text-align: right; }
 .kelpost-overview .kp-directory-person { display: flex; gap: 10px; align-items: center; }
 .kelpost-overview .kp-directory-person small { color: var(--muted); }
@@ -108,39 +124,140 @@
   white-space: nowrap;
 }
 
-.kelpost-overview .kp-directory-options { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
-.kelpost-overview .kp-directory-options[hidden] { display: none; }
-.kelpost-overview .kp-directory-details > summary {
-  list-style: none;
-  cursor: pointer;
-  padding: 9px 13px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 12px;
-  font-weight: 700;
-}
-.kelpost-overview .kp-directory-details > summary::-webkit-details-marker { display: none; }
-.kelpost-overview .kp-directory-details > summary::after { content: '⌄'; margin-left: 10px; }
-.kelpost-overview .kp-directory-details[open] { flex: 1 0 100%; }
-.kelpost-overview .kp-directory-details[open] > summary { width: fit-content; }
-.kelpost-overview .kp-directory-options .directory-tool-actions > button {
-  padding: 6px 10px;
-  min-height: 34px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  color: inherit;
-  font-size: 12px;
-  font-weight: 700;
-}
-.kelpost-overview .kp-directory-options .contact-tools { justify-content: flex-start; }
 .kelpost-overview .kp-directory-note { margin-top: 20px; font-size: 11px; color: var(--muted); }
 .kelpost-overview .kp-directory-action-list { display: grid; align-content: start; gap: 10px; padding: 23px; }
 .kelpost-overview .kp-directory-action-list .kp-btn { justify-content: flex-start; }
 
+/* Fiche bénévole */
+:is(#kelpost-overview .kp-form-drawer, .react-dialog).volunteer-profile-dialog[open] {
+  --profile-gutter: clamp(16px, 4vw, 26px);
+  display: flex;
+  flex-direction: column;
+  width: min(620px, 100%);
+  padding: 0;
+  overflow: hidden;
+}
+:is(#kelpost-overview .kp-form-drawer, .react-dialog).volunteer-profile-dialog > .modal-header {
+  position: static;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 16px var(--profile-gutter);
+}
+.volunteer-profile-dialog .modal-header h2 { margin: 0; overflow-wrap: anywhere; }
+.volunteer-profile-dialog .modal-close { flex: none; }
+:is(#kelpost-overview .kp-form-drawer, .react-dialog) .org-form.volunteer-profile-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.volunteer-profile-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding: 16px 0;
+}
+.volunteer-profile-fields { display: grid; }
+.volunteer-profile-section {
+  display: grid;
+  gap: 12px;
+  padding: 18px var(--profile-gutter);
+}
+.volunteer-profile-section + .volunteer-profile-section,
+.volunteer-profile-fields + .volunteer-profile-section { border-top: 1px solid var(--gt-line); }
+.volunteer-profile-section :is(h3, h4, p) { margin: 0; }
+.volunteer-profile-section h3 { font-size: 15px; font-weight: 800; }
+.volunteer-profile-section p { color: var(--gt-muted); font-size: 13px; line-height: 1.45; }
+.volunteer-profile-section header p { margin-top: 4px; }
+.volunteer-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.volunteer-profile-section :is(input:not([type='checkbox']), textarea) { width: 100%; min-width: 0; }
+.volunteer-profile-section textarea { resize: vertical; }
+.volunteer-profile-section input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--gt-ink);
+}
+.volunteer-profile-options {
+  display: grid;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--gt-line);
+  border-radius: 10px;
+  background: var(--gt-soft);
+}
+.volunteer-profile-section label.org-check { min-height: 36px; }
+.volunteer-profile-edition-permission { margin-inline-start: 27px; padding-block-end: 4px; }
+.volunteer-profile-edition-permission p { margin-inline-start: 25px; }
+.volunteer-profile-edition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.volunteer-profile-edition span {
+  padding: 3px 8px;
+  border: 1px solid var(--gt-line);
+  border-radius: 6px;
+  color: var(--gt-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.volunteer-profile-section .availability-editor {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+}
+.volunteer-profile-section legend { padding-inline: 4px; font-size: 13px; font-weight: 750; }
+.volunteer-profile-section .availability-slot {
+  width: 100%;
+  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding-block: 10px;
+  border-block: 1px solid var(--gt-line);
+}
+.volunteer-profile-section .availability-slot > label:first-child { grid-column: auto; }
+.volunteer-profile-section .availability-slot > label:nth-child(4) { grid-column: span 2; }
+.volunteer-profile-section .availability-slot > button { justify-self: end; }
+.volunteer-profile-section .volunteer-profile-wishes > label { margin-top: 8px; }
+.volunteer-profile-section.volunteer-application { white-space: pre-wrap; overflow-wrap: anywhere; }
+.volunteer-profile-history summary { cursor: pointer; font-size: 15px; font-weight: 800; }
+.volunteer-profile-history summary span { margin-inline-start: 3px; color: var(--gt-muted); font-size: 12px; }
+.volunteer-profile-history ul { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.volunteer-profile-history li { display: grid; gap: 3px; padding-inline-start: 10px; border-inline-start: 2px solid var(--gt-line); }
+.volunteer-profile-history li span { color: var(--gt-muted); font-size: 13px; }
+.volunteer-profile-footer {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 12px var(--profile-gutter) max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--gt-line);
+}
+.volunteer-profile-footer .org-error { margin: 0; border-radius: 7px; overflow-wrap: anywhere; }
+.volunteer-profile-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+
+@media (max-width: 500px) {
+  .volunteer-profile-section .availability-slot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .volunteer-profile-section .availability-slot > label:first-child { grid-column: 1 / -1; }
+  .volunteer-profile-section .availability-slot > button { grid-column: 1 / -1; }
+  .volunteer-profile-grid > label:has(> input:is([type='tel'], [type='email'])) { grid-column: 1 / -1; }
+  .volunteer-profile-dialog .volunteer-profile-section :is(input:not([type='checkbox']), textarea) { font-size: 16px; }
+}
+
 @media (hover: none) {
-  .kelpost-overview .kp-volunteer-search-group .kp-directory-options-button { width: 44px; min-height: 44px; right: 1px; }
   .kelpost-overview .kp-directory-table .kp-directory-more { opacity: 1; }
   .kelpost-overview .kp-directory-table .kp-directory-tight { padding-inline-start: 50px; }
   .kelpost-overview .kp-directory-table :is(.kp-directory-name, .table-sort)::after {
@@ -150,9 +267,10 @@
   }
 }
 @media (max-width: 570px) {
-  .kelpost-overview .kp-volunteer-toolbar { padding: 12px; }
-  .kelpost-overview .kp-volunteer-search-group { flex-basis: 100%; }
-  .kelpost-overview .kp-volunteer-toolbar select { flex: 1; }
+  .kelpost-overview :is(.kp-volunteer-toolbar, .kp-directory-bulk) { padding: 12px; }
+  .kelpost-overview .kp-volunteer-search { flex-basis: 100%; }
+  .kelpost-overview .kp-volunteer-toolbar select { flex: 1 1 140px; min-width: 0; max-width: 100%; }
+  .kelpost-overview .kp-directory-bulk strong { flex-basis: 100%; }
   .kelpost-overview .kp-volunteer-toolbar :is(input, select) { font-size: inherit !important; }
   .kelpost-overview .kp-volunteer-toolbar :is(input, select):focus { font-size: 16px !important; }
   .kelpost-overview .kp-directory-table :is(th, td) { padding: 12px; }

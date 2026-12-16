@@ -69,22 +69,23 @@ export async function analyzeRoutes(state, input, traceForCourse, env={}, loadGe
       throw new HttpError(422,'Position à plus de 80 m d’un parcours concerné. Rapprochez le repère du tracé.');
     return schedule(hits,anchor);
   }
-  const { ways,warnings,sources }=await loadGeography(routes,input.useOsm===true,env);
+  const mode=input.roadSource ?? (input.useOsm===true?'auto':'offline');
+  const { ways,warnings,sources }=await loadGeography(routes,mode,env);
   if (!anchor) warnings.push('Date de course inconnue. Renseignez les dates avant de planifier les présences.');
   if (routes.some(r=>r.segments.some(s=>s.some(c=>!Number.isFinite(c[2])))))
     warnings.push('Altimétrie incomplète. Certaines pentes ne peuvent pas être évaluées.');
   const groups=[];
   const groupAt=coords=>groups.find(g=>index.distance(coords,g.coords)<20);
-  function add(coords,category,type,level,confidence,fact,check,source='Traces GeoJSON',branches=0) {
+  function add(coords,category,type,level,confidence,fact,check,source='Traces GeoJSON',branches=0,details={}) {
     let group=groupAt(coords);
     if (!group) {
       if (groups.length>=1200) throw new HttpError(422,'Trop de suggestions. Analysez moins de parcours à la fois.');
       group={coords,evidence:[]};
       groups.push(group);
     }
-    if (branches && !group.evidence.some(e=>e.branches)) group.coords=coords;
+    if (details.junction || (branches && !group.evidence.some(e=>e.branches || e.junction))) group.coords=coords;
     if (!group.evidence.some(e=>e.type===type && e.source===source && e.fact===fact))
-      group.evidence.push({category,type,priority:level,confidence,fact,check,source,branches});
+      group.evidence.push({category,type,priority:level,confidence,fact,check,source,branches,...details});
   }
   // A turn is context for an existing junction, never a site in its own right.
   function describeTurn(coords) {
@@ -96,7 +97,8 @@ export async function analyzeRoutes(state, input, traceForCourse, env={}, loadGe
   detect(routes,index,ways,state,add,describeTurn);
   const suggestions=[];
   for (const {coords,evidence} of groups) {
-    const main=evidence.sort((a,b)=>Number(Boolean(b.branches))-Number(Boolean(a.branches)) ||
+    const main=evidence.sort((a,b)=>Number(Boolean(b.junction))-Number(Boolean(a.junction)) ||
+      Number(Boolean(b.branches))-Number(Boolean(a.branches)) ||
       priority.indexOf(a.priority)-priority.indexOf(b.priority) ||
       Number(b.category==='Sécurité')-Number(a.category==='Sécurité'))[0];
     const timing=schedule(index.visits(coords),anchor);

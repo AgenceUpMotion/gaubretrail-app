@@ -120,8 +120,11 @@ test('Organizer navigation stays mounted across views while forms share the same
   state.volunteers = [{ id: 'v', firstName: 'Alice', lastName: 'Martin', active: true, publicVisible: false, editionIds: [state.editions[0].id] }];
   let revision = 1;
   const originalFetch = globalThis.fetch;
+  const originalFormData = globalThis.FormData;
+  const originalConfirm = globalThis.confirm;
   const originalMatchMedia = window.matchMedia;
   const originalEdition = localStorage.getItem('gaubretrail-edition');
+  globalThis.FormData = window.FormData;
   let viewportChanged;
   const viewport = { matches: false, addEventListener(type, listener) { viewportChanged = listener; }, removeEventListener() {} };
   window.matchMedia = query => query === '(min-width: 861px)' ? viewport : originalMatchMedia(query);
@@ -146,6 +149,7 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(nav.querySelector('.kp-profile b').textContent, 'Test');
     assert.equal(nav.querySelector('.kp-profile .kp-muted').textContent, 'Organisateur');
     assert.ok(!nav.querySelector('[data-nav="users"], [data-nav="applications"], [data-nav="backup"]'));
+    assert.ok(!nav.querySelector('[data-nav="assignments"]'));
     assert.equal(nav.querySelector('[data-nav="dashboard"] span').textContent, 'Vue d’ensemble');
     fireEvent.click(group);
     fireEvent.click(within(nav).getByRole('button', { name: 'Replier le menu latéral' }));
@@ -167,16 +171,56 @@ test('Organizer navigation stays mounted across views while forms share the same
     await waitFor(() => assert.ok(!document.querySelector('dialog.react-dialog')));
     assert.equal(state.volunteers[0].lastName, 'Durand');
     assert.equal(portal.repo.state.volunteers[0].lastName, 'Durand');
-    await act(async () => nav.querySelector('[data-nav="assignments"]').click());
+    await act(async () => nav.querySelector('[data-nav="organizationTeam"]').click());
+    const team = within(document.querySelector('#kelpost-overview [data-react-feature="organization-team"]'));
+    assert.ok(team.getByRole('heading', { name: 'Équipe organisation' }));
+    assert.equal(team.queryByRole('button', { name: 'Modifier Durand Alice' }), null);
+    assert.ok(team.getByRole('table').classList.contains('kp-directory-table'));
+    assert.ok(team.getByRole('button', { name: 'Ajouter un membre' }).closest('.kp-page-title'));
+    await act(async () => nav.querySelector('[data-nav="posts"]').click());
     assert.equal(document.getElementById('overview-sidebar'), nav);
     assert.equal(sections.scrollTop, 137);
     assert.equal(group.getAttribute('aria-expanded'), 'false');
     assert.ok(!document.querySelector('[data-react-feature="volunteers"]'));
-    assert.ok(document.getElementById('orgContent').textContent.includes('Planning'));
+    assert.ok(document.querySelector('.reference-post-card'));
     await act(async () => nav.querySelector('[data-nav="volunteers"]').click());
     assert.ok(within(document.querySelector('[data-react-feature="volunteers"]')).getByRole('button', { name: 'Modifier Durand Alice' }));
     await act(async () => nav.querySelector('[data-nav="posts"]').click());
     assert.ok(document.querySelector('.reference-post-card'));
+    const assignments = () => document.querySelector('.reference-post-card [data-post-assignments]');
+    const postId = assignments().dataset.postAssignments;
+    assignments().open = true;
+    const postActions = within(document.getElementById('orgPageActions'));
+    const postDialog = document.getElementById('orgDialog');
+    const assignmentForm = within(postDialog);
+    await act(async () => fireEvent.click(within(assignments()).getByRole('button', { name: 'Affecter un bénévole' })));
+    assert.equal(assignmentForm.getByLabelText('Poste *').value, postId);
+    fireEvent.change(assignmentForm.getByLabelText('Bénévole *'), { target: { value: 'v' } });
+    fireEvent.change(assignmentForm.getByLabelText('Date *'), { target: { value: '2026-07-12' } });
+    await act(async () => fireEvent.click(assignmentForm.getByRole('button', { name: 'Enregistrer' })));
+    assert.equal(postDialog.open, false);
+    assert.equal(state.assignments[0].postId, postId);
+    assert.equal(state.assignments[0].volunteerId, 'v');
+    assert.equal(assignments().open, true);
+    await act(async () => fireEvent.click(within(assignments()).getByRole('button', { name: 'Modifier l’affectation de Alice Durand' })));
+    fireEvent.change(assignmentForm.getByLabelText('Instructions visibles par le bénévole'), { target: { value: 'Rendez-vous au PC course' } });
+    await act(async () => fireEvent.click(assignmentForm.getByRole('button', { name: 'Enregistrer' })));
+    assert.equal(state.assignments[0].instructions, 'Rendez-vous au PC course');
+    await act(async () => fireEvent.click(postActions.getByRole('button', { name: 'Créer un poste' })));
+    assert.ok(postDialog.open);
+    assert.match(within(postDialog).getByRole('heading').textContent, /^Ajouter/);
+    postDialog.close();
+    await act(async () => fireEvent.click(postActions.getByRole('button', { name: 'Affectation intelligente' })));
+    const matching = within(document.getElementById('kelpost-overview'));
+    assert.ok(matching.getByRole('heading', { name: 'Affectation intelligente' }));
+    assert.equal(postActions.queryAllByRole('button').length, 0);
+    await act(async () => fireEvent.click(matching.getByRole('button', { name: 'Gérer le poste' })));
+    assert.equal(assignments().open, true);
+    assert.equal(assignments().dataset.postAssignments, postId);
+    globalThis.confirm = () => true;
+    await act(async () => fireEvent.click(within(assignments()).getByRole('button', { name: 'Supprimer l’affectation de Alice Durand' })));
+    assert.equal(state.assignments.length, 0);
+    assert.equal(state.volunteers[0].id, 'v');
     await act(async () => document.querySelector('.reference-post-card [data-edit-post]').click());
     assert.ok(document.getElementById('orgDialog').open);
     document.getElementById('orgDialog').close();
@@ -186,13 +230,57 @@ test('Organizer navigation stays mounted across views while forms share the same
     await act(async () => document.querySelector('[data-equipment-edit]').click());
     assert.ok(document.getElementById('orgDialog').open);
     document.getElementById('orgDialog').close();
-    await act(async () => nav.querySelector('[data-nav="assignments"]').click());
-    assert.equal(shell.querySelector('.kp-breadcrumb strong').textContent, 'Affectations');
+    await act(async () => nav.querySelector('[data-nav="timeline"]').click());
+    const heading = within(document.getElementById('orgPageHeading'));
+    assert.ok(heading.getByRole('heading', { name: 'Frise des horaires', level: 1 }));
+    const gate = heading.getByRole('button', { name: 'Barrière horaire' });
+    const simulate = heading.getByRole('button', { name: 'Simuler les horaires' });
+    await waitFor(() => assert.equal(simulate.disabled, false));
+    fireEvent.click(gate);
+    const gateDialog = within(document.body).getByRole('dialog', { name: 'Ajouter une barrière horaire' });
+    fireEvent.click(within(gateDialog).getByRole('button', { name: 'Fermer la fiche' }));
+    fireEvent.click(simulate);
+    const scheduleDialog = within(document.body).getByRole('dialog', { name: 'Prévisualiser les horaires' });
+    fireEvent.click(within(scheduleDialog).getByRole('button', { name: 'Fermer la fiche' }));
+    await act(async () => nav.querySelector('[data-nav="preparation"]').click());
+    assert.ok(heading.getByRole('heading', { name: 'Échéancier', level: 1 }));
+    assert.equal(heading.queryByRole('button', { name: 'Simuler les horaires' }), null);
+    const addTask = heading.getByRole('button', { name: 'Ajouter une tâche' });
+    const tasks = () => state.raceOperations?.[document.getElementById('editionSelect').value]?.tasks;
+    const findTask = title => within(document.querySelector('.reference-board')).getByText(title).closest('article');
+    const dialogByName = name => within(document.body).getByRole('dialog', { name });
+    fireEvent.click(addTask);
+    const addForm = within(dialogByName('Ajouter une tâche'));
+    fireEvent.change(addForm.getByLabelText('Tâche'), { target: { value: 'Préparer les équipes' } });
+    fireEvent.click(addForm.getByRole('button', { name: 'Enregistrer la tâche' }));
+    await waitFor(() => assert.equal(within(findTask('Préparer les équipes')).getByRole('button', { name: 'Modifier' }).disabled, false));
+    const taskId = tasks().find(task => task.title === 'Préparer les équipes').id;
+    fireEvent.click(within(findTask('Préparer les équipes')).getByRole('button', { name: 'Modifier' }));
+    const editForm = within(dialogByName('Modifier la tâche'));
+    assert.equal(editForm.getByLabelText('Tâche').value, 'Préparer les équipes');
+    fireEvent.change(editForm.getByLabelText('Tâche'), { target: { value: 'Confirmer les équipes' } });
+    fireEvent.change(editForm.getByLabelText('Responsable'), { target: { value: 'Alice' } });
+    fireEvent.change(editForm.getByLabelText('Échéance'), { target: { value: '2026-12-20' } });
+    fireEvent.change(editForm.getByLabelText('Statut'), { target: { value: 'done' } });
+    fireEvent.change(editForm.getByLabelText('Documents et précisions'), { target: { value: 'Réunir les référents' } });
+    fireEvent.click(editForm.getByRole('button', { name: 'Enregistrer la tâche' }));
+    await waitFor(() => assert.equal(within(findTask('Confirmer les équipes')).getByRole('button', { name: 'Supprimer' }).disabled, false));
+    assert.deepEqual(tasks().find(task => task.id === taskId), { id: taskId, title: 'Confirmer les équipes', responsible: 'Alice', dueDate: '2026-12-20', status: 'done', notes: 'Réunir les référents' });
+    const deleteButton = within(findTask('Confirmer les équipes')).getByRole('button', { name: 'Supprimer' });
+    fireEvent.click(deleteButton);
+    const beforeDelete = revision;
+    fireEvent.click(within(dialogByName('Supprimer la tâche')).getByRole('button', { name: 'Annuler' }));
+    assert.equal(revision, beforeDelete);
+    fireEvent.click(deleteButton);
+    fireEvent.click(within(dialogByName('Supprimer la tâche')).getByRole('button', { name: 'Supprimer' }));
+    await waitFor(() => assert.equal(Boolean(within(document.querySelector('.reference-board')).queryByText('Confirmer les équipes')), false));
+    assert.equal(tasks().some(task => task.id === taskId), false);
     fireEvent.click(group);
     const menu = document.getElementById('overview-menu');
     const opener = within(shell).getByRole('button', { name: 'Ouvrir le menu' });
     fireEvent.click(opener);
     assert.equal(menu.open, true);
+    assert.ok(!menu.querySelector('[data-nav="assignments"]'));
     assert.equal(opener.getAttribute('aria-expanded'), 'true');
     await act(async () => menu.querySelector('[data-nav="volunteers"]').click());
     assert.equal(menu.open, false);
@@ -213,6 +301,8 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(document.getElementById('overview-sidebar'), nav);
   } finally {
     globalThis.fetch = originalFetch;
+    globalThis.FormData = originalFormData;
+    globalThis.confirm = originalConfirm;
     window.matchMedia = originalMatchMedia;
     if (originalEdition === null) localStorage.removeItem('gaubretrail-edition');
     else localStorage.setItem('gaubretrail-edition', originalEdition);
@@ -221,7 +311,7 @@ test('Organizer navigation stays mounted across views while forms share the same
   }
 });
 
-test('Course form saves two intermediate timing points', async () => {
+test('Course page saves timing points, opens a sheet and imports GPX and KML files', async t => {
   history.replaceState(null, '', '/?admin=1');
   const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
   document.body.innerHTML = markup;
@@ -230,7 +320,11 @@ test('Course form saves two intermediate timing points', async () => {
   let revision = 1;
   const originalFetch = globalThis.fetch;
   const originalFormData = globalThis.FormData;
+  const originalDOMParser = globalThis.DOMParser;
   globalThis.FormData = window.FormData;
+  globalThis.DOMParser = window.DOMParser;
+  let picker;
+  t.mock.method(window.HTMLInputElement.prototype, 'click', function () { picker = this; });
   globalThis.fetch = async (url, options = {}) => {
     if (url === './api/session') return Response.json({ available: true, configured: true, admin: true, capabilities: ['state'], user: { name: 'Test', role: 'organizer' } });
     if (url === './api/state') {
@@ -250,24 +344,79 @@ test('Course form saves two intermediate timing points', async () => {
     const form = document.getElementById('entityForm');
     assert.ok(form);
     fireEvent.change(form.elements.distance, { target: { value: '20' } });
-    fireEvent.change(form.elements.departureTime, { target: { value: '08:00' } });
-    fireEvent.change(form.elements.firstDuration, { target: { value: '02:00' } });
-    fireEvent.change(form.elements.lastDuration, { target: { value: '04:00' } });
+    fireEvent.input(form.elements.departureTime, { target: { value: '21:00' } });
+    fireEvent.input(form.elements.firstDuration, { target: { value: '02:00' } });
+    fireEvent.input(form.elements.lastDuration, { target: { value: '04:00' } });
+    assert.equal(form.querySelector('output').value, '23:00 – 01:00 (+1 j)');
+    fireEvent.input(form.elements.departureTime, { target: { value: '08:00' } });
+    const addCheckpoint = within(form).getByRole('button', { name: 'Ajouter un point' });
+    fireEvent.click(addCheckpoint);
+    fireEvent.click(addCheckpoint);
     const points = form.querySelectorAll('[data-course-checkpoint]');
     assert.equal(points.length, 2);
+    assert.equal(addCheckpoint.hidden, true);
     for (const [index, values] of [[5, '00:20', '00:50'], [15, '01:20', '02:40']].entries()) {
       const inputs = points[index].querySelectorAll('input');
       values.forEach((value, position) => fireEvent.input(inputs[position], { target: { value } }));
     }
+    fireEvent.input(points[1].querySelector('[name="intermediateLast"]'), { target: { value: '00:40' } });
+    fireEvent.submit(form);
+    await waitFor(() => assert.match(within(form).getByRole('alert').textContent, /temps intermédiaires/i));
+    assert.equal(document.getElementById('orgDialog').open, true);
+    fireEvent.input(points[1].querySelector('[name="intermediateLast"]'), { target: { value: '02:40' } });
     fireEvent.submit(form);
     await waitFor(() => assert.equal(document.getElementById('orgDialog').open, false));
     assert.deepEqual(state.courses.find(course => course.id === courseId).intermediateTimes, [
       { km: 5, firstDuration: '00:20', lastDuration: '00:50' },
       { km: 15, firstDuration: '01:20', lastDuration: '02:40' },
     ]);
+    fireEvent.click(document.querySelector(`[data-field-edit="${courseId}"]`));
+    const reopened = document.getElementById('entityForm');
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Retirer le point 1' }));
+    assert.equal(within(reopened).getByRole('group', { name: 'Point 1' }).querySelector('input').value, '15');
+    fireEvent.submit(reopened);
+    await waitFor(() => assert.equal(document.getElementById('orgDialog').open, false));
+    assert.deepEqual(state.courses.find(course => course.id === courseId).intermediateTimes, [
+      { km: 15, firstDuration: '01:20', lastDuration: '02:40' },
+    ]);
+    fireEvent.click(document.querySelector(`[data-course-sheet="${courseId}"]`));
+    const sheet = document.getElementById('orgDialog');
+    assert.equal(sheet.open, true);
+    assert.match(sheet.textContent, /Premier : 120 min/);
+    assert.ok(within(sheet).getByRole('button', { name: 'Remplacer la trace' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Fermer' }));
+    assert.equal(sheet.open, false);
+
+    await act(async () => document.querySelector('[data-nav="customization"]').click());
+    assert.equal(sheet.querySelectorAll('.course-sheet').length, 0);
+    assert.equal(sheet.querySelectorAll('#customizationForm').length, 1);
+    assert.equal(sheet.querySelectorAll('.modal-header').length, 1);
+    await act(async () => document.querySelector('[data-nav="courses"]').click());
+    assert.equal(sheet.childElementCount, 0);
+
+    const editionId = state.courses.find(course => course.id === courseId).editionId;
+    const importFile = (name, value) => {
+      Object.defineProperty(picker, 'files', { value: [{ name, text: async () => value }] });
+      fireEvent.change(picker);
+    };
+    fireEvent.click(within(document.getElementById('orgPageActions')).getByRole('button', { name: 'Importer un parcours' }));
+    assert.equal(picker.accept, '.gpx,.kml');
+    importFile('boucle.gpx', '<gpx><trk><trkseg><trkpt lat="47" lon="-1"><ele>20</ele></trkpt><trkpt lat="47.01" lon="-1"><ele>40</ele></trkpt></trkseg></trk></gpx>');
+    await waitFor(() => assert.ok(within(document.querySelector('.reference-course-grid')).getByRole('heading', { name: 'boucle' })));
+    const gpx = state.courses.find(course => course.traceFile === 'boucle.gpx');
+    assert.ok(gpx.distance > 1);
+    assert.equal(gpx.gain, 20);
+    assert.equal(gpx.editionId, editionId);
+
+    fireEvent.click(within(document.querySelector('.course-import-card')).getByRole('button', { name: 'Importer' }));
+    importFile('forêt.kml', '<kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><LineString><coordinates>-1,47,10 -1,47.02,25</coordinates></LineString></Placemark></kml>');
+    await waitFor(() => assert.ok(within(document.querySelector('.reference-course-grid')).getByRole('heading', { name: 'forêt' })));
+    assert.equal(state.courses.find(course => course.traceFile === 'forêt.kml').gain, 15);
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.FormData = originalFormData;
+    if (originalDOMParser === undefined) delete globalThis.DOMParser;
+    else globalThis.DOMParser = originalDOMParser;
     document.body.replaceChildren();
     history.replaceState(null, '', '/');
   }

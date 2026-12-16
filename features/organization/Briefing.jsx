@@ -1,46 +1,205 @@
-import { eventName } from '../../lib/event-name.mjs';
-import React,{useState} from 'react';
-import {label,normalize} from '../../domain.js';
-import {participates} from '../../lib/participation.mjs';
-import {communicationTemplates,renderCommunication} from '../race/model.mjs';
-import {raceOperations} from '../../lib/race-state.mjs';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import ActionIcon from '../../components/ui/ActionIcon';
+import Feedback from '../../components/ui/Feedback';
+import Modal from '../../components/ui/Modal';
+import { exportCSV } from '../../contacts.js';
+import { label, normalize } from '../../domain.js';
+import { downloadFile } from '../../lib/download.mjs';
+import { editionMissionAssignments, participates } from '../../lib/participation.mjs';
+import { raceOperations } from '../../lib/race-state.mjs';
+import { communicationDateLabel, communicationTemplates, renderCommunication } from '../race/model.mjs';
+import { shiftDate } from '../race/timeline.mjs';
+import { useResource } from './useResource.mjs';
 
-export function Briefing({state,editionId,repo}){
-  const [id,select]=useState(()=>state.assignments.find(assignment=>assignment.editionId===editionId)?.volunteerId||''), [search,setSearch]=useState(''),[access,setAccess]=useState(null),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
-  const [template,setTemplate]=useState('briefing');
-  const edition=state.editions.find(e=>e.id===editionId),ops=raceOperations(state,editionId);
-  const assignments=state.assignments.filter(a=>a.editionId===editionId);
-  const team=state.volunteers.filter(v=>participates(v,editionId));
-  const person=team.find(v=>v.id===id);
-  const choice=communicationTemplates.find(t=>t.id===template);
-  const link=access&&access.id===id?location.origin+'/#mission='+access.token:'';
-  const date=edition.date?new Date(edition.date+'T12:00:00Z'):null;
-  if(date)date.setUTCDate(date.getUTCDate()+choice.offset);
-  const message=person&&renderCommunication(choice,state,editionId,person,link,'L’équipe de '+eventName(state.settings));
-  async function generate(revoke){
-    if(revoke&&!window.confirm('Révoquer tous les liens de cette personne pour cette édition ?'))return;
-    setBusy(true);setNotice('');
-    try{
-      const data=await repo.request('volunteer-link',revoke?'DELETE':'POST',{volunteerId:id,editionId});
-      setAccess(revoke?null:{...data,id});setNotice(revoke?'Liens révoqués.':'Lien créé. Copiez le message avant de quitter cette page.');
-    }catch(e){setNotice(e.message);}finally{setBusy(false);}
+const linkStatus = (active, known) => active ? 'Actif' : known ? 'À créer' : 'À vérifier';
+
+function Button({ icon, primary, children, ...props }) {
+  return <button type="button" className={`briefing-button${primary ? ' primary-button' : ''}`} {...props}>
+    <ActionIcon name={icon}/><span>{children}</span>
+  </button>;
+}
+
+function Metric({ title, icon, tone, value, detail }) {
+  return <article>
+    <header>{title}<span className={`reference-icon-tile ${tone}`}><ActionIcon name={icon}/></span></header>
+    <strong>{value}</strong><small>{detail}</small>
+  </article>;
+}
+
+export function Briefing({ state, editionId, repo, headingActions }) {
+  const [selectedId, setSelectedId] = useState('');
+  const [search, setSearch] = useState('');
+  const [templateId, setTemplateId] = useState('briefing');
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [linkChanges, setLinkChanges] = useState(new Map());
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const previewTitle = useRef(null);
+  const edition = state.editions.find(item => item.id === editionId);
+  const { attendance } = raceOperations(state, editionId);
+  const team = useMemo(() => {
+    const assignmentsByPerson = new Map();
+    const posts = new Map(state.posts.filter(post => post.editionId === editionId).map(post => [post.id, post]));
+    for (const assignment of editionMissionAssignments(state, editionId)) {
+      if (!assignmentsByPerson.has(assignment.volunteerId)) assignmentsByPerson.set(assignment.volunteerId, []);
+      assignmentsByPerson.get(assignment.volunteerId).push(assignment);
+    }
+    return state.volunteers.filter(person => participates(person, editionId)).map(person => {
+      const missions = assignmentsByPerson.get(person.id) || [];
+      const roles = [...new Set(missions.map(mission => posts.get(mission.postId).postType).filter(Boolean))].join(' · ');
+      return { person, missions, roles };
+    });
+  }, [state, editionId]);
+  const assigned = team.filter(row => row.missions.length);
+  const person = (team.find(row => row.person.id === selectedId) || assigned[0])?.person;
+  const statuses = useResource(repo, team.length ? 'volunteer-link?' + new URLSearchParams({ editionId }) : null);
+  const linksKnown = Boolean(statuses.value);
+  const links = new Map(statuses.value?.links.map(item => [item.volunteerId, item]) || []);
+  for (const [id, access] of linkChanges) links.set(id, access);
+  const now = Date.now();
+  const hasActiveLink = id => links.get(id)?.expires > now;
+  const activeCount = assigned.filter(({ person }) => hasActiveLink(person.id)).length;
+  const awaitingCount = assigned.filter(({ person, missions }) => hasActiveLink(person.id) &&
+    missions.some(mission => (attendance[mission.id]?.status || 'expected') === 'expected')).length;
+  const active = hasActiveLink(person?.id);
+  const access = linkChanges.get(person?.id);
+  const link = active && access?.token ? new URL('/#mission=' + access.token, window.location.origin).href : '';
+  const template = communicationTemplates.find(item => item.id === templateId);
+  const message = person && renderCommunication(template, state, editionId, person, link);
+  const needsLink = template.body.includes('{lien}') && !link;
+  const loadingStatuses = team.length > 0 && !linksKnown && !statuses.error;
+
+  useEffect(() => {
+    if (selectedId) previewTitle.current?.focus();
+  }, [selectedId]);
+
+  function prepare(id) {
+    if (id === selectedId) previewTitle.current?.focus();
+    setSelectedId(id);
+    setFeedback(null);
   }
-  return <section className="trail-section"><header><span className="eyebrow">COORDINATION · {edition.name}</span><h1>Convocations et réponses</h1>
-    <p>{new Set(assignments.map(assignment=>assignment.volunteerId)).size} personnes affectées · {assignments.filter(a=>['present','confirmed'].includes(ops.attendance[a.id]?.status)).length} missions confirmées sur {assignments.length}</p></header>
-    <div className="reference-split"><section className="reference-data-card"><header><h2>Équipe affectée</h2><p>Accès limité à l’édition et révocable.</p></header><div className="reference-table-scroll"><table><thead><tr><th>Bénévole</th><th>Mission(s)</th><th>Action</th></tr></thead><tbody>{team.filter(person=>assignments.some(assignment=>assignment.volunteerId===person.id)).map(person=><tr key={person.id}><td><b>{label(person)}</b><small>{person.email||'Sans adresse'}</small></td><td>{assignments.filter(assignment=>assignment.volunteerId===person.id).length}</td><td><button disabled={busy} onClick={()=>{select(person.id);setAccess(null);setNotice('');}}><ActionIcon name="mail"/>Préparer</button></td></tr>)}</tbody></table></div>{!assignments.length&&<p>Aucun bénévole affecté pour cette édition.</p>}</section>
-    <section className="dashboard-card"><h2>{person?'Convocation de '+label(person):'Préparer une convocation'}</h2><div className="org-form-grid"><label>Rechercher<input value={search} disabled={busy} onChange={e=>{setSearch(e.target.value);select('');setAccess(null);setNotice('');}}/></label>
-      <label>Bénévole<select value={id} disabled={busy} onChange={e=>{select(e.target.value);setNotice('');setAccess(null);}}><option value="">Choisir une personne</option>
-      {team.filter(v=>normalize(label(v)).includes(normalize(search))).map(v=><option key={v.id} value={v.id}>{label(v)} · {v.email||'Sans adresse'}</option>)}</select></label></div>
-      {!team.length&&<p>Validez d’abord une participation à cette édition.</p>}
-      {person&&<><h2>{label(person)}</h2>
-        <p>Le lien donne accès à son statut et à ses éventuelles missions de cette édition pendant 30 jours. Vérifiez le destinataire avant de le transmettre.</p>
-        <div className="race-actions"><button className="primary-button" disabled={busy} onClick={()=>generate(false)}>Créer un lien privé</button><button disabled={busy} onClick={()=>generate(true)}>Révoquer les liens</button></div>
-        {link&&<input aria-label="Lien privé" readOnly value={link} onFocus={e=>e.target.select()}/>}
-        <label>Modèle<select value={template} onChange={e=>setTemplate(e.target.value)}>{communicationTemplates.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
-        <p>{date?'Envoi conseillé le '+date.toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}):'Renseignez la date de l’édition.'} · Aucun envoi automatique.</p>
-        <h3>{message.subject}</h3><textarea readOnly rows="9" value={message.text} onFocus={e=>e.target.select()}/>
-        <div className="race-actions">{(!choice.body.includes('{lien}')||link)?<><button onClick={async()=>{try{await navigator.clipboard.writeText(message.text);setNotice('Message copié.');}catch{setNotice('Sélectionnez le texte pour le copier.');}}}>Copier le message</button>
-        {person.email&&<a href={'mailto:'+encodeURIComponent(person.email)+'?subject='+encodeURIComponent(message.subject)+'&body='+encodeURIComponent(message.text)}>Ouvrir un brouillon</a>}</>:<span>Créez le lien pour compléter la convocation.</span>}</div>
-      </>}<p role="status">{notice}</p></section></div></section>;
+
+  async function changeLink(revoke) {
+    if (revoke && !window.confirm(`Révoquer tous les liens de ${label(person)} pour cette édition ?`)) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const data = await repo.request('volunteer-link', revoke ? 'DELETE' : 'POST', { volunteerId: person.id, editionId });
+      setLinkChanges(previous => new Map(previous).set(person.id, revoke ? null : data));
+      setFeedback({ message: revoke ? 'Liens révoqués.' : 'Lien privé créé.' });
+    } catch (error) {
+      setFeedback({ message: error.message, kind: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function exportList() {
+    const rows = assigned.map(({ person, missions, roles }) => [
+      label(person), person.email, roles, missions.length, linkStatus(hasActiveLink(person.id), linksKnown || linkChanges.has(person.id)),
+    ]);
+    const csv = exportCSV([['Bénévole', 'E-mail', 'Rôles', 'Missions', 'Lien'], ...rows]);
+    downloadFile(`convocations-${editionId}.csv`, csv, 'text/csv;charset=utf-8');
+  }
+
+  function downloadMessage() {
+    downloadFile(`convocation-${person.id}${needsLink ? '-brouillon' : ''}.txt`, `Objet : ${message.subject}\n\n${message.text}\n`, 'text/plain;charset=utf-8');
+  }
+
+  async function copyMessage() {
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setFeedback({ message: 'Message copié.' });
+    } catch {
+      setFeedback({ message: 'Sélectionnez le texte dans l’aperçu pour le copier.', kind: 'info' });
+    }
+  }
+
+  const pageActions = <div className="briefing-actions briefing-page-actions">
+    <Button icon="mail" onClick={() => setShowTemplates(true)}>Modèles de messages</Button>
+    <Button icon="download" primary disabled={!assigned.length} onClick={exportList}>Exporter la liste</Button>
+  </div>;
+  const metricValue = value => linksKnown || !assigned.length ? value : '—';
+
+  return <section className="briefing-view" aria-label="Convocations">
+    {headingActions ? createPortal(pageActions, headingActions) : pageActions}
+    <div className="reference-metrics briefing-metrics">
+      <Metric title="À convoquer" icon="mail" tone="yellow" value={metricValue(assigned.length - activeCount)} detail="Bénévoles affectés sans lien actif"/>
+      <Metric title="Liens préparés" icon="lock" tone="mint" value={metricValue(activeCount)} detail="Bénévoles avec un lien actif"/>
+      <Metric title="Réponses attendues" icon="clock" tone="pink" value={metricValue(awaitingCount)} detail="Bénévoles à relancer"/>
+    </div>
+    {statuses.error && <div className="briefing-actions">
+      <Feedback message={statuses.error} kind="error"/>
+      <Button icon="refresh" disabled={busy} onClick={statuses.load}>Réessayer</Button>
+    </div>}
+    <div className="reference-split briefing-layout">
+      <section className="reference-data-card briefing-card">
+        <header><h2>Équipe affectée</h2><p>Accès limité à l’édition et révocable.</p></header>
+        {assigned.length ? <div className="briefing-table">
+          <table>
+            <thead><tr><th scope="col">Bénévole</th><th scope="col">Mission(s)</th><th scope="col">Lien</th><th scope="col">Action</th></tr></thead>
+            <tbody>{assigned.map(({ person: member, missions, roles }) => {
+              const isSelected = member.id === person?.id;
+              const isActive = hasActiveLink(member.id);
+              const known = linksKnown || linkChanges.has(member.id);
+              return <tr key={member.id}>
+                <td><b>{label(member)}</b><small>{roles || 'Bénévole'}</small></td>
+                <td>{missions.length}</td>
+                <td><span className={`reference-chip briefing-chip${isActive ? ' mint' : known ? ' briefing-chip-pending' : ''}`}>{linkStatus(isActive, known)}</span></td>
+                <td><Button icon="mail" disabled={busy} aria-label={`Préparer la convocation de ${label(member)}`}
+                  aria-controls="briefing-preview" aria-pressed={isSelected} onClick={() => prepare(member.id)}>Préparer</Button></td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div> : <p className="briefing-note">Aucun bénévole affecté pour cette édition.</p>}
+        {team.length > 0 && <details className="briefing-person-picker">
+          <summary>Rechercher un bénévole</summary>
+          <label>Rechercher par nom<input type="search" value={search} onChange={event => setSearch(event.target.value)}/></label>
+          <label>Bénévole<select value="" disabled={busy} onChange={event => prepare(event.target.value)}>
+            <option value="" disabled>Choisir une personne</option>
+            {team.filter(({ person }) => normalize(label(person)).includes(normalize(search))).map(({ person, missions }) =>
+              <option key={person.id} value={person.id}>{label(person)}{missions.length ? '' : ' · Sans mission'}</option>)}
+          </select></label>
+        </details>}
+      </section>
+      <section className="reference-data-card briefing-card" id="briefing-preview">
+        <header><h2 ref={previewTitle} tabIndex={-1}>{person ? `Convocation de ${label(person)}` : 'Préparer une convocation'}</h2>
+          <p>Aperçu du message · envoi manuel{templateId !== 'briefing' && ` · ${template.title}`}</p>
+        </header>
+        {person ? <>
+          <div className="briefing-message" aria-label={message.subject}>{message.text}</div>
+          <div className="briefing-actions">
+            <Button icon="lock" primary disabled={busy || loadingStatuses} onClick={() => changeLink(false)}>{active ? 'Créer un nouveau lien' : 'Créer un lien privé'}</Button>
+            <Button icon="x" disabled={busy || loadingStatuses || (!active && !statuses.error)} onClick={() => changeLink(true)}>Révoquer</Button>
+            <Button icon="download" disabled={busy} onClick={downloadMessage}>Télécharger le texte</Button>
+          </div>
+          <div className="briefing-note">
+            <ActionIcon name="lock"/>
+            <span>{link ? <>Lien accessible jusqu’au {communicationDateLabel(new Date(access.expires).toISOString().slice(0, 10))}.</>
+              : active ? 'Un lien est déjà actif. Créez un nouveau lien pour l’insérer dans ce message.'
+                : 'Le lien privé est valable 30 jours et permet de confirmer sa présence.'}</span>
+          </div>
+          {link && <input className="briefing-link" aria-label="Lien privé" readOnly value={link} onFocus={event => event.target.select()}/>}
+          {!needsLink && <div className="briefing-actions briefing-transfer">
+            <Button icon="file" disabled={busy} onClick={copyMessage}>Copier le message</Button>
+            {person.email && <a href={`mailto:${encodeURIComponent(person.email)}?subject=${encodeURIComponent(message.subject)}&body=${encodeURIComponent(message.text)}`}>Ouvrir un brouillon</a>}
+          </div>}
+          <Feedback {...feedback}/>
+        </> : <p className="briefing-note">Choisissez un bénévole de cette édition pour afficher son message.</p>}
+      </section>
+    </div>
+    {showTemplates && <Modal title="Modèles de messages" onClose={() => setShowTemplates(false)} className="briefing-templates">
+      <ul>{communicationTemplates.map(item => {
+        const sendDate = shiftDate(edition.date, item.offset);
+        return <li key={item.id}><button type="button" aria-pressed={templateId === item.id} onClick={() => {
+          setTemplateId(item.id);
+          setShowTemplates(false);
+        }}>
+          <span><strong>{item.title}</strong>{sendDate && <small>Envoi conseillé le {communicationDateLabel(sendDate)}</small>}</span>
+          <ActionIcon name={templateId === item.id ? 'check' : 'chevron'}/>
+        </button></li>;
+      })}</ul>
+    </Modal>}
+  </section>;
 }

@@ -40,20 +40,33 @@
   color: var(--gt-ink) !important;
   font: 400 13px/1.4 var(--gt-body);
 }
-#organization #orgContent select option, :is(#orgDialog, .react-dialog) select option { padding: 10px 12px; background: var(--gt-paper); color: var(--gt-ink); font: inherit; }
+#organization #orgContent select option,
+:is(#orgDialog, .react-dialog) select option,
+.kelpost-overview .kp-event-switch > select option { padding: 10px 12px; background: var(--gt-paper); color: var(--gt-ink); font: inherit; }
 #organization #orgContent :is(input[type='checkbox'], input[type='radio']) { width: 18px; height: 18px; flex: none; accent-color: var(--gt-indigo); }
 
 /* Native customizable pickers, with the regular native select as fallback. */
 @supports (appearance: base-select) {
   #organization #orgContent select:not([multiple]), :is(#orgDialog, .react-dialog) select:not([multiple]),
-  #organization #orgContent select:not([multiple])::picker(select), :is(#orgDialog, .react-dialog) select:not([multiple])::picker(select) { appearance: base-select; }
-  #organization #orgContent select::picker(select), :is(#orgDialog, .react-dialog) select::picker(select) { padding: 5px; border: 1px solid var(--gt-border); border-radius: 10px; background: var(--gt-paper); color: var(--gt-ink); box-shadow: 3px 3px 0 var(--gt-mint); }
-  #organization #orgContent select option, :is(#orgDialog, .react-dialog) select option { border-radius: 6px; min-height: 40px; white-space: normal; }
-  #organization #orgContent select option:is(:checked, :hover, :focus), :is(#orgDialog, .react-dialog) select option:is(:checked, :hover, :focus) { background: var(--gt-yellow); color: var(--gt-black); }
+  .kelpost-overview .kp-event-switch > select,
+  #organization #orgContent select:not([multiple])::picker(select), :is(#orgDialog, .react-dialog) select:not([multiple])::picker(select),
+  .kelpost-overview .kp-event-switch > select::picker(select) { appearance: base-select; }
+
+  #organization #orgContent select::picker(select),
+  :is(#orgDialog, .react-dialog) select::picker(select),
+  .kelpost-overview .kp-event-switch > select::picker(select) { padding: 5px; border: 1px solid var(--gt-border); border-radius: 10px; background: var(--gt-paper); color: var(--gt-ink); box-shadow: 3px 3px 0 var(--gt-mint); }
+
+  #organization #orgContent select option,
+  :is(#orgDialog, .react-dialog) select option,
+  .kelpost-overview .kp-event-switch > select option { border-radius: 6px; min-height: 40px; white-space: normal; }
+
+  #organization #orgContent select option:is(:checked, :hover, :focus),
+  :is(#orgDialog, .react-dialog) select option:is(:checked, :hover, :focus),
+  .kelpost-overview .kp-event-switch > select option:is(:checked, :hover, :focus) { background: var(--gt-yellow); color: var(--gt-black); }
 }
 
 /* Secondary actions share the model's outlined button. Icon actions stay square. */
-#organization #orgContent button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button)) {
+#organization :is(#orgContent, #orgPageActions) button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button)) {
   min-height: 44px;
   box-sizing: border-box;
   padding: 10px 15px;
@@ -64,9 +77,9 @@
   font: 700 13px/1.4 var(--gt-body);
   vertical-align: middle;
 }
-#organization #orgContent button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button)):hover { background: var(--gt-soft) !important; color: var(--gt-ink) !important; border-color: var(--gt-border) !important; }
-#organization #orgContent button:disabled { opacity: .5; cursor: not-allowed; }
-#organization #orgContent .primary-button { min-height: 44px; padding: 10px 15px; border: 1px solid var(--gt-black); border-radius: 9px; font-size: 13px; }
+#organization :is(#orgContent, #orgPageActions) button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button)):hover { background: var(--gt-soft) !important; color: var(--gt-ink) !important; border-color: var(--gt-border) !important; }
+#organization :is(#orgContent, #orgPageActions) button:disabled { opacity: .5; cursor: not-allowed; }
+#organization :is(#orgContent, #orgPageActions) .primary-button { min-height: 44px; padding: 10px 15px; border: 1px solid var(--gt-black); border-radius: 9px; font-size: 13px; }
 #organization #orgContent .icon-action { display: inline-grid; place-items: center; width: 36px; height: 36px; min-height: 36px; padding: 0 !important; margin: 2px; vertical-align: middle; border: 1px solid var(--gt-border); border-radius: 9px; background: var(--gt-paper); color: var(--gt-ink); }
 #organization #orgContent .icon-action svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 #organization #orgContent .icon-action:is(.is-visible, .is-enabled) { background: var(--gt-mint); color: var(--gt-black); }

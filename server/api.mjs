@@ -11,6 +11,7 @@ import { applicationPayload, legacyApplications, reviewState } from './applicati
 import { HttpError } from './errors.mjs';
 import { stampRaceOperations } from './race-operations.mjs';
 import { analyzeRoutes } from './route-analysis.mjs';
+import { participates } from '../lib/participation.mjs';
 
 const COOKIE = 'gaubretrail_session';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
@@ -127,6 +128,14 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         if(club)throw new HttpError(404,'Ressource cartographique indisponible.');
         const name=route.slice('map-assets/'.length);
         return new Response(await organizerMapAsset(name,env),{headers:{...headers,'Content-Type':name==='arrival-plan'?'image/jpeg':'application/geo+json'}});
+      }
+      if (route === 'volunteer-link' && method === 'GET') {
+        const editionId = url.searchParams.get('editionId');
+        const { state } = await db.read();
+        if (!state.editions.some(edition => edition.id === editionId)) throw new HttpError(404, 'Édition introuvable.');
+        const eligible = new Set(state.volunteers.filter(person => participates(person, editionId)).map(person => person.id));
+        const links = await db.listVolunteerLinkStatuses(editionId);
+        return json({ links: links.filter(link => eligible.has(link.volunteerId) && !link.volunteerId.startsWith(applicationLinkPrefix)) });
       }
       if(route==='volunteer-link' && ['POST','DELETE'].includes(method)){
         const {volunteerId,editionId}=await readJson(request,2048)||{};

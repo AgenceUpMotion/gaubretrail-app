@@ -2,7 +2,7 @@ import './dom-environment.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { startPortal } from '../portal.js';
 import { publicState } from '../server/public-state.mjs';
 import { seedState, testTrace } from './helpers.mjs';
@@ -60,30 +60,43 @@ test('Public portal requires a private link and never opens the organizer map', 
   }
 });
 
-test('Opening the organizer map loads a protected trace and frames the visible courses', async () => {
-  history.replaceState(null, '', '/?admin=1&map=1&edition=summer-2026');
+test('A post preview shares the map status and focuses the post after loading the protected trails', async () => {
+  history.replaceState(null, '', '/?admin=1&edition=summer-2026');
   const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
   document.body.innerHTML = markup;
   const container = document.getElementById('map');
   Object.defineProperty(container, 'clientHeight', { value: 500 });
   const canvas = document.createElement('canvas');
-  const sources = new Map(), layers = new Map(), fits = [];
+  const sources = new Map(), layers = new Map(), camera = [];
   const map = {
     getContainer: () => container,
     getCanvas: () => canvas,
     getSource: id => sources.get(id),
-    addSource: id => sources.set(id, { setData() {} }),
+    addSource: (id, { data }) => sources.set(id, { data, setData(value) { this.data = value; } }),
     removeSource: id => sources.delete(id),
     getLayer: id => layers.get(id),
     addLayer: layer => layers.set(layer.id, layer),
     removeLayer: id => layers.delete(id),
-    fitBounds: (bounds, options) => fits.push({ bounds, options }),
-    moveLayer() {}, on() {}, off() {}, resize() {}, remove() {},
+    fitBounds: (bounds, options) => camera.push({ bounds, options }),
+    easeTo: options => camera.push({ options }),
+    moveLayer() {}, on() {}, off() {}, resize() {}, remove() {}, stop() {},
   };
   const state = seedState();
+  const post = { id: 'preview', editionId: 'summer-2026', number: '101', name: 'Carrefour des bénévoles', lat: 45.01, lng: 1.01, required: 2, courseIds: ['summer-42'] };
+  const empty = { ...post, id: 'empty', number: '102', name: 'Sortie du bois', date: '2026-06-14', start: '08:00', end: '10:00', lng: 1.012 };
+  const unpositioned = { ...empty, id: 'unpositioned', number: '103', name: 'Poste à placer', lat: undefined, lng: undefined };
+  state.posts.push(post, empty, unpositioned);
+  const suggestion = {
+    ...post, id: 'street', status: 'pending', type: 'Croisement', category: 'Sécurité', priority: 'Haute', confidence: 'Forte',
+    evidence: [{ type: 'Croisement', branches: 3, place: 'Chemin de l’Étang', source: 'OpenStreetMap', fact: 'Intersection', check: 'Visibilité', confidence: 'Forte' }],
+    passages: [], overlaps: [], slots: [],
+  };
+  state.routeSuggestions = [suggestion, { ...suggestion, id: 'other-edition', editionId: 'winter-2026', evidence: [{ ...suggestion.evidence[0], place: 'Autre rue' }] }];
   const calls = [];
   const originalFetch = globalThis.fetch;
+  const originalFrame = globalThis.requestAnimationFrame;
   globalThis.innerWidth = window.innerWidth;
+  globalThis.requestAnimationFrame = callback => setTimeout(callback, 0);
   globalThis.fetch = async url => {
     if (url === './api/session') return Response.json({ configured: true, admin: true, user: { role: 'organizer' } });
     if (url === './api/state') return Response.json({ state, revision: 1 });
@@ -98,16 +111,44 @@ test('Opening the organizer map loads a protected trace and frames the visible c
     await act(async () => {
       portal = await startPortal({ loadMap: async () => ({ map, connectOrganization() {} }) });
     });
+    assert.equal(camera.length, 0);
+    await act(async () => document.querySelector('#overview-sidebar [data-nav="posts"]').click());
+    const content = within(document.getElementById('orgContent'));
+    const card = content.getByRole('heading', { name: post.name }).closest('article');
+    const emptyCard = content.getByRole('heading', { name: empty.name }).closest('article');
+    const unpositionedCard = content.getByRole('heading', { name: unpositioned.name }).closest('article');
+    assert.equal(card.querySelector('.kp-road-name').textContent, 'Chemin de l’Étang');
+    assert.match(card.querySelector('.reference-post-map-pin').src, /post-review\.svg$/);
+    assert.match(emptyCard.querySelector('.reference-post-map-pin').src, /post-empty\.svg$/);
+    assert.match(unpositionedCard.textContent, /Coordonnées à renseigner/);
+    assert.equal(unpositionedCard.querySelector('[data-post-map]'), null);
+    assert.ok(card.querySelector('img[loading="lazy"][src^="https://tile.openstreetmap.org/16/"]'));
+    fireEvent.input(content.getByRole('searchbox'), { target: { value: 'chemin de l’etang' } });
+    assert.equal(document.querySelectorAll('.reference-post-card').length, 1);
+    const preview = content.getByRole('button', { name: `Agrandir la carte de ${post.name}` });
+    await act(async () => fireEvent.click(preview));
+    await waitFor(() => assert.deepEqual(camera.at(-1)?.options.center, [post.lng, post.lat]));
     assert.equal(document.getElementById('mapLoadNotice')?.textContent, undefined);
-    assert.equal(fits.length, 1);
-    assert.equal(fits[0].options.padding.bottom, 160);
+    assert.equal(camera[0].options.padding.bottom, 160);
+    assert.equal(camera.at(-1).options.zoom, 16);
+    assert.match(document.getElementById('mapDetailPanel').textContent, /Carrefour des bénévoles/);
     assert.ok(layers.has('org-course-summer-42'));
     assert.ok(layers.has('org-course-summer-42-markers-symbols'));
     assert.ok(layers.has('gt-post-icons'));
+    const features = sources.get('gt-posts').data.features;
+    assert.equal(features.find(feature => feature.properties.id === post.id).properties.marker, 'kelpost-post-review');
+    assert.equal(features.find(feature => feature.properties.id === empty.id).properties.marker, 'kelpost-post-empty');
+    assert.ok(!features.some(feature => feature.properties.id === unpositioned.id));
     assert.ok(calls.includes('./api/course-trace?editionId=summer-2026&courseId=summer-42'));
+    await act(async () => fireEvent.click(document.getElementById('managerButton')));
+    const mapButton = within(document.getElementById('orgPageHeading')).getByRole('button', { name: 'Voir la carte' });
+    await act(async () => fireEvent.click(mapButton));
+    assert.equal(document.getElementById('organization').hidden, true);
   } finally {
     await act(async () => portal?.dispose());
     globalThis.fetch = originalFetch;
+    if (originalFrame) globalThis.requestAnimationFrame = originalFrame;
+    else delete globalThis.requestAnimationFrame;
     delete globalThis.innerWidth;
     document.body.className = '';
     document.body.replaceChildren();

@@ -74,6 +74,37 @@ test('A volunteer map requires a current valid assignment and sends only associa
   }finally{db.close();}
 });
 
+test('Convocations list only current volunteer links for the selected edition without exposing tokens', async () => {
+  const state = seedState();
+  const [summer, winter] = state.editions;
+  state.volunteers = ['active', 'expired', 'revoked', 'other-edition'].map(id => ({
+    id, firstName: 'Test', lastName: id, active: true, editionIds: [summer.id, winter.id],
+  }));
+  state.assignments = [];
+  let now = Date.now();
+  const db = createStorage(':memory:', state, () => now);
+  const request = client(db, { GAUBRE_ADMIN_USERNAME: 'test', GAUBRE_ADMIN_PASSWORD_HASH: await hashPassword('a-test-password') });
+  const path = 'volunteer-link?editionId=' + summer.id;
+  try {
+    assert.equal((await request(path)).status, 401);
+    now = db.createVolunteerLink('expired', summer.id).expires;
+    const login = await request('login', { method: 'POST', body: { username: 'test', password: 'a-test-password' } });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    db.createVolunteerLink('revoked', summer.id);
+    db.createVolunteerLink('other-edition', winter.id);
+    db.createVolunteerLink('application:example', summer.id);
+    db.createVolunteerLink('active', summer.id);
+    now += 1;
+    const body = { volunteerId: 'active', editionId: summer.id };
+    const issued = await request('volunteer-link', { method: 'POST', cookie, body });
+    assert.equal(issued.status, 201);
+    const { expires } = await issued.json();
+    assert.equal((await request('volunteer-link', { method: 'DELETE', cookie, body: { ...body, volunteerId: 'revoked' } })).status, 200);
+    assert.deepEqual(await (await request(path, { cookie })).json(), { links: [{ volunteerId: 'active', expires }] });
+    assert.equal((await request('volunteer-link?editionId=missing', { cookie })).status, 404);
+  } finally { db.close(); }
+});
+
 test('Organizer-issued application links show pending, accepted or rejected status without granting a mission map',async()=>{
   const db=createStorage(':memory:',seedState());
   const request=client(db,{GAUBRE_ADMIN_USERNAME:'test',GAUBRE_ADMIN_PASSWORD_HASH:await hashPassword('a-test-password')});

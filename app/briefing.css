@@ -1,0 +1,194 @@
+#organization[data-view='briefing'] .reference-page-heading {
+  align-items: end;
+}
+
+.briefing-view {
+  display: grid;
+  gap: 20px;
+  container-type: inline-size;
+}
+
+.briefing-view .briefing-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.briefing-view .briefing-metrics > article:last-child {
+  grid-column: auto;
+}
+
+.briefing-view .briefing-layout {
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+}
+
+.briefing-card {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.briefing-card > header {
+  margin-bottom: 10px;
+}
+
+.briefing-card h2 {
+  overflow-wrap: anywhere;
+  scroll-margin-top: 20px;
+}
+
+.briefing-table {
+  min-width: 0;
+  overflow: auto;
+}
+
+#organization #orgContent .briefing-table :is(th, td) {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--gt-line);
+  vertical-align: middle;
+}
+
+#organization #orgContent .briefing-table th {
+  background: var(--gt-canvas);
+  color: var(--gt-muted);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+#organization #orgContent .briefing-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.briefing-table td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.briefing-table td small {
+  display: block;
+  margin-top: 3px;
+  color: var(--gt-muted);
+  font-size: 11px;
+}
+
+.briefing-chip::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.briefing-chip-pending {
+  background: var(--gt-warning);
+}
+
+.briefing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#organization :is(#orgContent, #orgPageActions) .briefing-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#organization :is(#orgContent, #orgPageActions) .briefing-button > svg {
+  width: 15px;
+  height: 15px;
+}
+
+#organization #orgPageActions .briefing-page-actions .briefing-button {
+  min-height: 44px;
+  padding-inline: 15px;
+  font-size: 13px;
+}
+
+#organization #orgContent .briefing-table .briefing-button {
+  min-height: 34px;
+  padding: 5px 10px;
+}
+
+#organization #orgContent .briefing-table .briefing-button[aria-pressed='true'] {
+  background: var(--gt-soft) !important;
+}
+
+.briefing-message {
+  padding: 16px;
+  border: 1.5px solid var(--gt-border);
+  border-radius: 12px;
+  background: var(--gt-canvas);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.briefing-note {
+  display: flex;
+  align-items: start;
+  gap: 9px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--gt-line);
+  border-radius: 10px;
+  color: var(--gt-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.briefing-note svg { width: 16px; height: 16px; flex: none; }
+.briefing-transfer a { color: var(--gt-ink); font-size: 12px; font-weight: 700; }
+.briefing-link { width: 100%; }
+.briefing-person-picker { color: var(--gt-muted); font-size: 12px; }
+.briefing-person-picker summary { cursor: pointer; font-weight: 700; }
+.briefing-person-picker label { display: grid; gap: 6px; margin-top: 12px; }
+
+.briefing-templates ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#organization .briefing-templates li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.briefing-templates li small {
+  display: block;
+  margin-top: 4px;
+  color: var(--gt-muted);
+  font-size: 12px;
+}
+
+@container (max-width: 740px) {
+  .briefing-view .briefing-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 460px) {
+  .briefing-view .briefing-metrics { gap: 8px; }
+  .briefing-view .briefing-metrics article { padding: 10px; text-align: center; }
+  .briefing-view .briefing-metrics header { flex-direction: column-reverse; gap: 6px; }
+  .briefing-view .briefing-metrics strong { font-size: 27px; }
+  .briefing-view .briefing-metrics small { font-size: 11px; }
+  .briefing-card { padding: 14px; }
+  #organization #orgContent .briefing-table :is(th, td) { padding: 8px 4px; }
+  #organization #orgContent .briefing-table .briefing-button { min-width: 36px; padding-inline: 6px; }
+  .briefing-table .briefing-button > span { display: none; }
+}

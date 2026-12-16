@@ -1,9 +1,11 @@
+export const osmTileTemplate = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
 const fallback = {
   version: 8,
   sources: {
     'openstreetmap-raster': {
       type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tiles: [osmTileTemplate],
       tileSize: 256,
       maxzoom: 19,
       attribution: '© OpenStreetMap contributors',

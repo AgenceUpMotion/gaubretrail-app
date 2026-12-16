@@ -50,6 +50,6 @@ Pour Supabase, exécuter **toutes les migrations dans l’ordre**, notamment `su
 
 ## Interface et terrain
 
-L’accueil, la connexion, le tableau de bord, les candidatures, les comptes, le journal et les sauvegardes sont maintenant des composants React. Les autres écrans continuent de fonctionner avec l’adaptateur existant ; la conversion complète de la carte et des formulaires historiques reste progressive.
+L’accueil, la connexion et toutes les pages de l’espace organisateur sont maintenant des composants React, y compris les postes, parcours, annuaires, éditions, terrain, simulation et paramètres. La structure de la carte est aussi un composant React. Des adaptateurs restent utilisés pour certains formulaires d’édition et panneaux cartographiques ; voir [l’architecture](architecture.md#adaptateurs-restants).
 
 Les bénévoles affectés peuvent télécharger ou imprimer leur fiche depuis leur accès individuel. Les organisateurs peuvent aussi exporter la fiche d’un bénévole depuis l’annuaire et la lui remettre. Le fichier HTML autonome contient les horaires, consignes, coordonnées du poste et contact référent renseigné. La carte interactive et les liens d’itinéraire nécessitent une connexion. Une copie privée téléchargée reste lisible après révocation.

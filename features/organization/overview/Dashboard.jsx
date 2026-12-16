@@ -118,8 +118,8 @@ function Operations({ edition, overview, operations, applications, pending, hasA
   const priorities = [
     [overview.uncovered.length, 'Compléter les équipes', 'posts'],
     ...(hasApplications ? [[applications.value ? pending : '–', 'Examiner les candidatures', 'applications']] : []),
-    [overview.conflicts.length, 'Résoudre les chevauchements', 'assignments'],
-    [overview.inactive.length, 'Remplacer les bénévoles désactivés', 'assignments'],
+    [overview.conflicts.length, 'Résoudre les chevauchements', 'posts'],
+    [overview.inactive.length, 'Remplacer les bénévoles désactivés', 'posts'],
     [overview.missing.length, 'Compléter les horaires et emplacements', 'posts'],
   ];
   const shortcuts = [

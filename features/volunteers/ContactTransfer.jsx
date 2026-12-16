@@ -1,15 +1,18 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { exportContacts, prepareContactImport } from '../../contacts.js';
 import Modal from '../../components/ui/Modal';
 import { downloadFile } from '../../lib/download.mjs';
+import { Button } from '../organization/overview/Primitives';
 
-export function downloadVolunteerContacts(records, editionId, format = 'csv') {
-  downloadFile(`benevoles-${editionId}.${format}`, exportContacts(records, 'volunteers', format),
+export function downloadVolunteerContacts(records, editionId, format = 'csv', organizationOnly = false) {
+  const filename = organizationOnly ? 'equipe-organisation' : `benevoles-${editionId}`;
+  downloadFile(`${filename}.${format}`, exportContacts(records, 'volunteers', format),
     format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json');
 }
 
-export default function ContactTransfer({ records, state, editionId, onSave, getSnapshot, disabled }) {
+export default function ContactTransfer({ state, editionId, onSave, getSnapshot, disabled, organizationOnly = false }) {
+  const fileInput = useRef(null);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -20,7 +23,7 @@ export default function ContactTransfer({ records, state, editionId, onSave, get
     setError('');
     try {
       if (file.size > 10 * 1024 * 1024) throw Error('Fichier trop volumineux (10 Mo maximum).');
-      const result = prepareContactImport(await file.text(), file.name, 'volunteers', state, editionId);
+      const result = prepareContactImport(await file.text(), file.name, 'volunteers', state, editionId, { organizationOnly });
       setPreview({ ...result, name: file.name, base: state });
     } catch (failure) { setError(failure.message); }
   }
@@ -34,11 +37,8 @@ export default function ContactTransfer({ records, state, editionId, onSave, get
     finally { setBusy(false); }
   }
   return <>
-    <div className="contact-tools"><span>Transférer cet annuaire</span>
-      <button disabled={disabled} onClick={() => downloadVolunteerContacts(records, editionId, 'csv')}>Exporter CSV</button>
-      <button disabled={disabled} onClick={() => downloadVolunteerContacts(records, editionId, 'json')}>Exporter JSON</button>
-      <label className="file-button">Importer CSV / JSON<input disabled={disabled} type="file" accept=".csv,.json" aria-label="Importer cet annuaire" onChange={prepare}/></label>
-    </div>
+    <Button icon="upload" disabled={disabled} onClick={() => fileInput.current.click()}>Importer</Button>
+    <input ref={fileInput} hidden disabled={disabled} type="file" accept=".csv,.json" aria-label="Importer cet annuaire" onChange={prepare}/>
     {error && !preview && <p role="alert" className="org-error">{error}</p>}
     {preview && <Modal title="Vérifier l’import" busy={busy} onClose={() => { setPreview(null); setError(''); }}>
       <p>{preview.name}</p><div className="import-totals"><strong>{preview.added} nouvelles fiches</strong><strong>{preview.updated} mises à jour</strong></div>

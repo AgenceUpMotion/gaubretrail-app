@@ -12,6 +12,8 @@ Cette version cible une instance Next.js sur un serveur disposant d’un disque 
 | --- | --- |
 | `app/` | Routes et composition Next.js ; `app/api/[...path]/route.js` est uniquement l’entrée HTTP |
 | `features/volunteers/` | Annuaire React, formulaire, import/export et sélecteurs métier du premier écran migré |
+| `features/organization/` | Toutes les pages organisateur, en-tête partagé, annuaires, parcours, postes, terrain, simulation et paramètres React |
+| `components/MapWorkspace.jsx` | Structure React de la carte et conteneurs stables pour son moteur |
 | `components/ui/` | Composants React partagés : fenêtre modale, icônes d’action |
 | `lib/repository.mjs` | Accès HTTP du navigateur, révision et session |
 | `lib/state-store.mjs` | Snapshot observable partagé entre React et les écrans historiques |
@@ -20,7 +22,7 @@ Cette version cible une instance Next.js sur un serveur disposant d’un disque 
 | `server/passwords.mjs` | Hachage et vérification des mots de passe |
 | `server/public-state.mjs` | Projection publique respectant les autorisations de publication de l’ancienne API PHP |
 | `domain.js`, `contacts.js` | Règles métier et conversion de données réutilisées ; pas de DOM |
-| `organization.js`, `management.js`, `portal.js` | Interface historique restant à migrer |
+| `organization.js`, `management.js`, `portal.js` | Coordination du repository, de la navigation et du moteur de carte ; adaptateurs des formulaires et panneaux cartographiques historiques |
 | `app.js`, `map-host.js`, `landscape.js` | Carte et intégration MapLibre / Three.js |
 | `tests/` | Tests des invariants et des frontières de migration |
 
@@ -39,7 +41,11 @@ Une erreur de sauvegarde conserve le dernier snapshot confirmé. Deux écritures
 
 ## Frontière React / historique
 
-`mount.jsx` est un adaptateur temporaire. Le code historique possède le conteneur `orgContent` ; React possède exclusivement ses enfants lorsque l’annuaire est actif. Avant d’afficher une autre vue, le code historique démonte cette racine React. Un changement d’édition recrée le composant pour réinitialiser ses filtres et fermer les brouillons de l’édition précédente.
+Toutes les pages de navigation organisateur sont des composants React, enregistrés dans `features/organization/mount.jsx`. React possède les enfants de `orgContent` et son en-tête ; la vue d’ensemble et les pages déjà migrées conservent leur conteneur React dédié. Les en-têtes utilisent le même composant `PageHeader`. Il n’existe plus de rendu de page par chaîne HTML dans `organization.js`.
+
+Les composants gèrent leurs recherches, filtres, tris et états de chargement. Le raccord `pageApi()` expose les opérations existantes : sauvegarde, édition, import de traces, positionnement sur la carte et commandes terrain. Il conserve un repository unique. Un changement d’édition recrée la page pour réinitialiser ses filtres et fermer les brouillons de l’édition précédente. Les aperçus de traces ignorent les réponses arrivant après leur démontage.
+
+`app/page.jsx` compose directement `ApplicationRuntime` et `MapWorkspace` : l’application n’extrait plus le corps de `index.html` et ne l’injecte plus avec `dangerouslySetInnerHTML`. `index.html` reste une référence de compatibilité utilisée par les tests du moteur cartographique. Les champs initiaux de `MapWorkspace` sont non contrôlés afin que ce moteur puisse encore les piloter.
 
 Le bootstrap principal appelle maintenant `startPortal` explicitement. Il ne dépend plus d’un effet de bord lors de l’import ni d’un indicateur global `window`. Un démarrage est partagé par conteneur lors du rejeu des effets de Strict Mode.
 
@@ -66,12 +72,10 @@ Le serveur expose les capacités `state`, `applications`, `accounts`, `backups` 
 
 Le lien de suivi d’une candidature donne accès à son statut. Le lien de mission donne accès à la participation validée et à ses affectations enregistrées. La carte exige des parcours explicitement liés aux postes affectés. Chaque lecture des données privées vérifie le lien dans le stockage de l’association et répond avec `Cache-Control: no-store`. Le suivi et les missions réutilisent le stockage des liens existants avec des sujets distincts. [Ressources privées et recette](plateforme.md#carte-et-ressources-privées)
 
-## Prochaines migrations
+## Adaptateurs restants
 
-1. Affectations et postes : déplacer leurs sélecteurs hors de `organization.js`, conserver calculs de couverture, chevauchements et horaires.
-2. L’accueil, la connexion, le tableau de bord, les candidatures, les comptes, les sauvegardes et le journal sont maintenant des composants React dans `features/portal/` et `features/organization/`. Le shell cartographique reste extrait de `index.html`.
-3. Parcours, logistique et propriétaires : composants par fonctionnalité, formulaires réutilisables et même repository.
-4. Carte : composant à référence de conteneur, initialisation explicite, `map.remove()` et nettoyage des événements au démontage.
-5. Retirer les fonctions historiques devenues inutiles et les CSS associés, après vérification des usages depuis les autres écrans.
+Les pages sont migrées. Certains formulaires d’édition et panneaux de carte (profils, sélection des parcours, détails d’un point et interventions terrain) utilisent encore les adaptateurs DOM de `organization.js` et `management.js`. La fiche de consultation d’un parcours et les formulaires de personnalisation sont déjà en React. Le moteur MapLibre / Three.js conserve son cycle de démarrage et de nettoyage explicite.
+
+La prochaine étape de suppression des adaptateurs concerne ces formulaires et panneaux, puis le pilotage des commandes de carte par des références et événements React. Les styles `reference-*` restent utilisés par les nouveaux composants afin de conserver leur présentation.
 
 Pour chaque écran, conserver les fonctionnalités existantes, tester les relations métier et le passage vers les écrans voisins, puis retirer son ancien rendu. Ne pas créer un second stockage ni faire manipuler les enfants d’un composant React par `innerHTML`.
