@@ -1,11 +1,12 @@
 import './dom-environment.mjs';
+import {createMapViews} from '../components/mapViews';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { act, fireEvent, within, waitFor } from '@testing-library/react';
 import { startPortal } from '../portal.js';
 import { seedState, testTrace } from './helpers.mjs';
-import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from '../map/live-markers.js';
+import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from '../map/live-markers.jsx';
 
 test('Customization saves branding and terrain options independently and updates the map', async () => {
   history.replaceState(null, '', '/?admin=1');
@@ -88,16 +89,23 @@ test('Customization saves branding and terrain options independently and updates
   }
 });
 
-test('Live map keeps a visible leader when the first runner has finished and uses distinct readable badges', () => {
+test('Live map keeps a visible leader when the first runner has finished and uses distinct readable badges', t => {
+  const views=createMapViews();
+  t.after(()=>act(()=>{views.dispose()}));
+  function marker(...args){
+    let result;
+    act(()=>{result=createLiveMarkerElement(...args,views)});
+    return result;
+  }
   const course = { name: 'Trail 20 km', distance: 20, color: '#f8fafc', departureTime: '08:00', firstDuration: '01:00', lastDuration: '02:00' };
   const pair = liveRunnerPairAt(course, 570);
   assert.equal(pair.first.state, 'finished');
   assert.equal(pair.last.state, 'running');
-  const first = createLiveMarkerElement(course, 'first', pair.first);
-  const last = createLiveMarkerElement(course, 'last', pair.last);
+  const first = marker(course, 'first', pair.first);
+  const last = marker(course, 'last', pair.last);
   assert.equal(first.style.getPropertyValue('--live-course-color'), '#f8fafc');
   assert.equal(first.style.getPropertyValue('--live-marker-text-color'), '#171535');
-  assert.equal(createLiveMarkerElement({ ...course, color: '#111111' }, 'first', pair.first).style.getPropertyValue('--live-marker-text-color'), '#fff');
+  assert.equal(marker({ ...course, color: '#111111' }, 'first', pair.first).style.getPropertyValue('--live-marker-text-color'), '#fff');
   assert.equal(first.querySelector('.live-map-marker-symbol').textContent, '1');
   assert.equal(first.querySelector('.live-map-marker-distance').textContent, '20 km');
   assert.equal(last.querySelector('.live-map-marker-symbol').textContent, 'D');

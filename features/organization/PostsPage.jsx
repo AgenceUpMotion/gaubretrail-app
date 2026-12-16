@@ -1,3 +1,4 @@
+import { staffingGaps, staffingTotals } from '../planning/model.mjs';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { conflicts, coordinates, coverage, label, normalize, scoped } from '../../domain.js';
@@ -16,15 +17,24 @@ function PostPreview({ post, status, api, action }) {
 }
 
 function PostAssignments({ post, assignments, state, editionId, conflicting, editable, api, action }) {
+  const edition = state.editions.find(item => item.id === editionId);
+  const gaps = staffingGaps(state,post,edition);
+  const defaultSlot = gaps[0]?.slot ?? {
+    date:post.date || edition?.date || '', start:post.start, endDate:post.endDate, end:post.end,
+  };
   return <details id={`post-assignments-${post.id}`} data-post-assignments={post.id}>
     <summary>Affectations ({assignments.length})</summary>
+    {gaps.map(({slot,remaining}) => <p key={slot.date+slot.start}>
+      {slot.date} · {slot.start}–{slot.endDate && slot.endDate+' '}{slot.end} · {remaining} {remaining===1?'place libre':'places libres'}{' '}
+      {editable && gaps.length > 1 && <button type="button" onClick={()=>api.edit('assignments',{postId:post.id,...slot})}>Affecter sur ce créneau</button>}
+    </p>)}
     {assignments.length > 0 && <ul className="reference-post-assignments">{[...assignments].sort((a,b) => `${a.date} ${a.start || ''}`.localeCompare(`${b.date} ${b.start || ''}`)).map(item => {
       const person = state.volunteers.find(person => person.id === item.volunteerId);
-      return <li key={item.id}><div><strong>{label(person)}</strong><small>{item.date} · {assignmentHours(item)}{item.endDate && item.endDate !== item.date ? ` · Fin le ${item.endDate}` : ''}</small>{item.instructions && <small>{item.instructions}</small>}{conflicting.has(item.id) && <span className="assignment-conflict">Chevauchement</span>}{!participates(person, editionId) && <span className="assignment-conflict">Bénévole à remplacer</span>}</div>
+      return <li key={item.id}><div><strong>{label(person)}</strong><small>{item.date} · {assignmentHours(item)}{item.endDate && item.endDate !== item.date ? ` · Fin le ${item.endDate}` : ''}</small>{item.instructions && <small>{item.instructions}</small>}{conflicting.has(item.id) && <span className="assignment-conflict">Chevauchement</span>} {state.raceOperations?.[editionId]?.attendance?.[item.id]?.status==='absent' && <span className="assignment-conflict">Absence signalée</span>}{!participates(person, editionId) && <span className="assignment-conflict">Bénévole à remplacer</span>}</div>
         {editable && <div className="org-row-actions"><IconButton icon="edit" className="edit-action" data-edit-assignment={item.id} aria-label={`Modifier l’affectation de ${label(person)}`} onClick={() => api.edit('assignments', item)}/><IconButton icon="delete" className="delete-action" data-delete-assignment={item.id} aria-label={`Supprimer l’affectation de ${label(person)}`} disabled={action.busy} onClick={() => { if (confirm('Supprimer cette affectation ? La fiche du bénévole sera conservée.')) action.run(() => api.mutate(next => { next.assignments = next.assignments.filter(entry => entry.id !== item.id); })); }}/></div>}
       </li>;
     })}</ul>}
-    {editable && <button type="button" className="assignment-add-button" data-add-to-post={post.id} onClick={() => api.edit('assignments', { postId: post.id, date: post.date || state.editions.find(item => item.id === editionId)?.date || '', start: post.start, endDate: post.endDate, end: post.end })}>Affecter un bénévole</button>}
+    {editable && <button type="button" className="assignment-add-button" data-add-to-post={post.id} onClick={() => api.edit('assignments', { postId: post.id, ...defaultSlot })}>Affecter un bénévole</button>}
   </details>;
 }
 
@@ -38,7 +48,7 @@ export default function PostsPage({ state, editionId, repo, headingActions, api,
   const all = scoped(state, 'posts', editionId).map(post => { const current = coverage(state, post); return { post, current, status: postStatus(post, current), place: postPlaceName(post, suggestions), assignments: assignments.filter(item => item.postId === post.id) }; });
   const search = normalize(query);
   const posts = all.filter(({ post, status, place, assignments }) => (!type || (post.postType || inferPostType(post)) === type) && (!filter || status === filter) && (!visibility || Boolean(post.publicVisible) === (visibility === 'visible')) && (!search || normalize(`${post.number} ${post.name} ${place} ${post.postType || inferPostType(post)} ${equipment(post)} ${post.instructions || ''}`).includes(search) || assignments.some(item => normalize(`${nameOf(state, 'volunteers', item.volunteerId)} ${item.date} ${assignmentHours(item)} ${item.instructions || ''}`).includes(search)))).sort((a,b) => `${a.post.number || ''} ${a.post.name || ''}`.localeCompare(`${b.post.number || ''} ${b.post.name || ''}`, 'fr', { numeric: true }) * (sort === 'asc' ? 1 : -1));
-  const assigned = all.reduce((sum, item) => sum + item.current.assigned, 0), required = all.reduce((sum, item) => sum + item.current.required, 0);
+  const { assigned, required } = staffingTotals(state,editionId);
   const clock = value => `${value.time}${value.dayOffset ? ` (+${value.dayOffset} j)` : ''}`;
   async function remove(post) {
     if (assignments.some(item => item.postId === post.id)) throw Error('Supprimez d’abord les affectations liées à ce poste.');

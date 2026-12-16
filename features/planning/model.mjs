@@ -1,4 +1,4 @@
-import { label, normalize, uid, conflicts, coverage } from '../../domain.js';
+import { label, normalize, uid, conflicts, coverage, coverageWindows } from '../../domain.js';
 import { availableFor, participates, participationDetails, slotInterval } from '../../lib/participation.mjs';
 
 export function postSlots(post, edition) {
@@ -8,6 +8,40 @@ export function postSlots(post, edition) {
   const sorted=valid.map(slotInterval).sort((a,b)=>a[0]-b[0]);
   if(sorted.some(([start],i)=>i>0 && start<sorted[i-1][1])) return [];
   return valid;
+}
+
+// Keep explicit relèves separate, even when two consecutive ones need the same staffing.
+export function staffingGaps(state, post, edition, replacementsOnly = false) {
+  return postSlots(post,edition).flatMap(slot => {
+    const gaps = [];
+    for (const {from,to,planned,assigned} of coverageWindows(state,{...post,...slot,endDate:slot.endDate})) {
+      const remaining = (replacementsOnly ? Math.min(post.required,planned) : post.required) - assigned;
+      if (remaining <= 0) continue;
+      const previous = gaps.at(-1);
+      if (previous?.to === from && previous.remaining === remaining) previous.to = to;
+      else gaps.push({from,to,remaining});
+    }
+    return gaps.map(({from,to,remaining}) => {
+      const start = new Date(from).toISOString(), end = new Date(to).toISOString();
+      const date = start.slice(0,10), endDate = end.slice(0,10);
+      return {remaining,slot:{date,start:start.slice(11,16),end:end.slice(11,16),...(endDate!==date?{endDate}:{})}};
+    });
+  });
+}
+
+export function staffingTotals(state, editionId) {
+  const edition = state.editions.find(e => e.id === editionId);
+  let required = 0, assigned = 0;
+  for (const post of state.posts.filter(p => p.editionId === editionId)) {
+    const slots = postSlots(post,edition);
+    // A post awaiting a schedule still counts as a need, never as a filled shift.
+    required += post.required * Math.max(1,slots.length);
+    for (const slot of slots) {
+      const shift = {...post,...slot,endDate:slot.endDate,timeSlots:undefined};
+      assigned += Math.min(post.required,coverage(state,shift).assigned);
+    }
+  }
+  return {required,assigned,missing:required-assigned};
 }
 
 export function planAssignments(state, editionId, { additional = false } = {}) {
@@ -22,9 +56,7 @@ export function planAssignments(state, editionId, { additional = false } = {}) {
     .sort((a,b)=>Number(assigned.has(a.id))-Number(assigned.has(b.id)));
   const byName = new Map();
   for (const volunteer of candidates) { const name = normalize(label(volunteer)); byName.set(name, [...(byName.get(name) || []), volunteer]); }
-  const shifts=posts.map(post=>({post, slots:postSlots(post,edition).map(slot=>({
-    slot,remaining:Math.max(0,post.required-coverage(state,{...post,...slot,endDate:slot.endDate,timeSlots:undefined}).assigned)
-  }))}));
+  const shifts = posts.map(post => ({post,slots:staffingGaps(state,post,edition)}));
   const planned = [], skipped = [], done = new Set();
   const occupied = new Map(candidates.map(v=>[v.id,[]]));
   for (const assignment of state.assignments) occupied.get(assignment.volunteerId)?.push(assignment);
@@ -40,11 +72,13 @@ export function planAssignments(state, editionId, { additional = false } = {}) {
       return start>=interval[1]+900000 || end<=interval[0]-900000;
     });
   }
+  const presentAssignments = state.assignments.filter(a =>
+    a.editionId === editionId && state.raceOperations?.[editionId]?.attendance?.[a.id]?.status !== 'absent');
   const choose = (people, targetPostId, mate) => shifts
     .filter(({post})=>(!targetPostId||post.id===targetPostId)&&people.every(person=>matches(person,post)))
     .map(({post,slots})=>{
       const available=slots.filter(({slot,remaining})=>remaining>=people.length &&
-        (!targetPostId || [...state.assignments,...planned.map(item=>item.assignment)].some(a=>
+        (!targetPostId || [...presentAssignments,...planned.map(item=>item.assignment)].some(a=>
           a.postId===post.id && a.volunteerId===mate.id && a.date===slot.date && a.start===slot.start && a.end===slot.end &&
           (a.endDate||a.date)===(slot.endDate||slot.date))) &&
         people.every(person=>compatible(person,post,slot)));
@@ -59,7 +93,7 @@ export function planAssignments(state, editionId, { additional = false } = {}) {
     if (friend && (friends.length !== 1 || friends[0].id === volunteer.id)) { skipped.push({ volunteer, reason: 'Binôme introuvable ou ambigu. Vérifiez les noms et la participation à cette édition.' }); done.add(volunteer.id); continue; }
     const mate = friends[0];
     const people = mate && mate.id !== volunteer.id && !done.has(mate.id) ? [volunteer, mate] : [volunteer];
-    const friendAssignment = mate ? state.assignments.find(a => a.editionId === editionId && a.volunteerId === mate.id) || planned.find(item => item.volunteer.id === mate.id)?.assignment : null;
+    const friendAssignment = mate ? presentAssignments.find(a => a.editionId === editionId && a.volunteerId === mate.id) || planned.find(item => item.volunteer.id === mate.id)?.assignment : null;
     const group = friendAssignment ? [volunteer] : people;
     const count = person => new Set(occupied.get(person.id).filter(a=>a.editionId===editionId).map(a=>a.postId)).size;
     const limit = additional ? 3 - Math.max(...group.map(count)) : 1;

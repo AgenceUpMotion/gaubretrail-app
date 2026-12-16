@@ -130,3 +130,36 @@ test('Analyse · ouvrir une intersection puis valider tous les croisements affic
     assert.ok(screen.getByText('Tout valider (1)'));
   } finally { cleanup(); }
 });
+
+test('Après un désistement, le PC ouvre le bon poste et Matching propose seulement le créneau libre',async()=>{
+  const {RaceControl}=await import('../features/race/Views');
+  const state=fixture();
+  const post={id:'post',name:'Départ',editionId,number:'4',date,start:'08:00',end:'10:00',required:1};
+  state.posts=[post];
+  state.volunteers.push({...state.volunteers[0],id:'two',firstName:'Luc'});
+  state.assignments=['08:00','09:00'].map((start,i)=>({id:'m'+i,editionId,volunteerId:'two',postId:post.id,date,start,end:i?'10:00':'09:00'}));
+  state.raceOperations={[editionId]:{attendance:{m0:{status:'absent'}}}};
+  let target,saved;
+  const props={state,editionId,repo:{},onNavigate:(...args)=>{target=args},onSave:async next=>{saved=next}};
+  const screen=render(<RaceControl {...props}/>);
+  try {
+    fireEvent.click(screen.getByText('Voir les affectations du poste 4'));
+    assert.deepEqual(target,['posts','post']);
+    const {default:PostsPage}=await import('../features/organization/PostsPage');
+    let draft;
+    const api={refreshEstimates(){},summerMissing:()=>false,estimate:()=>null,edit:(key,record)=>{draft=record}};
+    screen.rerender(<PostsPage {...props} api={api}/>);
+    fireEvent.click(screen.getByText('Affecter un bénévole'));
+    assert.deepEqual(draft,{postId:'post',date,start:'08:00',end:'09:00'});
+    screen.rerender(<Matching {...props} applications={{value:{applications:[]}}}/>);
+    assert.ok(screen.getByText('Absence signalée'));
+    fireEvent.click(screen.getByText('Proposer les affectations'));
+    fireEvent.click(screen.getByText('Confirmer les affectations'));
+    await screen.findByText('Affectations enregistrées dans le planning.');
+    assert.equal(saved.assignments.length,3);
+    const relief=saved.assignments.at(-1);
+    assert.deepEqual([relief.volunteerId,relief.start,relief.end],['one','08:00','09:00']);
+    screen.rerender(<RaceControl {...props} state={saved}/>);
+    assert.equal(screen.queryByText('Remplacements à trouver'),null);
+  } finally {cleanup()}
+});

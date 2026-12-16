@@ -34,10 +34,6 @@ export function applyTerrainOptions(options = {}, localVenue = true) {
   }
   panel.querySelector('.terrain-buttons').hidden = !panel.querySelector('.terrain-buttons button:not(:disabled)');
   const flat = document.getElementById('terrainToggle').disabled;
-  document.querySelector('.view-badge').innerHTML = flat ? 'Carte 2D' : '<span>⛰</span> Carte 3D';
-  document.querySelector('.panel-intro').textContent = flat
-    ? 'Choisissez une distance puis explorez le tracé sur la carte.'
-    : 'Choisissez une distance puis explorez le tracé en relief.';
   const heading = document.getElementById('mapHeading');
   if (!document.body.classList.contains('edition-winter')) heading.textContent = flat ? 'Les parcours' : 'Les parcours en relief';
   document.getElementById('landscapeStatus').hidden = options.relief === false || options.quality === false;

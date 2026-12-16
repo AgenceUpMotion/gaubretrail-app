@@ -91,16 +91,41 @@ export function estimatePresence(coursesWithCoords,point,{leadMinutes=15,tailMin
 }
 export function interval(a){if(!validDate(a?.date)||!validTime(a?.start)||!validTime(a?.end)||a.endDate&&!validDate(a.endDate))return [NaN,NaN];return [Date.parse(`${a.date}T${a.start}:00Z`),Date.parse(`${a.endDate||a.date}T${a.end}:00Z`)];}
 export function conflicts(s,a){const [start,end]=interval(a);return s.assignments.filter(b=>{const [bs,be]=interval(b);return b.id!==a.id&&b.volunteerId===a.volunteerId&&start<be&&bs<end;});}
-export function coverage(s,p){
-  if (!p.date) p = {...p, date:s.editions?.find(e=>e.id===p.editionId)?.date};
-  const assignments=s.assignments.filter(a=>a.postId===p.id&&participates(s.volunteers.find(v=>v.id===a.volunteerId),p.editionId)),[start,end]=interval(p);
-  if(p.timeSlots?.length){const slots=p.timeSlots.map(([start,end])=>coverage(s,{...p,timeSlots:undefined,start,end}));const assigned=Math.min(...slots.map(slot=>slot.assigned));return {assigned,required:p.required||0,status:assigned>=(p.required||0)?'Complet':assigned?'Incomplet':'Sans bénévole'};}
-  if(!Number.isFinite(start)||!Number.isFinite(end)){return {assigned:0,required:p.required||0,status:'Horaires à préciser'};}
-  const slices=[start,end,...assignments.flatMap(a=>interval(a)).filter(t=>t>start&&t<end)].sort((a,b)=>a-b);
-  let assigned=Infinity;
-  for(let i=1;i<slices.length;i++){if(slices[i]===slices[i-1])continue;const mid=(slices[i]+slices[i-1])/2;assigned=Math.min(assigned,new Set(assignments.filter(a=>{const [as,ae]=interval(a);return as<=mid&&ae>mid;}).map(a=>a.volunteerId)).size);}
-  assigned=Number.isFinite(assigned)?assigned:0;
-  return {assigned,required:p.required||0,status:assigned>=(p.required||0)?'Complet':assigned?'Incomplet':'Sans bénévole'};
+// Within one shift, only assignment boundaries can change the number of people available.
+export function coverageWindows(state, post) {
+  const [start,end] = interval(post);
+  if (!(start < end)) return [];
+  const attendance = state.raceOperations?.[post.editionId]?.attendance;
+  const rows = state.assignments
+    .filter(a => a.postId === post.id && a.editionId === post.editionId &&
+      participates(state.volunteers.find(v => v.id === a.volunteerId), post.editionId))
+    .map(a => ({id:a.volunteerId, absent:attendance?.[a.id]?.status === 'absent', times:interval(a)}))
+    .filter(({times:[from,to]}) => from < end && to > start && from < to);
+  const boundaries = new Set([start,end]);
+  for (const {times} of rows) for (const t of times) if (start < t && t < end) boundaries.add(t);
+  const times = [...boundaries].sort((a,b) => a-b);
+  return times.slice(1).map((to,i) => {
+    const from = times[i];
+    const active = rows.filter(({times:[a,b]}) => a <= from && b >= to);
+    const planned = new Set(active.map(row => row.id)).size;
+    const assigned = new Set(active.filter(row => !row.absent).map(row => row.id)).size;
+    return {from,to,planned,assigned};
+  });
+}
+
+export function coverage(state, post) {
+  const date = post.date || state.editions?.find(e => e.id === post.editionId)?.date;
+  const shifts = post.timeSlots?.length
+    ? post.timeSlots.map(([start,end]) => ({...post,date,start,end,endDate:undefined}))
+    : [{...post,date}];
+  const required = post.required || 0;
+  let assigned = Infinity;
+  for (const shift of shifts) {
+    const windows = coverageWindows(state,shift);
+    if (!windows.length) return {assigned:0,required,status:'Horaires à préciser'};
+    for (const window of windows) assigned = Math.min(assigned,window.assigned);
+  }
+  return {assigned,required,status:assigned>=required?'Complet':assigned?'Incomplet':'Sans bénévole'};
 }
 export function inventory(s,editionId,zone='',typeId=''){
   const totals=new Map();let tables=0,chairs=0;

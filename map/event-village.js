@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { createMapViews, VillageDetails } from '../components/mapViews';
 const SOURCE_ID = 'event-village';
 
 // Georeferencing from the 2026 plan. The castle centre and the common finish
@@ -211,14 +213,16 @@ export function installEventVillage(map, maplibregl, { castle }, beforeId) {
     paint: { 'text-color':'#fff' } }, beforeId);
 
   const interactiveLayers = ['event-village-structures','event-village-zones','event-village-corridors','event-village-utilities'];
+  const views=createMapViews();
+  const content=document.createElement('div');
+  map.once('remove',()=>views.dispose());
   const popup = new maplibregl.Popup({ closeButton:false, closeOnClick:true, offset:12, className:'event-village-popup' });
   for (const layer of interactiveLayers) {
     map.on('mouseenter',layer,()=>{map.getCanvas().style.cursor='pointer';});
     map.on('mouseleave',layer,()=>{map.getCanvas().style.cursor='';});
     map.on('click',layer,event=>{
       const properties=event.features?.[0]?.properties;if(!properties)return;
-      const content=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');
-      title.textContent=properties.name;detail.textContent=properties.detail||'';content.append(title,detail);
+      views.render(content,createElement(VillageDetails,{name:properties.name,detail:properties.detail}));
       popup.setLngLat(event.lngLat).setDOMContent(content).addTo(map);
     });
   }
