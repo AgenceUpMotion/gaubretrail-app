@@ -5,10 +5,11 @@ import { readFileSync } from 'node:fs';
 import { act, fireEvent } from '@testing-library/react';
 import { startPortal } from '../portal.js';
 import { publicState } from '../server/public-state.mjs';
-import { seedState } from './helpers.mjs';
+import { seedState, testTrace } from './helpers.mjs';
+import { applyBranding, applySeasonTheme, mountColorScheme } from '../theme.js';
 
-test('Public home hides the wrapped map and searches published missions in either name order', async () => {
-  history.replaceState(null, '', '/');
+test('Public portal requires a private link and never opens the organizer map', async () => {
+  history.replaceState(null, '', '/?map=1');
   localStorage.clear();
   const state = seedState();
   state.settings.eventName = 'Les foulées du lac';
@@ -33,31 +34,25 @@ test('Public home hides the wrapped map and searches published missions in eithe
     if (url === './api/public') return Response.json({ state: publicState(state), revision: 1 });
     throw Error(`Unexpected fetch: ${url}`);
   };
+  let portal;
   try {
-    await act(async () => { await startPortal({ loadMap: () => { mapLoads++; throw Error('Unexpected map load'); } }); });
+    await act(async () => { portal = await startPortal({ loadMap: () => { mapLoads++; throw Error('Unexpected map load'); } }); });
     assert.equal(mapLoads, 0);
     assert.equal(document.title, 'Les foulées du lac · Kelpost');
     assert.match(document.querySelector('.portal-brand').textContent, /Kelpost/);
-    assert.match(document.querySelector('.public-hero h1').textContent, /Les foulées du lac/);
+    assert.match(document.querySelector('.public-hero h1').textContent, /Le bon bénévole/);
+    assert.match(document.querySelector('.public-hero p').textContent, /Les foulées du lac/);
     assert.equal(document.getElementById('portal').hidden, false);
     assert.equal(window.getComputedStyle(document.querySelector('.workspace')).display, 'none');
     assert.equal(window.getComputedStyle(document.querySelector('.topbar')).display, 'none');
-    const input = document.getElementById('portalSearch');
-    for (const query of ['rene dupont', 'DUPONT René', '  dupont   rene  ', 'Ren']) {
-      fireEvent.input(input, { target: { value: query } });
-      assert.equal(document.querySelectorAll('.public-person').length, 1);
-      assert.match(document.getElementById('portalResults').textContent, /Parking/);
-    }
-    fireEvent.input(input, { target: { value: 'Secret' } });
-    assert.equal(document.querySelectorAll('.public-person').length, 0);
+    assert.equal(portal.showMap, undefined);
+    assert.ok(document.getElementById('portalPrivateLink'));
+    assert.equal(document.getElementById('publicMapButton'),null);
+    assert.doesNotMatch(document.getElementById('portal').textContent,/Dupont|Parking/);
     fireEvent.change(document.getElementById('publicEdition'), { target: { value: winter.id } });
-    assert.match(document.getElementById('portalResults').textContent, /Aucune mission publiée pour cette édition/);
-    fireEvent.change(document.getElementById('publicEdition'), { target: { value: summer.id } });
-    fireEvent.input(input, { target: { value: 'Dupont René' } });
-    assert.equal(document.querySelectorAll('.public-person').length, 1);
-    document.body.classList.remove('portal-view');
-    assert.notEqual(window.getComputedStyle(document.querySelector('.workspace')).display, 'none');
+    assert.equal(document.getElementById('publicEdition').value,winter.id);
   } finally {
+    await act(async () => portal?.dispose());
     globalThis.fetch = originalFetch;
     style.remove();
     document.body.replaceChildren();
@@ -65,8 +60,8 @@ test('Public home hides the wrapped map and searches published missions in eithe
   }
 });
 
-test('Opening the public map frames the visible courses and clears the loading notice', async () => {
-  history.replaceState(null, '', '/?map=1&edition=summer-2026');
+test('Opening the organizer map loads a protected trace and frames the visible courses', async () => {
+  history.replaceState(null, '', '/?admin=1&map=1&edition=summer-2026');
   const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
   document.body.innerHTML = markup;
   const container = document.getElementById('map');
@@ -85,15 +80,17 @@ test('Opening the public map frames the visible courses and clears the loading n
     fitBounds: (bounds, options) => fits.push({ bounds, options }),
     moveLayer() {}, on() {}, off() {}, resize() {}, remove() {},
   };
-  const state = publicState(seedState());
+  const state = seedState();
+  const calls = [];
   const originalFetch = globalThis.fetch;
   globalThis.innerWidth = window.innerWidth;
   globalThis.fetch = async url => {
-    if (url === './api/session') return Response.json({ configured: true, admin: false });
-    if (url === './api/public') return Response.json({ state, revision: 1 });
-    if (url === './data/forms.json' || url === './data/routes/42.geojson') {
+    if (url === './api/session') return Response.json({ configured: true, admin: true, user: { role: 'organizer' } });
+    if (url === './api/state') return Response.json({ state, revision: 1 });
+    if (url === './data/forms.json') {
       return Response.json(JSON.parse(readFileSync(new URL(`../${url.slice(2)}`, import.meta.url), 'utf8')));
     }
+    if (url.startsWith('./api/course-trace?')) { calls.push(url);return Response.json(testTrace()); }
     throw Error(`Unexpected fetch: ${url}`);
   };
   let portal;
@@ -105,6 +102,9 @@ test('Opening the public map frames the visible courses and clears the loading n
     assert.equal(fits.length, 1);
     assert.equal(fits[0].options.padding.bottom, 160);
     assert.ok(layers.has('org-course-summer-42'));
+    assert.ok(layers.has('org-course-summer-42-markers-symbols'));
+    assert.ok(layers.has('gt-post-icons'));
+    assert.ok(calls.includes('./api/course-trace?editionId=summer-2026&courseId=summer-42'));
   } finally {
     await act(async () => portal?.dispose());
     globalThis.fetch = originalFetch;
@@ -113,5 +113,35 @@ test('Opening the public map frames the visible courses and clears the loading n
     document.body.replaceChildren();
     localStorage.clear();
     history.replaceState(null, '', '/');
+  }
+});
+
+test('The color scheme is keyboard-accessible and is preserved across editions and reloads',()=>{
+  document.body.innerHTML='<button data-theme-toggle aria-label="Mode sombre">Mode sombre</button><img data-brand-logo alt="Kelpost">';
+  localStorage.clear();
+  let dispose=mountColorScheme(document);
+  const control=document.querySelector('[data-theme-toggle]');
+  try{
+    assert.equal(control.getAttribute('aria-pressed'),'false');
+    control.focus();
+    assert.equal(document.activeElement,control);
+    fireEvent.click(control);
+    assert.equal(control.getAttribute('aria-pressed'),'true');
+    assert.match(document.querySelector('img').src,/kelpost-logo-sombre\.svg$/);
+    const logo='data:image/png;base64,iVBORw0KGgo=';
+    applyBranding({branding:{primaryColor:'#123456',secondaryColor:'#123456',logo}});
+    assert.equal(document.documentElement.style.getPropertyValue('--gt-yellow'),'#fcfe47');
+    assert.equal(document.documentElement.style.getPropertyValue('--gt-magenta'),'#123456');
+    assert.equal(document.documentElement.style.getPropertyValue('--gt-on-accent'),'#ffffff');
+    assert.equal(document.querySelector('img').src,logo);
+    applySeasonTheme('winter');
+    assert.equal(document.documentElement.dataset.theme,'dark');
+    dispose();dispose=mountColorScheme(document);
+    assert.equal(document.documentElement.dataset.theme,'dark');
+    fireEvent.click(control);
+    assert.equal(control.getAttribute('aria-pressed'),'false');
+    assert.equal(document.querySelector('img').src,logo);
+  }finally{
+    dispose();localStorage.clear();document.body.replaceChildren();delete document.documentElement.dataset.theme;
   }
 });

@@ -1,11 +1,11 @@
 import { eventName } from '../../lib/event-name.mjs';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { label, normalize } from '../../domain.js';
+import { signupMissionTypes } from '../../domain.js';
 import { applyBranding, applySeasonTheme, brandLogoUrl } from '../../theme.js';
+import ActionIcon, { ThemeToggle } from '../../components/ui/ActionIcon';
 import Modal from '../../components/ui/Modal';
 import AvailabilityEditor from '../../components/ui/AvailabilityEditor';
 import { validAvailability } from '../../lib/participation.mjs';
-import { downloadMission, printMission } from '../missions/document.mjs';
 
 export function preferredEdition(state, requested, remembered, now = new Date()) {
   const chosen = state.editions.find(e => e.id === (requested || remembered));
@@ -18,15 +18,60 @@ export function preferredEdition(state, requested, remembered, now = new Date())
 }
 
 const openEdition = e=>!e.registration || e.registration==='open';
-function Header({ settings }) {
-  return <header className="portal-header"><a className="portal-brand" href="/"><img data-brand-logo src={brandLogoUrl(settings)} alt={eventName(settings)}/><strong>Kelpost<small>{eventName(settings)}</small></strong></a><nav><a href="/">Espace bénévoles</a><a className="portal-login-link" href="/?admin=1">Espace organisateurs →</a></nav></header>;
+export function Header({ settings, admin = false }) {
+  return <header className="portal-header">
+    <div className="portal-width">
+      <a className="portal-brand" href="/" aria-label="Kelpost, accueil">
+        <img data-brand-logo src={brandLogoUrl(settings)} alt=""/>
+        <span className="brand-label" aria-hidden="true">Kelpost</span>
+      </a>
+      <nav aria-label="Espaces">
+        <a href="/" aria-current={!admin ? 'page' : undefined}>
+          <ActionIcon name="users"/> Espace bénévoles
+        </a>
+        <a href="/?admin=1" aria-current={admin ? 'page' : undefined}>
+          Espace organisateurs <ActionIcon name="arrowUpRight"/>
+        </a>
+        <ThemeToggle/>
+      </nav>
+    </div>
+  </header>;
 }
 
-function Join({ repo, editionId, onClose }) {
-  const [draft, setDraft] = useState({ editionId, firstName: '', lastName: '', email: '', phone: '', availability: '', availabilitySlots: [], preferredMissionTypes: [], preference: '', friendName: '', notes: '', website: '', consent: false, publicVisible: false });
+function Mascot() {
+  return <img className="trail-mascot" src="/assets/mascotte-trail.webp" alt="" width="1536" height="1024" fetchPriority="high"/>;
+}
+
+function EditionCard({ edition, editions, onChange }) {
+  return <aside className="portal-card edition-card-public">
+    <h2><span className="portal-icon"><ActionIcon name="calendar"/></span>Mon édition</h2>
+    <div className="portal-field">
+      <ActionIcon name={edition.season === 'winter' ? 'snow' : 'sun'}/>
+      <select aria-label="Votre édition" id="publicEdition" value={edition.id} onChange={event => onChange(event.target.value)}>
+        {editions.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+      </select>
+      <ActionIcon name="chevron"/>
+    </div>
+    {edition.date && <p className="edition-info"><ActionIcon name="calendar"/>
+      <time dateTime={edition.date}>{new Date(edition.date + 'T12:00:00Z').toLocaleDateString('fr-FR', { dateStyle: 'long', timeZone: 'Europe/Paris' })}</time>
+    </p>}
+    {edition.site && <p className="edition-info"><ActionIcon name="pin"/>{edition.site}</p>}
+  </aside>;
+}
+
+function VolunteerGuide() {
+  return <ol className="volunteer-guide">
+    <li><h3>Je rejoins l’équipe</h3><p>Je précise mes créneaux et mes envies. L’organisation confirme ma participation.</p></li>
+    <li><h3>Je prépare ma journée</h3><p>Je vérifie mes horaires, mon poste et les coordonnées de mon référent.</p></li>
+    <li><h3>J’emporte ma fiche</h3><p>Je télécharge ma fiche avant le départ pour la consulter même sans réseau.</p></li>
+  </ol>;
+}
+
+export function Join({ repo, editionId, onClose }) {
+  const [draft, setDraft] = useState({ editionId, firstName: '', lastName: '', email: '', phone: '', availability: '', availabilitySlots: [], preferredMissionTypes: [], preference: '', friendName: '', notes: '', website: '', consent: false });
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(false);
   const update = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
-  const types = [...new Set(repo.state.posts.filter(p => p.editionId === draft.editionId).map(p => p.postType || 'Commissaire'))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const types = signupMissionTypes;
   async function submit(event) {
     event.preventDefault(); setError('');
     if (!validAvailability(draft.availabilitySlots)) { setError('Vérifiez les dates et horaires de vos disponibilités.'); return; }
@@ -42,30 +87,119 @@ function Join({ repo, editionId, onClose }) {
       <label className="honeypot" aria-hidden="true">Site web<input name="website" tabIndex={-1} autoComplete="off" value={draft.website} onChange={e => update('website', e.target.value)}/></label>
       {repo.state.settings?.association && <p className="form-note">Votre demande est destinée à l’équipe de {repo.state.settings.association.name}. Pour la modifier, la retirer ou demander sa suppression, écrivez à <a href={'mailto:'+repo.state.settings.association.contact}>{repo.state.settings.association.contact}</a>.</p>}
       <label className="consent"><input name="consent" type="checkbox" required checked={draft.consent} onChange={e => update('consent', e.target.checked)}/>J’accepte que l’organisation utilise ces informations pour préparer ma participation et me contacter. Mes coordonnées et messages resteront privés.</label>
-      <label className="consent"><input name="publicVisible" type="checkbox" checked={draft.publicVisible} onChange={e => update('publicVisible', e.target.checked)}/>J’autorise la publication de mon nom et de mes missions dans l’espace public. Ce choix est facultatif.</label>
     </fieldset>{error && <p role="alert" id="joinError">{error}</p>}<div className="org-form-actions"><button type="button" id="joinCancel" disabled={busy} onClick={onClose}>Annuler</button><button className="primary-button" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer ma candidature'}</button></div></form>}</Modal>;
 }
 
-export function PublicPortal({ repo, onMap, onPost }) {
+export function PublicPortal({ repo }) {
   const state = useSyncExternalStore(repo.store.subscribe, repo.store.getSnapshot, repo.store.getSnapshot);
   const [editionId, setEdition] = useState(() => preferredEdition(state, new URLSearchParams(location.search).get('edition'), localStorage.getItem('gaubretrail-edition')));
-  const [query, setQuery] = useState(''), [joining, setJoining] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [joining, setJoining] = useState(false), [error, setError] = useState('');
   const edition = state.editions.find(e => e.id === editionId) || state.editions[0];
   useEffect(() => { applySeasonTheme(edition.season); applyBranding(state.settings); localStorage.setItem('gaubretrail-edition', edition.id); }, [edition.id, edition.season, state.settings]);
-  const assignments = state.assignments.filter(a => a.editionId === edition.id);
-  const terms = normalize(query.trim()).split(/\s+/).filter(Boolean);
-  const people = terms.join('').length >= 2 ? state.volunteers.filter(v => terms.every(term => normalize(`${v.firstName} ${v.lastName}`).includes(term)) && assignments.some(a => a.volunteerId === v.id)).slice(0, 20) : [];
-  async function reload() { setBusy(true); setError(''); try { await repo.reload(); } catch (failure) { setError(failure.message); } finally { setBusy(false); } }
-  return <><Header settings={state.settings}/><main className="public-main"><section className="public-hero"><div><span className="eyebrow">BIENVENUE DANS L’ÉQUIPE</span><h1>{eventName(state.settings)},<br/>c’est aussi vous.</h1><p>Retrouvez vos missions, préparez votre journée ou rejoignez l’équipe des bénévoles.</p><div className="race-actions"><button onClick={()=>document.getElementById('portalSearch')?.focus()}>Retrouver ma mission</button>{repo.capabilities.includes('applications') && openEdition(edition) && <button id="joinVolunteer" className="primary-button" onClick={() => setJoining(true)}>Devenir bénévole →</button>}{!openEdition(edition)&&<span>Inscriptions fermées pour cette édition</span>}</div></div><aside className="event-summary"><span className="event-symbol">{state.settings?.association?.name?.slice(0,2).toUpperCase()||'GT'}</span><label>Votre édition<select id="publicEdition" value={edition.id} onChange={event => { setEdition(event.target.value); setQuery(''); }}>{state.editions.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label><p>{edition.site}{edition.date && ` · ${new Date(edition.date+'T12:00:00Z').toLocaleDateString('fr-FR')}`}</p><button id="publicMapButton" onClick={onMap}>Découvrir les parcours ↗</button></aside></section>
-    <section className="mission-search-card"><span className="eyebrow">MA JOURNÉE DE BÉNÉVOLE</span><h2>Où dois-je être ?</h2><p>Saisissez votre nom ou votre prénom pour retrouver vos missions publiées. Si vous avez choisi de rester privé, contactez l’organisation pour obtenir votre fiche.</p><label htmlFor="portalSearch">Votre nom ou prénom</label><div className="public-search"><input id="portalSearch" type="search" autoComplete="off" placeholder="Ex. René Dupont" value={query} onInput={e => setQuery(e.currentTarget.value)}/></div><button disabled={busy} onClick={reload}>Actualiser mes missions</button>{error && <p role="alert">{error}</p>}
-      <div id="portalResults" aria-live="polite">{!assignments.length ? <p className="empty-result">Aucune mission publiée pour cette édition. Choisissez une autre édition ou contactez l’organisation.</p> : !terms.length || terms.join('').length < 2 ? <p className="form-note">Saisissez au moins deux lettres.</p> : !people.length ? <p className="empty-result">Aucune mission publique pour ce nom et cette édition.</p> : people.map(v => <details className="public-person" key={v.id}><summary>{label(v)}<span>Voir mes missions ↓</span></summary><div className="public-mission-actions"><button onClick={() => downloadMission(state, v.id, edition.id)}>Fiche hors connexion</button><button onClick={() => printMission(state, v.id, edition.id)}>Imprimer ma fiche</button></div>{assignments.filter(a => a.volunteerId === v.id).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''))).map(a => {
-        const post = state.posts.find(p => p.id === a.postId); if (!post) return null;
-        return <article key={a.id}><span className="mission-time">{a.date} · {a.start || 'À préciser'}–{a.end || 'À préciser'}{a.endDate && a.endDate !== a.date && ` · fin le ${a.endDate}`}</span><h3>Poste {post.number} · {post.name}</h3><p className="mission-instructions">{[a.instructions, post.instructions].filter(Boolean).join('\n\n')}</p>{(post.publicContactName || post.publicContactPhone) && <p>Référent : {post.publicContactName} {post.publicContactPhone && <a href={`tel:${post.publicContactPhone.replace(/[^+\d]/g, '')}`}>{post.publicContactPhone}</a>}</p>}<div className="public-mission-actions">{Number.isFinite(post.lat) && Number.isFinite(post.lng) ? <><a className="direction-button" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${post.lat},${post.lng}`}>Itinéraire ↗</a><button className="direction-button" onClick={() => onPost(post)}>Voir sur la carte</button></> : <span>Emplacement à préciser.</span>}</div></article>;
-      })}</details>)}</div></section><section className="public-help"><article><span>01</span><h3>Je rejoins l’équipe</h3><p>Précisez vos créneaux et vos souhaits. L’organisation confirme votre participation.</p></article><article><span>02</span><h3>Je prépare ma journée</h3><p>Consultez vos horaires, vos consignes et votre référent.</p></article><article><span>03</span><h3>Je garde ma fiche</h3><p>Téléchargez votre fiche avant de partir pour la consulter sans réseau.</p></article></section></main><footer className="portal-footer">{state.settings?.association?.name||eventName(state.settings)} · Kelpost<span>{state.settings?.association?<a href={'mailto:'+state.settings.association.contact}>Contacter l’équipe</a>:'Une question ? Contactez l’organisation.'}</span></footer>{joining && <Join repo={repo} editionId={edition.id} onClose={() => setJoining(false)}/>}</>;
+  const canJoin = repo.capabilities.includes('applications') && openEdition(edition);
+  function openPrivateLink(event) {
+    event.preventDefault();
+    const value = new FormData(event.currentTarget).get('privateLink').trim();
+    let token;
+    try {
+      const url = new URL(value);
+      if (url.origin === location.origin) token = new URLSearchParams(url.hash.slice(1)).get('mission');
+    } catch { /* The same message below covers malformed and cross-association links. */ }
+    if (!/^[a-f0-9]{64}$/.test(token || '')) {
+      setError('Collez le lien privé complet transmis par l’organisation pour cet espace.');
+      return;
+    }
+    location.assign('/?access=1#mission=' + token);
+  }
+  function focusSearch() {
+    const input = document.getElementById('portalPrivateLink');
+    input.focus({ preventScroll: true });
+    input.scrollIntoView?.({ block: 'center' });
+  }
+  return <>
+    <Header settings={state.settings}/>
+    <main className="portal-width">
+      <section className="public-hero">
+        <div className="hero-copy">
+          <span className="team-label"><ActionIcon name="heart"/>Bienvenue dans l’équipe</span>
+          <h1>Le bon bénévole.<br/><em>Au bon poste.</em></h1>
+          <p>Retrouvez votre poste, vos horaires et vos consignes pour {eventName(state.settings)}{canJoin && ', ou rejoignez l’équipe des bénévoles'}.</p>
+          <div className="hero-actions">
+            <button className="portal-cta hero-access" onClick={focusSearch}><ActionIcon name="search"/><span>Retrouver ma mission</span></button>
+            {canJoin && <button className="portal-cta hero-join" id="joinVolunteer" onClick={() => setJoining(true)}>
+              Devenir bénévole <span>→</span>
+            </button>}
+            {!openEdition(edition) && <span>Inscriptions fermées pour cette édition</span>}
+          </div>
+        </div>
+        <div className="hero-pin" aria-hidden="true"><img src="/assets/kelpost-map/benevole.svg" alt="" width="64" height="76"/></div>
+      </section>
+      <div className="portal-tools">
+        <section className="portal-card mission-lookup">
+          <h2><span className="portal-icon"><ActionIcon name="mission"/></span>Ma mission</h2>
+          <form onSubmit={openPrivateLink}>
+            <label className="portal-field"><ActionIcon name="lock"/>
+              <input id="portalPrivateLink" name="privateLink" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} required placeholder="Collez votre lien privé" aria-label="Votre lien privé" aria-describedby="privateLinkHelp" onInput={() => setError('')}/>
+            </label>
+            <button type="submit" className="direction-button">Ouvrir mon espace</button>
+          </form>
+          {error && <p role="alert">{error}</p>}
+          <p id="privateLinkHelp">Ce lien vous est transmis par l’organisation pour consulter votre candidature ou vos missions.</p>
+        </section>
+        <EditionCard edition={edition} editions={state.editions} onChange={setEdition}/>
+      </div>
+      <VolunteerGuide/>
+    </main>
+    <footer className="portal-footer portal-width">
+      <strong>{state.settings?.association?.name || eventName(state.settings)} · Kelpost</strong>
+      {state.settings?.association ? <a href={'mailto:' + state.settings.association.contact}>Contacter l’équipe <ActionIcon name="arrowUpRight"/></a>
+      : <span>Une question ? Contactez l’organisation.</span>}
+    </footer>
+    {joining && <Join repo={repo} editionId={edition.id} onClose={() => setJoining(false)}/>}
+  </>;
 }
 
 export function Login({ repo }) {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  async function submit(event) { event.preventDefault(); const data = new FormData(event.currentTarget); setBusy(true); setError(''); try { await repo.login(data.get('password'), data.get('username')); } catch (failure) { setError(failure.message); setBusy(false); } }
-  return <><Header settings={repo.state.settings}/><main className="login-layout"><section className="login-story"><span className="eyebrow">ESPACE ORGANISATEURS</span><h1>Votre événement.<br/>Un seul espace.</h1><p>Retrouvez votre équipe, les parcours et les préparatifs de chaque édition.</p></section><section className="login-card"><h2>Heureux de vous retrouver</h2><form id="portalLogin" onSubmit={submit}><label>Identifiant<input name="username" autoComplete="username" required maxLength={200} autoFocus/></label><label>Mot de passe<input name="password" type="password" autoComplete="current-password" required maxLength={256}/></label><p id="portalLoginError" role="alert">{error}</p><button className="primary-button" disabled={busy}>Se connecter</button></form><a href="/">← Retour à l’espace bénévoles</a></section></main></>;
+  const [visible, setVisible] = useState(false);
+  async function submit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
+    try { await repo.login(data.get('password'), data.get('username')); }
+    catch (failure) { setError(failure.message); setBusy(false); }
+  }
+  return <>
+    <Header settings={repo.state.settings} admin/>
+    <main className="portal-width organizer-entry">
+      <section className="organizer-story">
+        <Mascot/>
+        <h1>À vous de <em>jouer&nbsp;!</em></h1>
+        <p>Retrouvez votre équipe, les parcours et les préparatifs de chaque édition.</p>
+      </section>
+      <section className="portal-card organizer-login">
+        <span className="team-label"><ActionIcon name="lock"/>Espace organisateurs</span>
+        <h2>Bon retour&nbsp;!</h2>
+        <form id="portalLogin" onSubmit={submit}>
+          <label htmlFor="loginUsername">Identifiant</label>
+          <div className="portal-field">
+            <ActionIcon name="person"/>
+            <input id="loginUsername" name="username" autoComplete="username" required maxLength={200} autoFocus/>
+          </div>
+          <label htmlFor="loginPassword">Mot de passe</label>
+          <div className="portal-field">
+            <ActionIcon name="lock"/>
+            <input id="loginPassword" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required maxLength={256}/>
+            <button type="button" className="show-password" aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} onClick={() => setVisible(!visible)}>
+              <ActionIcon name={visible ? 'eyeOff' : 'eye'}/>
+            </button>
+          </div>
+          <p id="portalLoginError" role="alert">{error}</p>
+          <button type="submit" className="portal-cta" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}<ActionIcon name="arrow"/></button>
+        </form>
+        <a href="/"><ActionIcon name="back"/>Retour à l’espace bénévoles</a>
+      </section>
+    </main>
+  </>;
 }

@@ -183,26 +183,9 @@ function pick(array $row, array $keys): array {
 }
 
 function public_state(array $state): array {
-    $visibleVolunteers = array_values(array_filter($state['volunteers'] ?? [], fn($v) => !empty($v['active']) && !empty($v['publicVisible'])));
-    $volunteerIds = array_fill_keys(array_column($visibleVolunteers, 'id'), true);
-    $visiblePosts = array_values(array_filter($state['posts'] ?? [], fn($p) => !empty($p['publicVisible'])));
-    $postIds = array_fill_keys(array_column($visiblePosts, 'id'), true);
-    $types = $state['providerTypes'] ?? [];
-    $photoTypeIds = [];
-    foreach ($types as $type) if (stripos((string)($type['id'] ?? '') . ' ' . (string)($type['name'] ?? ''), 'photo') !== false) $photoTypeIds[$type['id']] = true;
-    $providers = array_values(array_filter($state['providers'] ?? [], fn($p) => isset($photoTypeIds[$p['typeId'] ?? '']) && is_numeric($p['lat'] ?? null) && is_numeric($p['lng'] ?? null)));
     return [
         'schemaVersion' => 3,
-        'editions' => array_map(fn($r) => pick($r, ['id','season','year','name','date','site','lat','lng']), $state['editions'] ?? []),
-        'courses' => array_map(fn($r) => pick($r, ['id','editionId','name','distance','gain','loss','departureTime','firstDuration','lastDuration','intermediateTimes','volunteerLeadMinutes','volunteerTailMinutes','color','visible','source','geojson']), $state['courses'] ?? []),
-        'volunteers' => array_map(fn($r) => pick($r, ['id','firstName','lastName','editionIds','active','publicVisible']), $visibleVolunteers),
-        'assignments' => array_values(array_map(fn($r) => pick($r, ['id','volunteerId','postId','editionId','date','endDate','start','end','instructions']), array_filter($state['assignments'] ?? [], fn($r) => isset($volunteerIds[$r['volunteerId'] ?? ''], $postIds[$r['postId'] ?? ''])))),
-        'posts' => array_map(fn($r) => pick($r, ['id','editionId','number','name','lat','lng','instructions','courseIds','publicVisible']), $visiblePosts),
-        'aidStations' => array_values(array_map(fn($r) => pick($r, ['id','editionId','number','name','lat','lng','courseIds','km','information','start','end','visible']), array_filter($state['aidStations'] ?? [], fn($r) => !empty($r['visible'])))),
-        'mapElements' => array_values(array_map(fn($r) => pick($r, ['id','editionId','name','kind','lat','lng','courseIds','visible']), array_filter($state['mapElements'] ?? [], fn($r) => !empty($r['visible'])))),
-        'providerTypes' => array_map(fn($r) => pick($r, ['id','name']), $types),
-        'providers' => array_map(fn($r) => pick($r, ['id','company','typeId','lat','lng']), $providers),
-        'owners' => [], 'parcels' => [], 'equipment' => [], 'equipmentTypes' => [], 'messages' => [],
+        'editions' => array_map(fn($r) => pick($r, ['id','season','year','name','date','site','registration']), $state['editions'] ?? []),
         'settings' => is_array($state['settings']['branding'] ?? null) ? ['branding' => pick($state['settings']['branding'], ['primaryColor','secondaryColor','logo'])] : new stdClass(),
     ];
 }

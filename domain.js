@@ -1,6 +1,7 @@
 // Shared by the browser and server. No DOM, storage or network dependencies.
-import { canPublish, participates, validAvailability } from './lib/participation.mjs';
+import { participates, validAvailability } from './lib/participation.mjs';
 import { validateRaceOperations } from './lib/race-state.mjs';
+import { terrainKeys } from './lib/terrain-options.mjs';
 export const collections=['editions','courses','volunteers','assignments','posts','aidStations','owners','parcels','equipmentTypes','equipment','providerTypes','providers','messages','mapElements'];
 export const uid=()=>crypto.randomUUID();
 export const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -78,8 +79,8 @@ export function routePosition(coords,point){
 export function routeProgress(coords,point){return routePosition(coords,point)?.progress??NaN;}
 export function estimatePresence(coursesWithCoords,point,{leadMinutes=15,tailMinutes=15}={}){
   const passages=[];
-  for(const {course,coords} of coursesWithCoords||[]){
-    const progress=routeProgress(coords,point),departure=clockMinutes(course?.departureTime),first=durationMinutes(course?.firstDuration),last=durationMinutes(course?.lastDuration);
+  for(const {course,coords,progress=routeProgress(coords,point)} of coursesWithCoords||[]){
+    const departure=clockMinutes(course?.departureTime),first=durationMinutes(course?.firstDuration),last=durationMinutes(course?.lastDuration);
     if(!Number.isFinite(progress)||!Number.isFinite(departure)||!Number.isFinite(first)||!Number.isFinite(last)||last<first)continue;
     passages.push({courseId:course.id,name:course.name,progress,first:runnerPassageAt(course,progress,'firstDuration'),last:runnerPassageAt(course,progress,'lastDuration'),leadMinutes:Number.isInteger(course.volunteerLeadMinutes)?course.volunteerLeadMinutes:leadMinutes,tailMinutes:Number.isInteger(course.volunteerTailMinutes)?course.volunteerTailMinutes:tailMinutes});
   }
@@ -109,12 +110,20 @@ export function inventory(s,editionId,zone='',typeId=''){
 export function validate(s){
   if(s?.schemaVersion!==3)throw Error('Version de données non reconnue.');
   validateRaceOperations(s);
+  validateAnalysis(s);
   if(s.settings!==undefined&&(!s.settings||typeof s.settings!=='object'||Array.isArray(s.settings)))throw Error('Paramètres invalides.');
   const eventName=s.settings?.eventName;
   if(eventName!==undefined && (typeof eventName!=='string'||!eventName.trim()||eventName.length>100))throw Error('Nom de l’événement invalide.');
   if(s.settings?.association!==undefined){
     const {name,contact}=s.settings.association || {};
     if(typeof name!=='string'||!name.trim()||name.length>100||typeof contact!=='string'||contact.length>160||!/^\S+@\S+\.\S+$/.test(contact))throw Error('Nom ou contact de l’association invalide.');
+  }
+  if(s.settings?.terrainOptions!==undefined){
+    const options=s.settings.terrainOptions;
+    if(!options||typeof options!=='object'||Array.isArray(options)||
+      Object.entries(options).some(([key,value])=>!terrainKeys.includes(key)||typeof value!=='boolean')){
+      throw Error('Options de terrain invalides.');
+    }
   }
   if(s.settings?.branding!==undefined){
     const branding=s.settings.branding;
@@ -182,22 +191,46 @@ export function validate(s){
   for(const e of s.editions){const numbers=new Set();for(const p of scoped(s,'posts',e.id)){if(numbers.has(String(p.number)))throw Error('Numéro de poste déjà utilisé dans cette édition.');numbers.add(String(p.number));}}
   return s;
 }
-export function publicData(s){
-  // Explicit allowlists: private data never leaves the server via this endpoint.
-  const pick=(r,keys)=>Object.fromEntries(keys.filter(k=>r[k]!==undefined).map(k=>[k,r[k]]));
-  const postIds=new Set(s.posts.filter(p=>p.publicVisible).map(p=>p.id)),assignedVolunteerIds=new Set(s.assignments.filter(a=>postIds.has(a.postId)&&canPublish(s.volunteers.find(v=>v.id===a.volunteerId),a.editionId)).map(a=>a.volunteerId));
-  const volunteers=s.volunteers.filter(v=>v.publicVisible===true&&v.active&&assignedVolunteerIds.has(v.id)).map(v=>({
-    ...pick(v,['id','firstName','lastName','active','publicVisible']),
-    editionIds:[...new Set(s.assignments.filter(a=>a.volunteerId===v.id && postIds.has(a.postId) && canPublish(v,a.editionId)).map(a=>a.editionId))]
-  }));
-  const ids=new Set(volunteers.map(v=>v.id)),branding=s.settings?.branding||{},publicBranding={};
-  for(const key of ['primaryColor','secondaryColor'])if(validBrandColor(branding[key]))publicBranding[key]=branding[key];
-  if(validBrandLogo(branding.logo))publicBranding.logo=branding.logo;
-  return {schemaVersion:3,editions:s.editions.map(r=>pick(r,['id','season','year','name','date','site','lat','lng','registration'])),courses:s.courses.map(r=>pick(r,['id','editionId','name','distance','gain','loss','departureTime','firstDuration','lastDuration','intermediateTimes','volunteerLeadMinutes','volunteerTailMinutes','color','visible','source','geojson'])),volunteers,
-    assignments:s.assignments.filter(a=>ids.has(a.volunteerId)&&postIds.has(a.postId)&&canPublish(s.volunteers.find(v=>v.id===a.volunteerId),a.editionId)).map(r=>pick(r,['id','volunteerId','postId','editionId','date','endDate','start','end','instructions'])),
-    posts:s.posts.filter(r=>r.publicVisible).map(r=>pick(r,['id','editionId','number','postType','name','lat','lng','date','endDate','start','end','timeSlots','required','instructions','courseIds','publicVisible','publicContactName','publicContactPhone'])),
-    aidStations:s.aidStations.filter(r=>r.visible).map(r=>pick(r,['id','editionId','number','name','lat','lng','courseIds','km','information','start','end','visible'])),
-    mapElements:s.mapElements.filter(r=>r.visible).map(r=>pick(r,['id','editionId','name','kind','lat','lng','geometry','courseIds','visible'])),owners:[],parcels:[],equipment:[],volunteerDirectory:[],equipmentTypes:[],providerTypes:s.providerTypes.map(r=>pick(r,['id','name'])),providers:s.providers.filter(r=>coordinates(r)&&normalize(`${r.typeId} ${s.providerTypes.find(t=>t.id===r.typeId)?.name}`).includes('photo')).map(r=>pick(r,['id','company','typeId','lat','lng'])),messages:[],settings:{...(s.settings?.eventName?{eventName:s.settings.eventName}:{}),...(Object.keys(publicBranding).length?{branding:publicBranding}:{}),...(s.settings?.association?.name?{association:pick(s.settings.association,['name','contact'])}:{})}};
+export const signupMissionTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement'];
+
+// Optional for archives predating route analysis. Historical decisions can outlive a trace.
+function validateAnalysis(state) {
+  const rows=state.routeSuggestions ?? [], reports=state.routeReports ?? [];
+  const strings=items=>Array.isArray(items) && items.every(item=>typeof item==='string');
+  if (!Array.isArray(rows) || !Array.isArray(reports)) throw Error('Historique d’analyse invalide.');
+  const ids=new Set();
+  for (const item of rows) {
+    if (!item || !item.id || typeof item.id!=='string' || ids.has(item.id) || !coordinates(item) ||
+        typeof item.editionId!=='string' || !strings(item.courseIds) || !item.courseIds.length ||
+        !['pending','accepted','rejected','merged','archived'].includes(item.status) ||
+        !Number.isSafeInteger(item.required) || item.required<1 || !strings([item.type,item.category,item.priority,item.confidence]) ||
+        !Array.isArray(item.evidence) || !item.evidence.length || item.evidence.some(e=>!e || !strings([e.type,e.fact,e.check,e.source,e.confidence])) ||
+        !Array.isArray(item.passages) || item.passages.some(p=>!p || !Number.isFinite(p.km) || typeof p.name!=='string') ||
+        !Array.isArray(item.overlaps) || item.overlaps.some(o=>!o || !Number.isInteger(o.count)) ||
+        !Array.isArray(item.slots) || item.slots.some(t=>!t || !validTime(t.start) || !validTime(t.end)) ||
+        !strings(item.checks || [])) throw Error('Suggestion de poste invalide.');
+    ids.add(item.id);
+  }
+  for (const r of reports) if (!r || !strings(r.sources) || !strings(r.warnings) || !strings(r.courseIds))
+    throw Error('Rapport d’analyse invalide.');
+}
+
+export function publicData(state) {
+  const pick = (record, keys) => Object.fromEntries(keys.filter(key => record[key] !== undefined).map(key => [key, record[key]]));
+  const settings = {};
+  const branding = state.settings?.branding || {};
+  const publicBranding = Object.fromEntries(['primaryColor', 'secondaryColor'].filter(key => validBrandColor(branding[key])).map(key => [key, branding[key]]));
+  if (validBrandLogo(branding.logo)) publicBranding.logo = branding.logo;
+  if (Object.keys(publicBranding).length) settings.branding = publicBranding;
+  const terrain = state.settings?.terrainOptions;
+  if (terrain) settings.terrainOptions = pick(terrain, terrainKeys.filter(key => typeof terrain[key] === 'boolean'));
+  if (state.settings?.eventName) settings.eventName = state.settings.eventName;
+  if (state.settings?.association?.name) settings.association = pick(state.settings.association, ['name', 'contact']);
+  return {
+    schemaVersion: 3,
+    editions: state.editions.map(edition => pick(edition, ['id', 'season', 'year', 'name', 'date', 'site', 'registration'])),
+    settings,
+  };
 }
 export function migrate(raw,seed){
   if(raw?.schemaVersion===3){const next=structuredClone(raw);for(const key of ['equipment','providers'])for(const record of next[key]||[])delete record.editionId;return validate(next);}

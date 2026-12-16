@@ -147,6 +147,10 @@ export async function createSupabaseStorage({ url, secretKey, fetch: fetcher = g
       const recent = await request('/rest/v1/gaubretrail_applications?select=payload&status=neq.pending&order=created_at.desc&limit=200');
       return [...records, ...recent.map(row => row.payload)];
     },
+    async findApplication(id) {
+      const rows = await request(`/rest/v1/gaubretrail_applications?${new URLSearchParams({ select: 'payload', id: `eq.${id}`, limit: '1' })}`);
+      return rows[0]?.payload || null;
+    },
     reviewApplication: (application, state, revision, actor) => save(state, revision, actor, `application.${application.status}`, application),
     listUsers: () => users('order=name'),
     async findUser(id) { return (await users(new URLSearchParams({ id: `eq.${id}` })))[0] || null; },

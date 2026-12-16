@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { mountColorScheme } from '../theme.js';
 
 // A single boot per legacy DOM container, including Strict Mode effect replay.
 // Kept in this adapter until the remaining screens have React lifecycles.
@@ -36,8 +37,9 @@ export default function ApplicationRuntime({ markup }) {
       window.location.assign(`/${destination.search}${destination.hash}`);
     };
 
+    const disposeTheme = mountColorScheme(document);
     document.addEventListener('click', normalizeEntryLink);
-    return () => document.removeEventListener('click', normalizeEntryLink);
+    return () => { disposeTheme(); document.removeEventListener('click', normalizeEntryLink); };
   }, []);
 
   return (

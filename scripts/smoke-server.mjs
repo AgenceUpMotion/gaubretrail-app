@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { hashPassword } from '../server/passwords.mjs';
@@ -15,8 +15,14 @@ const port = socket.address().port;
 await new Promise(resolve => socket.close(resolve));
 const origin = `http://127.0.0.1:${port}`;
 const directory = mkdtempSync(join(tmpdir(), 'gaubre-http-test-'));
+const geometry = join(directory, 'geometry');
+mkdirSync(join(geometry,'routes'),{recursive:true});
+const trace={type:'FeatureCollection',features:[{type:'Feature',properties:{note:'private-smoke-trace'},geometry:{type:'LineString',coordinates:[[1.01,45.01,100],[1.02,45.02,150]]}}]};
+writeFileSync(join(geometry,'routes','42.geojson'),JSON.stringify(trace));
+writeFileSync(join(geometry,'sites.geojson'),JSON.stringify({type:'FeatureCollection',features:[]}));
+writeFileSync(join(geometry,'plan-gaubretrail-2026.jpg'),Buffer.from([0xff,0xd8,0xff,0xd9]));
 const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
-  env: { ...process.env, GAUBRE_NJUKO: '', GAUBRE_NJUKO_DIRECTORY: '', GAUBRE_NJUKO_KEY: '', GAUBRE_CLUB_DOMAIN: '', GAUBRE_STORAGE_DRIVER: 'sqlite', GAUBRE_BACKUP_DIRECTORY: '', GAUBRE_BACKUP_KEY: '', GAUBRE_DATABASE_PATH: join(directory, 'test.sqlite'), GAUBRE_ADMIN_USERNAME: 'test', GAUBRE_ADMIN_PASSWORD_HASH: await hashPassword('http-test-password'), GAUBRE_APP_ORIGIN: origin },
+  env: { ...process.env, GAUBRE_NJUKO: '', GAUBRE_NJUKO_DIRECTORY: '', GAUBRE_NJUKO_KEY: '', GAUBRE_CLUB_DOMAIN: '', GAUBRE_STORAGE_DRIVER: 'sqlite', GAUBRE_BACKUP_DIRECTORY: '', GAUBRE_BACKUP_KEY: '', GAUBRE_DATABASE_PATH: join(directory, 'test.sqlite'), GAUBRE_GEOMETRY_DIRECTORY:geometry, GAUBRE_ADMIN_USERNAME: 'test', GAUBRE_ADMIN_PASSWORD_HASH: await hashPassword('http-test-password'), GAUBRE_APP_ORIGIN: origin },
   stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
 });
 let output = '';
@@ -44,23 +50,67 @@ try {
   const scripts = [...html.matchAll(/src="([^" ]+\.js[^" ]*)"/g)].map(match => match[1]);
   assert.ok(scripts.length);
   for (const script of scripts) assert.equal((await fetch(new URL(script, origin))).status, 200);
-  assert.equal((await fetch(`${origin}/data/organization.json`)).status, 404);
+  for(const path of ['/data/organization.json','/data/public.json','/data/routes/42.geojson','/data/sites.geojson','/assets/plan-gaubretrail-2026.jpg','/Parcours%20hiver%202026.kml']){
+    assert.equal((await fetch(origin+path)).status,404,path);
+  }
+  assert.ok(readdirSync('public',{recursive:true}).every(path=>!/\.(geojson|gpx|kml|kmz)$/i.test(path)));
+  assert.doesNotMatch(html,/private-smoke-trace|plan-gaubretrail-2026|\/data\/routes\//);
   assert.equal((await fetch(`${origin}/data/forms.json`)).status, 200);
+  for (const asset of ['kelpost-logo.svg','kelpost-logo-sombre.svg','kelpost-favicon.svg','kelpost-map/benevole.svg','kelpost-map/kilometre-dynamique.svg']) {
+    const response=await fetch(`${origin}/assets/${asset}`);
+    assert.equal(response.status,200,asset);
+    assert.match(response.headers.get('content-type'),/image\/svg\+xml/);
+  }
   assert.equal((await fetch(`${origin}/maplibre-gl-worker.mjs`)).status, 200);
   assert.equal((await api('state')).status, 401);
+  assert.equal((await api('course-trace?editionId=summer-2026&courseId=summer-42')).status,401);
+  assert.equal((await api('route-analysis','POST',{})).status,401);
+  assert.equal((await api('my-mission/map?editionId=summer-2026')).status,403);
+  assert.equal((await api('map-assets/site-context')).status,401);
   const login = await api('login', 'POST', { username: 'test', password: 'http-test-password' });
   assert.equal(login.status, 200);
   assert.match(login.headers.get('set-cookie'), /Secure/);
   cookie = login.headers.get('set-cookie').split(';')[0];
   const initial = await (await api('state')).json();
+  const analysisInput = { revision:initial.revision, editionId:'summer-2026', courseIds:['summer-42'], useOsm:false };
+  const analysis = await api('route-analysis','POST',analysisInput);
+  assert.equal(analysis.status,200);
+  assert.equal((await analysis.json()).suggestions[0].status,'pending');
+  assert.equal((await api('route-analysis','POST',{...analysisInput, revision:initial.revision+1})).status,409);
+  assert.equal((await (await api('state')).json()).revision,initial.revision);
+  const protectedTrace=await api('course-trace?editionId=summer-2026&courseId=summer-42');
+  assert.equal(protectedTrace.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await protectedTrace.json(),trace);
+  const arrival=await api('map-assets/arrival-plan');
+  assert.equal(arrival.headers.get('content-type'),'image/jpeg');
+  assert.equal(arrival.headers.get('cache-control'),'no-store');
   const config=await api('feeds/config?source=njuko&edition='+encodeURIComponent(initial.state.editions[0].id));
   assert.deepEqual(await config.json(),{managed:false,editable:false,connected:false});
   const next = structuredClone(initial.state);
   next.volunteers.push({ id: 'smoke', firstName: 'Test', lastName: 'Migration', active: true, publicVisible: false, editionIds: [next.editions[0].id], email: 'private@example.test' });
+  const post=next.posts.find(post=>post.editionId==='summer-2026');
+  post.courseIds=['summer-42'];
+  next.assignments.push({id:'smoke-assignment',volunteerId:'smoke',editionId:'summer-2026',postId:post.id,date:'2026-12-01'});
   assert.equal((await api('state', 'PUT', next, { 'If-Match': String(initial.revision) })).status, 200);
   assert.equal((await (await api('state')).json()).state.volunteers.at(-1).lastName, 'Migration');
   assert.equal((await api('state', 'PUT', initial.state, { 'If-Match': String(initial.revision) })).status, 409);
-  assert.doesNotMatch(await (await api('public')).text(), /private@example.test/);
+  const publicResponse=await api('public');
+  const publicState=await publicResponse.json();
+  assert.deepEqual(Object.keys(publicState.state).sort(),['editions','schemaVersion','settings']);
+  assert.doesNotMatch(JSON.stringify(publicState),/private@example.test|private-smoke-trace|\.geojson/);
+  const subject={volunteerId:'smoke',editionId:'summer-2026'};
+  const issue=await api('volunteer-link','POST',subject);
+  assert.equal(issue.status,201);
+  const {token}=await issue.json();
+  const bearer={Authorization:`Bearer ${token}`,Cookie:''};
+  const mapPath='my-mission/map?editionId=summer-2026';
+  const volunteerMap=await api(mapPath,'GET',undefined,bearer);
+  assert.equal(volunteerMap.status,200);
+  assert.equal(volunteerMap.headers.get('cache-control'),'no-store');
+  assert.doesNotMatch(JSON.stringify(await volunteerMap.json()),/private-smoke-trace/);
+  assert.equal((await api('my-mission/map?editionId=winter-2026','GET',undefined,bearer)).status,403);
+  assert.equal((await api('volunteer-link','DELETE',subject)).status,200);
+  assert.equal((await api(mapPath,'GET',undefined,bearer)).status,403);
   const beforeApplication = await (await api('state')).json();
   assert.equal((await api('applications', 'POST', { firstName: 'Candidate', lastName: 'HTTP', email: 'candidate@example.test', consent: true, editionId: initial.state.editions[0].id, availabilitySlots: [{ date: '2026-12-01', start: '08:00', end: '12:00' }] })).status, 201);
   assert.equal((await (await api('state')).json()).revision, beforeApplication.revision);

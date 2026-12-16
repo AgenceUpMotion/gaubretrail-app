@@ -1,0 +1,21 @@
+﻿/* Shared organizer frame dimensions. Navigation styling lives in overview.css. */
+:root {
+  --organizer-sidebar-width: 244px;
+  --organizer-topbar-height: 72px;
+}
+@media (max-width: 1190px) {
+  :root { --organizer-sidebar-width: 218px; }
+}
+@media (max-width: 860px) {
+  :root { --organizer-topbar-height: calc(64px + env(safe-area-inset-top)); }
+}
+@media (min-width: 861px) {
+  #organization .org-main { margin-left: var(--organizer-sidebar-width); }
+  #organization.sidebar-collapsed .org-main { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #organization .org-main { transition: none; }
+}
+@media print {
+  #organization .org-main { margin-left: 0; }
+}

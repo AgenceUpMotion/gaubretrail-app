@@ -58,15 +58,46 @@ function treesFromWood(way,rand,remaining){
   if(polygon.length<4)return [];
   const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1]);
   const count=Math.min(remaining,Math.max(3,Math.round(polygonAreaMeters(polygon)/850)));
+  const left=Math.min(...xs),bottom=Math.min(...ys),width=Math.max(...xs)-left,depth=Math.max(...ys)-bottom;
   const trees=[];
   for(let attempts=0;trees.length<count && attempts<count*12;attempts++){
-    const point=[Math.min(...xs)+rand()*(Math.max(...xs)-Math.min(...xs)),Math.min(...ys)+rand()*(Math.max(...ys)-Math.min(...ys))];
+    const point=[left+rand()*width,bottom+rand()*depth];
     if(pointInPolygon(point,polygon)){
       const height=6+rand()*10;
       trees.push({lon:point[0],lat:point[1],height,radius:height*(.22+rand()*.1),tone:rand()});
     }
   }
   return trees;
+}
+
+// Fallback for an unavailable Overpass response. Only use loaded vector
+// polygons near the venue, including the holes inside forest multipolygons.
+export function vectorLandscape(map,source,focus){
+  const trees=[],buildings=[],seen=new Set();
+  for(const sourceLayer of ['landcover','building']){
+    const wood=sourceLayer==='landcover';
+    for(const f of map.querySourceFeatures(source,{sourceLayer})){
+      if(wood&&!['wood','forest'].includes(f.properties.class))continue;
+      const {type,coordinates}=f.geometry;
+      for(const [ring,...holes] of type==='Polygon'?[coordinates]:type==='MultiPolygon'?coordinates:[]){
+        if(ring.length<4||metersBetween(focus,ring[0])>2400)continue;
+        const key=sourceLayer+ring[0].join(',');
+        if(seen.has(key))continue;
+        seen.add(key);
+        const rand=randomFactory(Math.round((ring[0][0]+ring[0][1])*1e6));
+        const geometry=ring.map(([lon,lat])=>({lon,lat}));
+        if(wood){
+          const group=treesFromWood({geometry},rand,MAX_TREES-trees.length);
+          trees.push(...group.filter(t=>!holes.some(h=>pointInPolygon([t.lon,t.lat],h))));
+        }else{
+          const b=buildingFromWay({geometry,tags:{height:f.properties.render_height}},rand);
+          if(b&&metersBetween(focus,[b.lon,b.lat])>55&&metersBetween([-1.0711116,46.9462587],[b.lon,b.lat])>45)buildings.push(b);
+        }
+      }
+      if(wood?trees.length>=MAX_TREES:buildings.length>=MAX_BUILDINGS)break;
+    }
+  }
+  return {trees,buildings,vector:true};
 }
 
 export async function fetchLandscape(bounds,focus){
@@ -226,10 +257,10 @@ function createLandebaudiereParking(){
   return group;
 }
 
-function createFinishArchModel(rotation=THREE.MathUtils.degToRad(66)){
-  const group=new THREE.Group();group.name='Arche d’arrivée';group.rotation.z=rotation;
-  const purple=new THREE.MeshStandardMaterial({color:0x333399,roughness:.68,metalness:.08});
-  const magenta=new THREE.MeshStandardMaterial({color:0xd900ae,roughness:.68,metalness:.08});
+function createFinishArchModel(rotation=THREE.MathUtils.degToRad(66),start=false){
+  const group=new THREE.Group();group.name=start?'Arche de départ':'Arche d’arrivée';group.rotation.z=rotation;
+  const purple=new THREE.MeshStandardMaterial({color:0x252329,roughness:.68,metalness:.08});
+  const magenta=new THREE.MeshStandardMaterial({color:start?0xfcfe47:0xfa65a5,roughness:.68,metalness:.08});
   const white=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.72});
   addBox(group,purple,.65,1,5.2,-3.45,0,2.6);
   addBox(group,purple,.65,1,5.2,3.45,0,2.6);
@@ -306,42 +337,67 @@ function createCrowdMeshes(crowd,origin){
   return group;
 }
 
-function createEventVillageModel(village){
+function createEventVillageModel(village,detailed){
   const group=new THREE.Group();group.name='Village GaubreTrail 3D';
   for(const item of village.structures)group.add(createVillageStructureModel(item,village.origin));
-  group.add(createCrowdMeshes(village.crowd,village.origin));
+  if(detailed)group.add(createCrowdMeshes(village.crowd,village.origin));
   group.add(createFinishArchModel(village.finishRotation));
   return group;
 }
 
-export function createLandscapeLayer(data,maplibregl,landmarks){
-  const trees=data.trees.slice(0,MAX_TREES),buildings=data.buildings.slice(0,MAX_BUILDINGS);
+export function createLandscapeLayer(data,maplibregl,landmarks,quality='high'){
+  const detailed=quality==='high';
+  const crownsPerTree=detailed?3:1;
+  const trees=data.trees.slice(0,detailed?MAX_TREES:1200),buildings=data.buildings.slice(0,detailed?MAX_BUILDINGS:750);
   return {
     id:'three-landscape',type:'custom',renderingMode:'3d',treesVisible:true,buildingsVisible:true,eventVisible:true,
     onAdd(map,gl){
       this.map=map;this.camera=new THREE.Camera();this.scene=new THREE.Scene();
       this.origin=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
       this.unit=this.origin.meterInMercatorCoordinateUnits();
-      this.scene.add(new THREE.HemisphereLight(0xe9f3ff,0x4c5734,1.65));
+      this.scene.add(new THREE.HemisphereLight(0xfff9e9,0x93a67b,1.85));
       const sun=new THREE.DirectionalLight(0xffefd0,2.45);sun.position.set(-280,-420,700);this.scene.add(sun);
-      this.castle=createCastleModel();this.hall=createLandebaudiereHall();this.parking=createLandebaudiereParking();this.eventVillage=createEventVillageModel(landmarks.village);
+      this.castle=createCastleModel();this.hall=createLandebaudiereHall();this.parking=createLandebaudiereParking();this.eventVillage=createEventVillageModel(landmarks.village,detailed);
+      this.starts=new THREE.Group();this.scene.add(this.starts);
       this.scene.add(this.castle,this.hall,this.parking,this.eventVillage);
       const trunkGeometry=new THREE.CylinderGeometry(.2,.38,1,5);trunkGeometry.rotateX(Math.PI/2);
       const trunkMaterial=new THREE.MeshStandardMaterial({color:0x675040,roughness:1});
-      const crownGeometry=new THREE.IcosahedronGeometry(1,1);
+      const crownGeometry=new THREE.IcosahedronGeometry(1,detailed?1:0);
       const crownMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
       this.trunks=new THREE.InstancedMesh(trunkGeometry,trunkMaterial,trees.length);
-      this.crowns=new THREE.InstancedMesh(crownGeometry,crownMaterial,trees.length*3);
-      const wallMaterial=new THREE.MeshStandardMaterial({color:0xc9c0d4,roughness:1,flatShading:true});
-      const roofMaterial=new THREE.MeshStandardMaterial({color:0x89769f,roughness:1,flatShading:true});
+      this.crowns=new THREE.InstancedMesh(crownGeometry,crownMaterial,trees.length*crownsPerTree);
+      const wallMaterial=new THREE.MeshStandardMaterial({color:0xf3ddbd,roughness:1,flatShading:true});
+      const roofMaterial=new THREE.MeshStandardMaterial({color:0xd79278,roughness:1,flatShading:true});
       this.walls=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),wallMaterial,buildings.length);
       const roofGeometry=new THREE.ConeGeometry(1,1,4);roofGeometry.rotateX(Math.PI/2);roofGeometry.rotateZ(Math.PI/4);
       this.roofs=new THREE.InstancedMesh(roofGeometry,roofMaterial,buildings.length);
       for(const mesh of [this.trunks,this.crowns,this.walls,this.roofs]){mesh.frustumCulled=false;this.scene.add(mesh);}
       this.object=new THREE.Object3D();this.lastElevations=[];
-      this.update=()=>this.updateInstances();map.on('idle',this.update);map.on('terrain',this.update);
+      this.invalidate=()=>{this.dirty=true;};
+      this.update=()=>{
+        if(this.dirty&&map.getTerrain()&&map.getZoom()>=(map.getContainer().dataset.courseBoard?10.5:13.5)){this.dirty=false;this.updateInstances();}
+      };
+      this.tileUpdate=e=>{if(e.sourceId==='gaubre-terrain')this.invalidate();};
+      map.on('sourcedata',this.tileUpdate);map.on('moveend',this.invalidate);
+      map.on('idle',this.update);map.on('terrain',this.invalidate);
       this.renderer=new THREE.WebGLRenderer({canvas:map.getCanvas(),context:gl,antialias:true});
-      this.renderer.autoClear=false;this.updateInstances();
+      this.renderer.autoClear=false;this.dirty=true;this.update();
+    },
+    setStarts(pairs){
+      const key=JSON.stringify(pairs);
+      if(this.startKey===key)return;
+      this.startKey=key;
+      this.starts.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
+      this.starts.clear();
+      for(const [a,b] of pairs){
+        if(this.starts.children.some(child=>metersBetween(child.userData.point,a)<5))continue;
+        const [dx,dy]=offsetMeters(a,b);
+        const arch=createFinishArchModel(Math.atan2(dy,dx)+Math.PI/2,true);
+        arch.visible=false;
+        arch.userData.point=a.slice(0,2);
+        this.starts.add(arch);
+      }
+      this.invalidate();this.map.triggerRepaint();
     },
     localPosition(lon,lat,elevation){
       const at=maplibregl.MercatorCoordinate.fromLngLat([lon,lat],elevation||0);
@@ -349,30 +405,42 @@ export function createLandscapeLayer(data,maplibregl,landmarks){
     },
     updateInstances(){
       const o=this.object,color=new THREE.Color();let changed=false,index=0;
-      trees.forEach((tree,i)=>{
+      // In the overview each retained crown represents a small wooded patch.
+      // Keep original positions and return to individual trees at close zoom.
+      const overview=this.map.getContainer().dataset.courseBoard;
+      const treeScale=overview?Math.min(11,Math.max(1,2**(15.2-this.map.getZoom()))):1;
+      if(treeScale!==this.treeScale){changed=true;this.treeScale=treeScale;}
+      const stride=Math.ceil(treeScale);
+      const count=Math.ceil(trees.length/stride);
+      this.trunks.count=count;
+      this.crowns.count=count*crownsPerTree;
+      for(let i=0;i<count;i++){
+        const tree=trees[i*stride];
         const elevation=this.map.queryTerrainElevation([tree.lon,tree.lat]);
         if(this.lastElevations[index]!==elevation){changed=true;this.lastElevations[index]=elevation;}index++;
         const [x,y,z]=this.localPosition(tree.lon,tree.lat,elevation);
-        const h=elevation===null?0:tree.height,r=tree.radius;
-        o.position.set(x,y,z+h*.28);o.rotation.set(0,0,0);o.scale.set(1,1,h*.56);o.updateMatrix();this.trunks.setMatrixAt(i,o.matrix);
-        for(let j=0;j<3;j++){
-          const angle=i*2.39996+j*2.094,size=j===0?1:.78;
-          o.position.set(x+Math.cos(angle)*r*.28,y+Math.sin(angle)*r*.28,z+h*(.59+j*.11));o.rotation.set(0,0,angle);o.scale.set(r*size,r*.9*size,h*.25*size);if(!h)o.scale.set(0,0,0);o.updateMatrix();this.crowns.setMatrixAt(i*3+j,o.matrix);
-          color.setHSL(.25+tree.tone*.06,.35+tree.tone*.18,.24+tree.tone*.1);this.crowns.setColorAt(i*3+j,color);
+        const h=!elevation?0:tree.height*treeScale,r=tree.radius*treeScale;
+        o.position.set(x,y,z+h*.28);o.rotation.set(0,0,0);o.scale.set(treeScale,treeScale,h*.56);o.updateMatrix();this.trunks.setMatrixAt(i,o.matrix);
+        for(let j=0;j<crownsPerTree;j++){
+          const angle=i*2.39996+j*2.094,size=detailed?(j===0?1:.78):1.24;
+          const offset=detailed?r*.28:0,instance=i*crownsPerTree+j;
+          o.position.set(x+Math.cos(angle)*offset,y+Math.sin(angle)*offset,z+h*(detailed ? .59+j*.11 : .66));o.rotation.set(0,0,angle);o.scale.set(r*size,r*.9*size,h*.25*size);if(!h)o.scale.set(0,0,0);o.updateMatrix();this.crowns.setMatrixAt(instance,o.matrix);
+          color.setHSL(.20+tree.tone*.15,.42,.32-tree.tone*.14+j*.025);this.crowns.setColorAt(instance,color);
         }
-      });
+      }
       buildings.forEach((building,i)=>{
         const elevation=this.map.queryTerrainElevation([building.lon,building.lat]);
         if(this.lastElevations[index]!==elevation){changed=true;this.lastElevations[index]=elevation;}index++;
-        const [x,y,z]=this.localPosition(building.lon,building.lat,elevation),h=elevation===null?0:building.height;
+        const [x,y,z]=this.localPosition(building.lon,building.lat,elevation),h=!elevation?0:building.height;
         o.position.set(x,y,z+h/2);o.rotation.set(0,0,building.rotation);o.scale.set(building.width,building.depth,h);if(!h)o.scale.set(0,0,0);o.updateMatrix();this.walls.setMatrixAt(i,o.matrix);
         const roofH=Math.min(4,Math.max(1.5,h*.28));o.position.set(x,y,z+h+roofH/2);o.rotation.set(0,0,building.rotation);o.scale.set(building.width*.72,building.depth*.72,roofH);if(!h)o.scale.set(0,0,0);o.updateMatrix();this.roofs.setMatrixAt(i,o.matrix);
       });
       const placeLandmark=(group,coordinate)=>{
         const elevation=this.map.queryTerrainElevation(coordinate);
         if(this.lastElevations[index]!==elevation){changed=true;this.lastElevations[index]=elevation;}index++;
-        const [x,y,z]=this.localPosition(coordinate[0],coordinate[1],elevation);group.position.set(x,y,z);group.userData.terrainReady=elevation!==null;
+        const [x,y,z]=this.localPosition(coordinate[0],coordinate[1],elevation);group.position.set(x,y,z);group.userData.terrainReady=elevation>0;
       };
+      for(const arch of this.starts.children){placeLandmark(arch,arch.userData.point);arch.visible=arch.userData.terrainReady;}
       placeLandmark(this.castle,landmarks.castle);
       placeLandmark(this.hall,landmarks.hall);placeLandmark(this.parking,landmarks.parking);
       placeLandmark(this.eventVillage,landmarks.village.origin);
@@ -381,22 +449,27 @@ export function createLandscapeLayer(data,maplibregl,landmarks){
       if(changed)this.map.triggerRepaint();
     },
     render(gl,args){
-      this.trunks.visible=this.crowns.visible=this.treesVisible;
-      this.walls.visible=this.roofs.visible=this.buildingsVisible;
+      const zoom=this.map.getZoom();
+      const overview=this.map.getContainer().dataset.courseBoard;
+      if(zoom<(overview?10.5:13.5)||!this.map.getTerrain())return;
+      if(!this.lastElevations.length)return;
+      this.starts.visible=this.eventVisible&&zoom>=15;
+      this.trunks.visible=this.crowns.visible=this.treesVisible&&(overview||zoom>=(detailed?13.5:14.5));
+      this.walls.visible=this.buildingsVisible;this.roofs.visible=this.buildingsVisible&&detailed&&zoom>=15;
       this.castle.visible=this.buildingsVisible&&this.castle.userData.terrainReady!==false;
       this.hall.visible=this.buildingsVisible&&this.hall.userData.terrainReady!==false;
-      this.parking.visible=this.buildingsVisible&&this.parking.userData.terrainReady!==false;
-      this.eventVillage.visible=this.eventVisible&&this.eventVillage.userData.terrainReady!==false;
-      if(!this.map.getTerrain())return;
+      this.parking.visible=detailed&&zoom>=16&&this.buildingsVisible&&this.parking.userData.terrainReady!==false;
+      this.eventVillage.visible=zoom>=15&&this.eventVisible&&this.eventVillage.userData.terrainReady!==false;
+
       const projection=new THREE.Matrix4().fromArray(args.defaultProjectionData?.mainMatrix||args);
       const transform=new THREE.Matrix4().makeTranslation(this.origin.x,this.origin.y,0).scale(new THREE.Vector3(this.unit,-this.unit,this.unit));
       this.camera.projectionMatrix=projection.multiply(transform);
       this.renderer.resetState();this.renderer.render(this.scene,this.camera);
     },
     onRemove(){
-      this.map.off('idle',this.update);this.map.off('terrain',this.update);
+      this.map.off('idle',this.update);this.map.off('terrain',this.invalidate);this.map.off('moveend',this.invalidate);this.map.off('sourcedata',this.tileUpdate);
       for(const mesh of [this.trunks,this.crowns,this.walls,this.roofs]){mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();}
-      for(const group of [this.castle,this.hall,this.parking,this.eventVillage])group.traverse(object=>{if(object.isMesh){object.geometry.dispose();object.material.dispose();}});
+      for(const group of [this.castle,this.hall,this.parking,this.eventVillage,this.starts])group.traverse(object=>{if(object.isMesh){object.geometry.dispose();object.material.dispose();}});
       this.renderer.dispose();
     }
   };

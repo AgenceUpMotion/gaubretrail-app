@@ -1,0 +1,67 @@
+/* Structure and dimensions follow timeline() in the organizer HTML. */
+#organization #orgContent .kelpost-timeline { display: grid; gap: 20px; }
+.timeline-page-actions { display: flex; justify-content: end; gap: 10px; flex-wrap: wrap; }
+.timeline-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .85fr); gap: 20px; align-items: start; }
+.timeline-card { display: grid; align-content: start; gap: 16px; min-width: 0; padding: 21px; border: 1.5px solid var(--gt-border); border-radius: 15px; background: var(--gt-card); color: var(--gt-ink); }
+.timeline-card-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.timeline-card h2 { margin: 0; font: 900 22px/1.13 var(--gt-display); letter-spacing: -.03em; }
+.timeline-card-heading p { margin: 5px 0 0; font: 400 12px/1.5 var(--gt-body); color: var(--gt-muted); }
+#organization #orgContent button.timeline-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 34px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+#organization #orgContent .timeline-page-actions button.timeline-button { min-height: 44px; padding: 10px 15px; font-size: 13px; }
+.timeline-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+#organization #orgContent .timeline-field { display: grid; align-content: start; gap: 7px; min-width: 0; color: var(--gt-ink); font: 700 12px/1.4 var(--gt-body); text-transform: none; letter-spacing: normal; }
+.timeline-field > select { width: auto; max-width: 260px; }
+.timeline-delay { flex: 1; }
+.timeline-delay > b { margin-top: -6px; }
+.timeline-range { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-height: 44px; }
+.timeline-range > span { color: var(--gt-muted); font-size: 12px; }
+.timeline-range input { flex: 1; min-width: 100px; accent-color: var(--gt-indigo); cursor: pointer; }
+.timeline-chart-scroll { overflow: auto; max-width: 100%; border-radius: 10px; }
+.timeline-chart { display: grid; grid-template-columns: 180px repeat(12, minmax(34px, 1fr)); align-items: center; min-width: 690px; gap: 0; position: relative; }
+.timeline-tick { padding: 9px 0; text-align: center; font-size: 10px; color: var(--gt-muted); white-space: nowrap; }
+.timeline-chart-label { grid-column: 1; padding: 9px 8px 9px 0; min-height: 38px; box-sizing: border-box; display: flex; align-items: center; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.timeline-chart-track { grid-column: 2 / -1; position: relative; height: 34px; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(8.333% - 1px), var(--gt-line) calc(8.333% - 1px), var(--gt-line) 8.333%); border-bottom: 1px solid var(--gt-line); border-radius: 5px; }
+.timeline-chart-track > small { display: block; padding: 9px 5px; color: var(--gt-muted); font-size: 11px; }
+.timeline-chart-bar { position: absolute; box-sizing: border-box; height: 23px; top: 5px; padding: 2px 5px; border: 1px solid var(--gt-black); border-radius: 5px; background: var(--gt-mint); color: var(--gt-black); white-space: nowrap; overflow: hidden; font-size: 10px; font-weight: 700; }
+.timeline-chart-bar.critical { background: var(--gt-pink); }
+.timeline-chart-bar.estimated { background: var(--gt-yellow); color: var(--gt-black); border-style: dashed; }
+.timeline-legend { display: flex; flex-wrap: wrap; gap: 8px; }
+.timeline-note { display: flex; align-items: start; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--gt-line); border-radius: 10px; background: var(--gt-card); color: var(--gt-muted); font-size: 12px; line-height: 1.5; }
+.timeline-note > svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.timeline-list-item { display: flex; align-items: center; gap: 12px; padding-block: 12px; border-bottom: 1px solid var(--gt-line); }
+.timeline-list-item:last-child { border-bottom: 0; }
+.timeline-list-item > div { flex: 1; min-width: 0; }
+.timeline-list-item b { font-size: 13px; }
+.timeline-list-item p { margin: 5px 0 0; color: var(--gt-muted); font-size: 12px; }
+.timeline-list-item > strong { flex: none; font-size: 13px; }
+.timeline-empty { display: grid; justify-items: center; gap: 12px; padding: 24px 12px; text-align: center; }
+.timeline-empty .reference-icon-tile { background: var(--gt-mint); }
+.timeline-empty h3 { margin: 0; font: 900 19px/1.13 var(--gt-display); }
+.timeline-empty p { margin: 0; color: var(--gt-muted); font-size: 12px; line-height: 1.5; }
+.timeline-table-scroll { overflow: auto; max-width: 100%; border-radius: 10px; }
+#organization #orgContent .timeline-table-scroll table { min-width: 560px; font-size: 13px; }
+#organization #orgContent .timeline-table-scroll :is(th, td) { padding: 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--gt-line); }
+#organization #orgContent .timeline-table-scroll th { color: var(--gt-muted); font-size: 11px; font-weight: 700; background: var(--gt-canvas); text-transform: none; letter-spacing: normal; }
+#organization #orgContent .timeline-table-scroll td small { display: block; margin-top: 4px; color: var(--gt-muted); font-size: 11px; }
+#organization #orgContent .timeline-table-scroll tr:last-child td { border-bottom: 0; }
+#organization #orgContent .timeline-table-scroll .timeline-empty-cell { padding: 25px; text-align: center; color: var(--gt-muted); }
+.timeline-slot { display: block; font-size: 12px; }
+.timeline-slot + .timeline-slot { margin-top: 8px; }
+.timeline-row-actions { white-space: nowrap; }
+.timeline-row-actions > button + button { margin-left: 8px; }
+:is(#orgDialog, .react-dialog) label.timeline-proposal { display: flex; align-items: start; gap: 12px; padding: 14px; border: 1px solid var(--gt-line); border-radius: 10px; background: var(--gt-card); }
+.timeline-proposal > input { flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--gt-indigo); }
+.timeline-proposal > span { display: grid; gap: 7px; min-width: 0; }
+.timeline-proposal small { color: var(--gt-muted); font-size: 12px; line-height: 1.5; }
+
+@media (max-width: 1000px) {
+  .timeline-layout { grid-template-columns: minmax(0, 1fr); }
+  .timeline-gates { min-width: 0; }
+}
+@media (max-width: 640px) {
+  .timeline-page-actions > button { flex: 1; }
+  .timeline-card { padding: 17px; gap: 15px; }
+  .timeline-controls > .timeline-field { flex-basis: 100%; }
+  .timeline-field > select { width: 100%; max-width: none; }
+  .timeline-list-item { flex-wrap: wrap; }
+}

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { missionScope, personalMission } from './missions.mjs';
+import { applicationLinkPrefix, findTrackedApplication, missionScope, personalMap, personalMission } from './missions.mjs';
+import { courseTrace, organizerMapAsset } from './geometry.mjs';
 import { njukoVault } from './njuko-vault.mjs';
 import { feedConfiguration, fetchFeed, normalizeSettings, serverSettings } from './feeds.mjs';
 import { createClubs } from './clubs.mjs';
@@ -9,6 +10,7 @@ import { publicState } from './public-state.mjs';
 import { applicationPayload, legacyApplications, reviewState } from './applications.mjs';
 import { HttpError } from './errors.mjs';
 import { stampRaceOperations } from './race-operations.mjs';
+import { analyzeRoutes } from './route-analysis.mjs';
 
 const COOKIE = 'gaubretrail_session';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
@@ -95,19 +97,54 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         await db.deleteSession(token);
         return json({ ok: true }, 200, { 'Set-Cookie': cookie(await db.createSession(credentials(candidate), candidate.id), 43200) });
       }
-      if(route==='my-mission' && ['GET','POST'].includes(method)){
+      const url=new URL(request.url);
+      const traceForCourse=course=>courseTrace(course,{allowLegacy:!club,env});
+      if((route==='my-mission' && ['GET','POST'].includes(method)) || (route==='my-mission/map' && method==='GET')){
         const key=request.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
         if(!key)throw new HttpError(403,'Lien privé nécessaire.');
-        if(method==='POST')await db.consumeRateLimit('reply:'+digest(key),20,60000);
-        return json(await personalMission(db,key,method==='POST'?await readJson(request,1024):null));
+        if(route==='my-mission/map')return json(await personalMap(db,key,url.searchParams.get('editionId'),traceForCourse));
+        if(method==='GET')return json(await personalMission(db,key,null));
+        await db.consumeRateLimit('reply:'+digest(key),20,60000);
+        const reply=await readJson(request,1024);
+        if(!reply || typeof reply!=='object' || Array.isArray(reply))throw new HttpError(422,'Réponse invalide.');
+        return json(await personalMission(db,key,reply));
       }
       if (!user) throw new HttpError(401, 'Connexion administrateur nécessaire.');
+      if (route==='route-analysis' && method==='POST') {
+        if (!['admin','organizer'].includes(user.role)) throw new HttpError(403,'Accès organisateur nécessaire.');
+        const input = await readJson(request,8192);
+        await db.consumeRateLimit('route-analysis:'+user.id, input?.position ? 40 : 10, 60000);
+        const document = await db.read();
+        if (revisionOf(input?.revision)!==document.revision) throw new HttpError(409,'Les parcours ont changé. Rechargez la page.');
+        return json(await analyzeRoutes(document.state,input,traceForCourse,env));
+      }
+      if(route==='course-trace' && method==='GET'){
+        const {state}=await db.read();
+        const course=state.courses.find(item=>item.editionId===url.searchParams.get('editionId') && item.id===url.searchParams.get('courseId'));
+        return json(await traceForCourse(course),200,{'Content-Type':'application/geo+json'});
+      }
+      if(route.startsWith('map-assets/') && method==='GET'){
+        if(club)throw new HttpError(404,'Ressource cartographique indisponible.');
+        const name=route.slice('map-assets/'.length);
+        return new Response(await organizerMapAsset(name,env),{headers:{...headers,'Content-Type':name==='arrival-plan'?'image/jpeg':'application/geo+json'}});
+      }
       if(route==='volunteer-link' && ['POST','DELETE'].includes(method)){
         const {volunteerId,editionId}=await readJson(request,2048)||{};
-        if(typeof volunteerId!=='string'||typeof editionId!=='string')throw new HttpError(422,'Sélection invalide.');
+        if(typeof volunteerId!=='string'||typeof editionId!=='string'||volunteerId.startsWith(applicationLinkPrefix))throw new HttpError(422,'Sélection invalide.');
         if(method==='DELETE'){await db.revokeVolunteerLinks(volunteerId,editionId,actor);return json({ok:true});}
         missionScope((await db.read()).state,volunteerId,editionId);
         return json(await db.createVolunteerLink(volunteerId,editionId,actor),201);
+      }
+      if(route==='application-link' && ['POST','DELETE'].includes(method)){
+        const {applicationId,editionId}=await readJson(request,2048)||{};
+        if(typeof applicationId!=='string'||typeof editionId!=='string')throw new HttpError(422,'Sélection invalide.');
+        const subject=applicationLinkPrefix+applicationId;
+        if(method==='DELETE'){await db.revokeVolunteerLinks(subject,editionId,actor);return json({ok:true});}
+        const {state}=await db.read();
+        if(!state.editions.some(edition=>edition.id===editionId) || !await findTrackedApplication(db,state,applicationId,editionId)) {
+          throw new HttpError(404,'Candidature indisponible pour cette édition.');
+        }
+        return json(await db.createVolunteerLink(subject,editionId,actor),201);
       }
       if ((route==='feeds' && method==='GET') || route==='feeds/config') {
         const params=new URL(request.url).searchParams;

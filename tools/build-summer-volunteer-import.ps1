@@ -1,6 +1,7 @@
 ﻿param(
   [string]$Workbook = 'Bénévoles été 2026.xlsx',
-  [string]$Output = 'imports/benevoles-ete-2026.json'
+  [string]$Output = 'imports/benevoles-ete-2026.json',
+  [string]$Organization = '.storage/geometry/organization.json'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -94,7 +95,7 @@ function Add-Person($row, [string]$source) {
 foreach ($row in $roster) { Add-Person $row 'liste' }
 foreach ($row in $allocation) { Add-Person $row 'répartition' }
 
-$state = Get-Content -LiteralPath 'data/organization.json' -Raw | ConvertFrom-Json
+$state = Get-Content -LiteralPath $Organization -Raw | ConvertFrom-Json
 $posts = [ordered]@{}
 foreach ($post in $state.posts | Where-Object editionId -eq 'summer-2026') { $posts[$post.id] = $post }
 

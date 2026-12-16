@@ -14,10 +14,10 @@ export function downloadMission(state, volunteerId, editionId, options) {
   downloadFile('kelpost-ma-fiche-mission.html', missionDocument(state, volunteerId, editionId, options), 'text/html;charset=utf-8');
 }
 
-export function printMission(state, volunteerId, editionId) {
+export function printMission(state, volunteerId, editionId, options) {
   const frame = document.createElement('iframe');
   frame.title = 'Fiche mission à imprimer'; frame.style.cssText = 'position:fixed;width:1px;height:1px;bottom:0;border:0';
   frame.onload = () => { frame.contentWindow.addEventListener('afterprint', () => frame.remove(), { once: true }); frame.contentWindow.print(); };
-  frame.srcdoc = missionDocument(state, volunteerId, editionId); document.body.append(frame);
+  frame.srcdoc = missionDocument(state, volunteerId, editionId, options); document.body.append(frame);
   setTimeout(() => frame.remove(), 60000);
 }

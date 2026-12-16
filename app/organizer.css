@@ -1,0 +1,167 @@
+/* Shared Kelpost controls and surfaces for the React and historical views. */
+#organization #orgContent {
+  --control-radius: 9px;
+  color: var(--gt-ink);
+}
+#organization #orgContent .dashboard-coverage { margin-bottom: 24px; }
+#organization #orgContent :is(.edition-scope-note, .org-notice, .org-error) {
+  height: auto;
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--gt-border);
+  border-radius: 11px;
+  background: var(--gt-cream);
+  color: var(--gt-black);
+  font: 400 13px/1.6 var(--gt-body);
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+#organization #orgContent .edition-scope-note strong { color: inherit; font-weight: 800; }
+#organization #orgContent .org-error { background: #ffe4e7; color: #861d29; box-shadow: 3px 3px 0 var(--gt-pink); }
+#organization #orgContent .org-error:empty { display: none; }
+
+/* Filter controls remain in the toolbar, as in the HTML reference. */
+#organization #orgContent .org-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 20px; padding: 16px 18px; background: transparent; border: 0; border-bottom: 1px solid var(--gt-line); border-radius: 0; box-shadow: none; }
+#organization #orgContent .org-toolbar > input[type='search'] { flex: 1 1 240px; min-width: 160px; }
+#organization #orgContent :is(.org-toolbar, .race-actions, .dashboard-card) label:has(> select) { display: grid; align-content: start; gap: 8px; min-width: 0; font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: normal; }
+#organization #orgContent .org-toolbar > label { flex: 1 1 200px; }
+#organization #orgContent :is(.org-toolbar, .race-actions, .org-form-actions) > button { flex-shrink: 0; }
+#organization #orgContent :is(.race-actions, .org-form-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 16px; }
+#organization #orgContent .org-form-actions > p { flex-basis: 100%; }
+#organization #orgContent :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea),
+:is(#orgDialog, .react-dialog) :where(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'])) {
+  min-height: 44px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--gt-border) !important;
+  border-radius: var(--control-radius, 9px) !important;
+  background: var(--gt-paper) !important;
+  color: var(--gt-ink) !important;
+  font: 400 13px/1.4 var(--gt-body);
+}
+#organization #orgContent select option, :is(#orgDialog, .react-dialog) select option { padding: 10px 12px; background: var(--gt-paper); color: var(--gt-ink); font: inherit; }
+#organization #orgContent :is(input[type='checkbox'], input[type='radio']) { width: 18px; height: 18px; flex: none; accent-color: var(--gt-indigo); }
+
+/* Native customizable pickers, with the regular native select as fallback. */
+@supports (appearance: base-select) {
+  #organization #orgContent select:not([multiple]), :is(#orgDialog, .react-dialog) select:not([multiple]),
+  #organization #orgContent select:not([multiple])::picker(select), :is(#orgDialog, .react-dialog) select:not([multiple])::picker(select) { appearance: base-select; }
+  #organization #orgContent select::picker(select), :is(#orgDialog, .react-dialog) select::picker(select) { padding: 5px; border: 1px solid var(--gt-border); border-radius: 10px; background: var(--gt-paper); color: var(--gt-ink); box-shadow: 3px 3px 0 var(--gt-mint); }
+  #organization #orgContent select option, :is(#orgDialog, .react-dialog) select option { border-radius: 6px; min-height: 40px; white-space: normal; }
+  #organization #orgContent select option:is(:checked, :hover, :focus), :is(#orgDialog, .react-dialog) select option:is(:checked, :hover, :focus) { background: var(--gt-yellow); color: var(--gt-black); }
+}
+
+/* Secondary actions share the model's outlined button. Icon actions stay square. */
+#organization #orgContent button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button)) {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 15px;
+  border: 1px solid var(--gt-border) !important;
+  border-radius: 9px !important;
+  background: var(--gt-paper) !important;
+  color: var(--gt-ink) !important;
+  font: 700 13px/1.4 var(--gt-body);
+  vertical-align: middle;
+}
+#organization #orgContent button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button)):hover { background: var(--gt-soft) !important; color: var(--gt-ink) !important; border-color: var(--gt-border) !important; }
+#organization #orgContent button:disabled { opacity: .5; cursor: not-allowed; }
+#organization #orgContent .primary-button { min-height: 44px; padding: 10px 15px; border: 1px solid var(--gt-black); border-radius: 9px; font-size: 13px; }
+#organization #orgContent .icon-action { display: inline-grid; place-items: center; width: 36px; height: 36px; min-height: 36px; padding: 0 !important; margin: 2px; vertical-align: middle; border: 1px solid var(--gt-border); border-radius: 9px; background: var(--gt-paper); color: var(--gt-ink); }
+#organization #orgContent .icon-action svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#organization #orgContent .icon-action:is(.is-visible, .is-enabled) { background: var(--gt-mint); color: var(--gt-black); }
+#organization #orgContent .icon-action.is-hidden { background: var(--gt-pink); color: var(--gt-black); }
+#organization #orgContent .field-actions { min-width: 260px !important; white-space: nowrap; }
+#organization #orgContent .org-row-actions button { vertical-align: middle; }
+
+/* Tables use the same header, dividers and surface across all modules. */
+#organization #orgContent .org-table-wrap { border: 1.5px solid var(--gt-border); border-radius: 15px; background: var(--gt-card); box-shadow: none; overflow: auto; }
+#organization #orgContent table { width: 100%; border-collapse: collapse; color: var(--gt-ink); font-size: 13px; }
+#organization #orgContent th { padding: 12px 17px; background: var(--gt-canvas); color: var(--gt-muted); font: 700 10px/1.5 var(--gt-body); text-transform: uppercase; letter-spacing: .07em; border-bottom: 1px solid var(--gt-line); }
+#organization #orgContent td { padding: 13px 17px; vertical-align: middle; background: var(--gt-card); color: var(--gt-ink); border-bottom: 1px solid var(--gt-line); }
+#organization #orgContent tbody tr:last-child td { border-bottom: 0; }
+#organization #orgContent tbody tr:hover td { background: var(--gt-soft); }
+
+/* Application review. */
+#organization #orgContent .application-card { display: grid; gap: 16px; margin-block: 20px; padding: 22px; background: var(--gt-card); color: var(--gt-ink); border: 1px solid var(--gt-border); border-radius: 15px; box-shadow: 3px 3px 0 var(--gt-pink); }
+#organization #orgContent .application-card :is(p, dl, h3, .org-form-actions) { margin: 0; }
+#organization #orgContent .application-card header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 10px; }
+#organization #orgContent .application-card dl { grid-template-columns: 150px minmax(0, 1fr); gap: 12px 20px; padding-block: 16px; border-block: 1px solid var(--gt-line); }
+#organization #orgContent .application-card dt { color: var(--gt-muted); font-size: 12px; }
+#organization #orgContent .application-card dd { line-height: 1.6; }
+
+/* Material catalogue. */
+#organization #orgContent .equipment-catalog { display: grid; gap: 22px; }
+#organization #orgContent .equipment-catalog-group { border: 1.5px solid var(--gt-border); border-radius: 15px; background: var(--gt-card); box-shadow: none; }
+#organization #orgContent .equipment-catalog-group > header { padding: 21px; background: var(--gt-card); color: var(--gt-ink); border-bottom: 1px solid var(--gt-line); }
+#organization #orgContent .equipment-catalog-group > header h3 { font-family: var(--gt-display); font-weight: 900; font-size: 19px; }
+#organization #orgContent .equipment-catalog-group > header p { margin-top: 5px; color: var(--gt-muted); font-size: 12px; }
+#organization #orgContent .equipment-catalog-group > header > span { border: 1px solid var(--gt-black); border-radius: 7px; background: var(--gt-mint); color: var(--gt-black); font-size: 11px; }
+#organization #orgContent .equipment-catalog-item { padding: 16px 18px; border-color: var(--gt-line); }
+#organization #orgContent .equipment-item-name > i { height: 34px; border: 1px solid var(--gt-black); border-radius: 6px; }
+#organization #orgContent :is(.equipment-item-name small, .equipment-quantity small, .equipment-post-links, .equipment-group-empty) { color: var(--gt-muted); font-size: 12px; }
+#organization #orgContent .equipment-quantity { color: var(--gt-ink); font: 900 24px/1.2 var(--gt-display); }
+#organization #orgContent .equipment-group-empty { margin: 0; padding: 20px; }
+
+/* Race desk and passage simulation. */
+#organization #orgContent .race-desk-actions { gap: 12px; padding: 16px; border-radius: 13px; }
+#organization #orgContent .race-desk-actions .org-check { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 10px 12px; box-sizing: border-box; border: 1px solid var(--gt-border); border-radius: 9px; background: var(--gt-paper); color: var(--gt-ink); font-size: 12px; font-weight: 650; }
+#organization #orgContent .race-desk-actions small { flex-basis: 100%; color: var(--gt-black); font-size: 12px; }
+#organization #orgContent .race-desk > .dashboard-card { margin-block: 22px; }
+#organization #orgContent .live-intro { gap: 24px; padding: 26px; border: 1px solid var(--gt-black); border-radius: 15px; background: var(--gt-mint); color: var(--gt-black); box-shadow: 4px 4px 0 var(--gt-black); }
+#organization #orgContent .live-intro :is(h1, p, .eyebrow) { color: inherit; }
+#organization #orgContent .live-intro h1 { font-family: var(--gt-display); font-weight: 900; }
+#organization #orgContent .live-intro button { background: var(--gt-black) !important; color: var(--gt-cream) !important; border-color: var(--gt-black) !important; box-shadow: 3px 3px 0 var(--gt-pink); }
+#organization #orgContent :is(.live-controls, .live-leaders, .live-alerts, .live-runner) { margin-block: 22px; border: 1px solid var(--gt-border); border-radius: 13px; background: var(--gt-card); color: var(--gt-ink); box-shadow: 3px 3px 0 var(--gt-pink); }
+#organization #orgContent .live-controls { gap: 18px; padding: 20px; }
+#organization #orgContent .live-controls label { display: grid; gap: 9px; min-width: 0; color: var(--gt-muted); font-size: 12px; font-weight: 700; }
+#organization #orgContent .live-controls > div { gap: 10px; }
+#organization #orgContent .live-controls output { color: var(--gt-ink); font: 900 26px/1.2 var(--gt-display); }
+#organization #orgContent .live-time input { accent-color: var(--gt-indigo); }
+#organization #orgContent :is(.live-leaders, .live-alerts) > header { padding: 18px 20px; background: var(--gt-soft); color: var(--gt-ink); border-bottom: 1px solid var(--gt-line); }
+#organization #orgContent :is(.live-leaders, .live-alerts) h2 { color: var(--gt-ink); font-family: var(--gt-display); font-weight: 900; }
+#organization #orgContent .live-leader-list button { gap: 12px; text-align: left; }
+#organization #orgContent .live-leader-list :is(small, em) { color: var(--gt-muted); }
+#organization #orgContent .live-runner { margin-block: 0; padding: 20px; border-left: 5px solid var(--gt-mint); }
+#organization #orgContent .live-runner.live-dernier { border-left-color: var(--gt-pink); }
+#organization #orgContent .live-runner b { margin-block: 10px; color: var(--gt-ink); font-family: var(--gt-display); font-size: 23px; }
+#organization #orgContent .live-alerts time { padding: 8px; border: 1px solid var(--gt-black); border-radius: 7px; background: var(--gt-yellow); color: var(--gt-black); }
+#organization #orgContent .live-alerts > article { gap: 18px; padding: 18px 20px; border-color: var(--gt-line); }
+#organization #orgContent .live-contact a { padding: 6px 9px; border: 1px solid var(--gt-border); border-radius: 7px; background: var(--gt-paper); color: var(--gt-ink); }
+#organization #orgContent .live-traffic-clear { background: var(--gt-soft); color: var(--gt-ink); }
+#organization #orgContent .live-traffic-risks { background: var(--gt-cream); color: var(--gt-black); border-color: var(--gt-border); }
+
+/* Preview actual surfaces instead of blending the two brand colors. */
+#organization #orgContent .customization-preview { background: var(--gt-card); color: var(--gt-ink); border: 1px solid var(--gt-border); border-radius: 15px; }
+#organization #orgContent .customization-preview > .brand-preview-shell { display: block; min-height: 0; padding: 0; overflow: hidden; border: 1px solid var(--gt-border); border-radius: 12px; background: var(--gt-paper); color: var(--gt-ink); }
+.brand-preview-shell header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px; border-bottom: 1px solid var(--gt-line); }
+.brand-preview-shell header img { width: 120px; max-height: 45px; }
+.brand-preview-shell header span { font-size: 10px; color: var(--gt-muted); }
+.brand-preview-shell section { padding: 22px 18px; background: var(--preview-secondary); color: var(--preview-secondary-text); }
+#organization #orgContent .brand-preview-shell section :is(strong, small) { display: block; margin: 0 0 12px; color: inherit; }
+.brand-preview-shell section strong { font: 900 28px/1.15 var(--gt-display); }
+.brand-preview-shell section small { font-size: 12px; line-height: 1.5; }
+.brand-preview-shell .preview-action { display: inline-flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--gt-black); border-radius: 9px; background: var(--preview-primary); color: var(--preview-primary-text); font-size: 12px; font-weight: 750; }
+.brand-preview-shell .preview-action svg { width: 18px; height: 18px; }
+.preview-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 18px; }
+.preview-metrics article { padding: 12px; border: 1px solid var(--gt-border); border-top: 4px solid var(--preview-primary); border-radius: 9px; font-size: 12px; }
+.preview-metrics article:last-child { border-top-color: var(--preview-secondary); }
+#organization #orgContent .preview-metrics :is(b, small) { display: block; margin: 0; color: var(--gt-ink); }
+#organization #orgContent .preview-metrics small { margin-top: 6px; color: var(--gt-muted); font-size: 11px; }
+
+@media (max-width: 800px) {
+  #organization #orgContent .org-toolbar { gap: 10px; padding: 12px; }
+  #organization #orgContent .icon-action { width: 44px; height: 44px; }
+  #organization #orgContent .field-actions { min-width: 0 !important; white-space: normal; }
+  #organization #orgContent :is(.edition-scope-note, .org-notice, .org-error) { padding: 12px; font-size: 12px; }
+  #organization #orgContent .application-card { padding: 16px; }
+  #organization #orgContent .application-card dl { grid-template-columns: 1fr; gap: 6px; }
+  #organization #orgContent .application-card dd { margin-bottom: 12px; }
+  #organization #orgContent .equipment-catalog-group > header { align-items: start; flex-wrap: wrap; }
+  #organization #orgContent .live-intro { display: grid; padding: 20px; }
+  #organization #orgContent .live-controls { display: grid; grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  #organization #orgContent .live-controls .live-time { min-width: 0; }
+  #organization #orgContent .live-controls > div { display: grid; grid-template-columns: 1fr 1fr; }
+  #organization #orgContent .live-alerts > article { grid-template-columns: auto minmax(0, 1fr); }
+  #organization #orgContent .live-alerts > article > button { grid-column: 1 / -1; }
+}

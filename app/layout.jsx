@@ -1,3 +1,7 @@
+import '@fontsource-variable/inter';
+import '@fontsource/nunito/latin-700.css';
+import '@fontsource/nunito/latin-800.css';
+import '@fontsource/nunito/latin-900.css';
 import './next.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '../styles.css';
@@ -11,9 +15,20 @@ import './mobile.css';
 import './features.css';
 import './race.css';
 import './trail.css';
+import './portal.css';
+import './identity.css';
+import './sidebar.css';
+import './organizer.css';
+import './reference.css';
+import './controls.css';
+import './timeline.css';
+import './overview.css';
+import './volunteer-directory.css';
+import './applications.css';
+import './planning.css';
 
 export const metadata = {
-  icons: { icon: '/assets/kelpost.svg' },
+  icons: { icon: '/assets/kelpost-favicon.svg' },
   title: 'Kelpost · Gestion des bénévoles',
   description: 'Organisez vos événements, vos équipes de bénévoles et leurs missions avec Kelpost.',
 };
@@ -22,7 +37,7 @@ export const viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#181818',
+  themeColor: '#fcfe47',
 };
 
 export default function RootLayout({ children }) {

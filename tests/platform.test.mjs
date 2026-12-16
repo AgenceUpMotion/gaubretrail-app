@@ -9,7 +9,7 @@ import {HttpError} from '../server/errors.mjs';
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {seedState} from './helpers.mjs';
+import {seedState,testTrace} from './helpers.mjs';
 import {createClubs} from '../server/clubs.mjs';
 import {createStorage} from '../server/state-storage.mjs';
 import {createApi} from '../server/api.mjs';
@@ -18,6 +18,7 @@ import {applySummary} from '../lib/feeds.mjs';
 import {flightTrack} from '../map/flight.mjs';
 import {coverage,publicData} from '../domain.js';
 import {personalMission} from '../server/missions.mjs';
+import {canPublish} from '../lib/participation.mjs';
 import {courseStops,simulatePassages,preparationTasks} from '../features/race/checkpoints.mjs';
 import {operationalOverview} from '../features/race/model.mjs';
 import {planAssignments} from '../features/planning/model.mjs';
@@ -29,9 +30,9 @@ test('Deux associations ont des bases, comptes, candidatures et sessions sépar�
   const env={GAUBRE_APP_ORIGIN:'https://main.test',GAUBRE_CLUB_DOMAIN:'clubs.test',GAUBRE_CLUB_DIRECTORY:directory,NODE_ENV:'production'};
   const clubs=createClubs(env);
   const api=createApi({env,clubs,storage:()=>{throw Error('main database should not open');}});
-  function request(slug,path,body,cookie=''){
+  function request(slug,path,body,cookie='',token=''){
     const origin='https://'+slug+'.clubs.test';
-    return api(new Request(origin+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}),path);
+    return api(new Request(origin+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined}),path.split('?')[0]);
   }
   try{
     assert.equal((await request('absent','session')).status,404);
@@ -44,7 +45,7 @@ test('Deux associations ont des bases, comptes, candidatures et sessions sépar�
       assert.equal((await request(slug,'activate',data)).status,401);
       const pub=await (await request(slug,'public')).json();
       assert.equal(pub.state.settings.association.name,slug);
-      assert.equal(pub.state.posts.length,0);assert.equal(pub.state.courses.length,0);
+      assert.equal(pub.state.posts,undefined);assert.equal(pub.state.courses,undefined);
       assert.equal(pub.state.editions[0].registration,'draft');
     }
     const body={username:'club',password:'MotDePasseTestmarche'};
@@ -58,6 +59,20 @@ test('Deux associations ont des bases, comptes, candidatures et sessions sépar�
     const db=clubs.storage(clubs.resolveHost('marche.clubs.test'));
     db.submitApplication({id:'a',editionId:'1',email:'test@example.test'});
     assert.equal(clubs.storage(clubs.resolveHost('trail.clubs.test')).listApplications().length,0);
+    const {state,revision}=db.read();
+    const editionId=state.editions[0].id;
+    state.volunteers.push({id:'volunteer',firstName:'A',lastName:'B',active:true,editionIds:[editionId]});
+    state.courses.push({id:'course',editionId,name:'Course',distance:2,geojson:testTrace()},
+      {id:'legacy',editionId,name:'Trace héritée',distance:42,source:'./data/routes/42.geojson'});
+    state.posts.push({id:'post',editionId,number:'1',name:'Poste',required:1,courseIds:['course']});
+    state.assignments.push({id:'assignment',editionId,volunteerId:'volunteer',postId:'post',date:'2027-05-01'});
+    db.save(state,revision);
+    const {token}=db.createVolunteerLink('volunteer',editionId);
+    const map=`my-mission/map?editionId=${editionId}`;
+    assert.equal((await request('marche',map,null,'',token)).status,200);
+    assert.equal((await request('trail',map,null,'',token)).status,403);
+    assert.equal((await request('marche',`course-trace?editionId=${editionId}&courseId=legacy`,null,cookie)).status,404);
+    assert.equal((await request('marche','map-assets/site-context',null,cookie)).status,404);
   }finally{clubs.close();rmSync(directory,{recursive:true,force:true});}
 });
 
@@ -82,7 +97,7 @@ test('Njuko II v1.6.12 · slug public, authentification, structure et agrégats 
   assert.deepEqual(output.summary,{duplicates:1,skipped:2,missing:0,groups:[{id:'c',race:'Circuit',team:false,count:1}]});
   const state=seedState(),course=state.courses[0];
   const next=applySummary(state,course.editionId,'njuko',output.summary,{c:course.id},output.at);
-  assert.equal(next.courses[0].participants,1);assert.equal(publicData(next).courses[0].feeds,undefined);
+  assert.equal(next.courses[0].participants,1);assert.equal(publicData(next).courses,undefined);
   assert.throws(()=>njukoSummary('id',[],{results:[]}));
   assert.throws(()=>feedConfiguration({GAUBRE_NJUKO:'{}'},'club:a','ete'));
 });
@@ -198,7 +213,9 @@ test('Un refus par édition prévaut et les panneaux de balisage restent privés
   next.assignments.push({...s.assignments[0],id:'b',editionId:winter.id,postId:'w'});
   next.operations={[summer.id]:{signs:[{id:'sg',lat:46,lng:1,label:'Privé'}]}};
   const pub=publicData(next);
-  assert.equal(pub.assignments.length,1);assert.deepEqual(pub.volunteers[0].editionIds,[summer.id]);assert.equal(pub.mapElements.length,0);
+  assert.equal(canPublish(next.volunteers[0],summer.id),true);
+  assert.equal(canPublish(next.volunteers[0],winter.id),false);
+  assert.equal(pub.assignments,undefined);assert.equal(pub.volunteers,undefined);assert.equal(pub.mapElements,undefined);
   summer.registration='closed';
   assert.throws(()=>applicationPayload({email:'a@example.test',consent:true,firstName:'A',lastName:'B',editionId:summer.id},s),/fermées/);
 });

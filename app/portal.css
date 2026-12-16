@@ -1,0 +1,482 @@
+/* Public pages share the event colours with the organizer workspace. */
+body.portal-view {
+  background: var(--gt-yellow);
+  color: var(--gt-black);
+  height: auto;
+  overflow-x: clip;
+}
+#portal { min-height: 100dvh; }
+.portal-width { width: min(1160px, 88%); margin-inline: auto; }
+.portal-loading { margin: 0; color: inherit; font-weight: 750; text-align: center; padding-top: 40vh; }
+.portal-header {
+  max-width: none;
+  padding: max(12px, env(safe-area-inset-top)) 0 12px;
+  border-bottom: var(--gt-outline);
+}
+.portal-header .portal-width, .lookup-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.portal-brand { gap: 17px; color: inherit; }
+.portal-brand img { width: 136px; height: 64px; }
+.portal-brand strong {
+  padding: 3px 0 3px 17px;
+  border-left: 2px solid currentColor;
+  font: 400 24px/1.35 var(--gt-display);
+  letter-spacing: -.055em;
+}
+.portal-header nav { gap: clamp(18px, 3vw, 42px); }
+.portal-header nav a, .portal-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 750;
+}
+.portal-header nav a:not([aria-current]), .portal-cta {
+  padding: 10px 19px;
+  border: var(--gt-outline);
+  border-radius: 11px;
+  background: var(--gt-paper);
+  color: var(--gt-black);
+  box-shadow: var(--gt-shadow-sm);
+  transition: box-shadow .15s, transform .15s;
+}
+.portal-header nav [aria-current] { position: relative; }
+.portal-header nav [aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 1px;
+  height: 4px;
+  background: currentColor;
+  border-radius: 70% 40% 60% 25%;
+  transform: rotate(-1.5deg);
+}
+.portal-header nav [aria-current]:last-child svg { display: none; }
+.portal-header nav a:not([aria-current]):hover, .portal-cta:enabled:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--gt-black);
+}
+.portal-header nav a:not([aria-current]):active, .portal-cta:enabled:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+
+/* The illustration and type sit directly on the race poster. */
+.public-hero {
+  grid-template-columns: minmax(0, 1.26fr) minmax(0, 1fr);
+  gap: 3%;
+  padding: clamp(42px, 4.1vw, 64px) 0 clamp(40px, 4vw, 60px);
+}
+.team-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  transform: rotate(-2.5deg);
+  border: var(--gt-outline);
+  border-radius: 7px;
+  background: var(--gt-mint);
+  color: var(--gt-black);
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: .075em;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+.team-label svg { width: 16px; height: 16px; }
+.public-hero h1, .organizer-story h1 {
+  margin: 22px 0 18px;
+  font: 400 clamp(44px, 5.15vw, 70px)/1.02 var(--gt-display);
+  letter-spacing: -.047em;
+  overflow-wrap: anywhere;
+}
+#portal h1 em {
+  position: relative;
+  display: inline-block;
+  font-style: normal;
+  isolation: isolate;
+}
+#portal h1 em::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 78% -2% -2%;
+  background: #ff6fa7;
+  transform: rotate(-3deg);
+  clip-path: polygon(0 26%, 23% 10%, 80% 0, 100% 14%, 96% 40%, 100% 53%, 72% 54%, 93% 75%, 40% 77%, 4% 100%, 7% 76%, 0 69%);
+}
+.public-hero p, .organizer-story p {
+  max-width: 470px;
+  margin: 0;
+  color: inherit;
+  font-size: clamp(17px, 1.45vw, 20px);
+  font-weight: 475;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.trail-mascot { display: block; width: 100%; height: auto; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 26px; }
+.portal-cta { min-height: 54px; padding: 13px 22px; font-size: 17px; box-shadow: 4px 4px 0 var(--gt-black); }
+.portal-cta:first-child {
+  background: var(--gt-black);
+  color: white;
+  box-shadow: 4px 4px 0 var(--gt-paper);
+}
+.portal-cta:first-child:hover { box-shadow: 6px 6px 0 var(--gt-paper); }
+.portal-cta svg, .portal-header nav a svg { stroke-width: 2.3; }
+#joinVolunteer { background: var(--gt-pink); }
+#joinVolunteer span { font: bold 1.25em/1 'Segoe UI', sans-serif; }
+
+/* Mission lookup, event details and results */
+.portal-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: clamp(22px, 2.2vw, 32px);
+  align-items: stretch;
+}
+.portal-tools:has(.public-person) { align-items: start; }
+.portal-card, #portal .club-setup {
+  padding: clamp(22px, 2.15vw, 32px);
+  background: var(--gt-paper);
+  color: var(--gt-black);
+  border: 2.5px solid var(--gt-black);
+  border-radius: 16px;
+  box-shadow: 6px 6px 0 var(--shadow, var(--gt-pink));
+  overflow-wrap: anywhere;
+}
+.portal-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  font: 400 clamp(24px, 2.1vw, 30px)/1.1 var(--gt-display);
+  letter-spacing: -.04em;
+}
+.portal-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: var(--gt-outline);
+  border-radius: 11px;
+  background: var(--shadow, var(--gt-pink));
+}
+.portal-icon svg { width: 25px; height: 25px; }
+.refresh-missions, #portalLogin .show-password {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+}
+.refresh-missions:hover, #portalLogin .show-password:hover { background: #15140f0d; }
+.refresh-missions svg { transition: transform .3s ease; }
+.refresh-missions:hover svg, .refresh-missions:disabled svg { transform: rotate(180deg); }
+.portal-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 20px;
+}
+.portal-field > svg { position: absolute; left: 16px; pointer-events: none; }
+.portal-field > svg:last-child { left: auto; right: 16px; }
+.portal-field :is(input, select), #portalLogin input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 14px 10px 48px;
+  border: var(--gt-outline);
+  border-radius: 10px;
+  background: white;
+  color: inherit;
+  font-size: 17px;
+  font-weight: 500;
+}
+.portal-field input::placeholder { opacity: 1; color: #716e67; }
+.portal-field select { appearance: none; padding-right: 44px; cursor: pointer; font-weight: 700; }
+.portal-field :is(input, select):focus, #portalLogin input:focus {
+  outline: 0;
+  box-shadow: 3px 3px 0 var(--gt-black);
+  background: #fffef9;
+}
+.portal-field:focus-within > svg:first-child { stroke-width: 2.6; }
+#portalResults > p, #searchHelp, .edition-info {
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 16px 0 0;
+}
+#searchHelp, .edition-info { display: flex; align-items: center; gap: 10px; }
+#searchHelp { color: #57534f; font-size: 14px; }
+#searchHelp svg { width: 16px; }
+.edition-card-public { --shadow: var(--gt-mint); }
+.edition-info { font-weight: 550; }
+#publicMapButton, .organizer-login > a, .portal-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  font-size: 15px;
+  font-weight: 750;
+}
+#publicMapButton { min-height: 44px; margin: 3px 0 -12px; }
+#publicMapButton svg:last-child, .portal-footer a svg { width: 17px; }
+#publicMapButton:hover, .organizer-login a:hover { text-decoration-color: #eb388a; text-decoration-thickness: 3px; }
+#portalResults .public-person { border: var(--gt-outline); }
+#portalResults summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--gt-mint);
+}
+#portalResults summary::-webkit-details-marker { display: none; }
+#portalResults summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+  color: var(--gt-black) !important;
+}
+#portalResults details[open] summary svg { transform: rotate(180deg); }
+#portalResults .mission-time { font-size: 14px; }
+#portalResults .public-person article { padding: 18px 0; }
+#portalResults article .public-mission-actions { padding: 0; }
+#portalResults details > .public-mission-actions { margin-top: 0; border-top: 1px solid var(--gt-line); }
+#portalResults .public-mission-actions > * {
+  gap: 8px;
+  min-height: 44px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  padding: 9px 13px;
+  border: 1.5px solid var(--gt-black);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--gt-paper);
+  color: inherit;
+}
+#portalResults .public-mission-actions > :hover { background: var(--gt-yellow); color: var(--gt-black); }
+
+.volunteer-guide {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5%;
+  margin: 60px 0 48px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.volunteer-guide li { position: relative; padding-left: 60px; counter-increment: step; }
+.volunteer-guide li::before {
+  content: counter(step, decimal-leading-zero);
+  position: absolute;
+  inset: 0 auto auto 0;
+  font: 400 18px/40px var(--gt-display);
+  text-align: center;
+  width: 40px;
+  border-radius: 50%;
+  border: var(--gt-outline);
+  color: var(--gt-black);
+  background: var(--gt-paper);
+  transform: rotate(-8deg);
+}
+.volunteer-guide h3 { margin: 0 0 7px; letter-spacing: -.025em; font-size: 20px; font-weight: 800; }
+.volunteer-guide p { margin: 0; font-size: 15px; line-height: 1.45; }
+.portal-footer { border-top: var(--gt-outline); align-items: center; padding: 23px 0; color: inherit; font-size: 14px; }
+.portal-footer strong { font-weight: 800; }
+
+/* Organizer login */
+.organizer-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(370px, 465px);
+  align-items: center;
+  gap: 8%;
+  min-height: calc(100dvh - 90px);
+  max-width: 1080px;
+  padding: 48px 0 64px;
+}
+.organizer-story { text-align: center; }
+.organizer-story .trail-mascot { width: min(94%, 415px); margin-inline: auto; }
+.organizer-story h1 { font-size: clamp(42px, 4vw, 56px); }
+.organizer-story p { margin-inline: auto; max-width: 430px; font-size: 18px; }
+.organizer-login {
+  position: relative;
+  padding: clamp(30px, 3vw, 44px);
+  box-shadow: 8px 8px 0 var(--gt-pink);
+}
+.organizer-login .team-label { position: absolute; top: -19px; left: 7%; }
+.organizer-login h2 { margin: 8px 0 28px; font-size: clamp(32px, 3vw, 42px); }
+#portalLogin label { display: block; font-size: 15px; font-weight: 700; margin-top: 20px; }
+#portalLogin .portal-field { margin-top: 7px; }
+#loginPassword { padding-right: 50px; }
+#portalLogin .show-password { position: absolute; right: 4px; }
+#portalLogin .portal-cta { margin-top: 28px; background: var(--gt-mint); }
+.organizer-login > a { margin-top: 24px; text-decoration: none; font-size: 14px; }
+.organizer-login > a:hover { text-decoration: underline; }
+#portal [role=alert]:not(:empty) {
+  padding: 10px 12px;
+  margin: 18px 0 0;
+  border: 1.5px solid #aa243f;
+  border-radius: 8px;
+  background: #ffe6eb;
+  color: #912137;
+  font-size: 15px;
+}
+#portalLoginError:empty { margin: 0; }
+
+/* Volunteer and club forms */
+#portal .club-setup { width: min(92%, 760px); margin: 5vh auto; }
+#portal .club-setup h1 { font: 400 clamp(28px, 4vw, 42px)/1.1 var(--gt-display); letter-spacing: -.05em; }
+#portal .club-setup .dashboard-card { border: var(--gt-outline); background: white; box-shadow: 4px 4px 0 var(--gt-mint); }
+#portal :is(.join-dialog, .club-setup) button:not(.primary-button, .mission-map-canvas button) {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: var(--gt-outline);
+  border-radius: 9px;
+  background: white;
+  font-weight: 700;
+}
+#portal .join-dialog .modal-close { padding: 0; }
+#portal .join-dialog .modal-header {
+  background: var(--gt-paper);
+  margin-bottom: 12px;
+  border-bottom: var(--gt-outline);
+}
+#portal .join-dialog .modal-header h2 { margin: 0; font: 400 26px/1.1 var(--gt-display); letter-spacing: -.045em; }
+#portal .join-dialog .org-form-actions { background: var(--gt-paper); gap: 12px; }
+#portal .join-dialog label { font-size: 15px; font-weight: 650; color: var(--gt-black); }
+#portal .join-dialog :is(.availability-editor,.join-missions) {
+  border: var(--gt-outline);
+  background: #e6fcf5;
+  border-radius: 12px;
+}
+#portal .join-dialog :is(legend, .join-mission-options span) { font-weight: 750; color: var(--gt-black); font-size: 15px; }
+#portal .join-dialog :is(.join-mission-options label, .consent) {
+  flex-direction: row;
+  margin-top: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 475;
+}
+#portal .join-mission-options label { align-items: center; cursor: pointer; }
+#portal .join-mission-options label:has(input:checked) { background: var(--gt-mint); border-color: var(--gt-black); }
+#portal .join-dialog input[type=checkbox] {
+  flex: none;
+  margin: 0;
+  width: 22px;
+  min-height: 22px;
+  accent-color: var(--gt-black);
+}
+@media (min-width: 801px) {
+  #portal .join-dialog { padding: 24px 32px 32px; width: min(784px, 94vw); }
+  #portal .join-dialog .availability-slot label { font-size: 13px; }
+  #portal .join-dialog .availability-slot input { padding-inline: 5px; }
+}
+@media (max-width: 1050px) {
+  .portal-width { width: 92%; }
+  .portal-header nav { gap: 22px; }
+  .public-hero { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; }
+  .portal-cta { font-size: 15px; padding-inline: 15px; }
+  .hero-actions { gap: 12px; }
+  .portal-tools { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); }
+  .volunteer-guide { gap: 3%; }
+  .organizer-entry { gap: 5%; }
+}
+@media (max-width: 800px) {
+  .portal-header nav a[aria-current] { display: none; }
+  .portal-brand img { width: 112px; height: 52px; }
+  .portal-cta { gap: 7px; padding-inline: 12px; min-height: 48px; }
+  .public-hero { padding-block: 36px; }
+  .public-hero h1 { font-size: 5.55vw; }
+  .public-hero p { font-size: 16px; }
+  .hero-actions { margin-top: 20px; }
+  .cta-prefix { display: none; }
+  .hero-actions button > span::first-letter { text-transform: uppercase; }
+  .portal-tools { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; }
+  .portal-card { padding: 18px; box-shadow: 5px 5px 0 var(--shadow, var(--gt-pink)); }
+  .portal-icon { width: 40px; height: 40px; }
+  .portal-icon svg { width: 22px; height: 22px; }
+  .portal-field { margin-top: 16px; }
+  .portal-field :is(input, select), #portalLogin input { min-height: 48px; }
+  .volunteer-guide { grid-template-columns: 1fr; gap: 24px; margin-block: 40px; }
+  .volunteer-guide h3 { margin-bottom: 3px; }
+  .organizer-entry { grid-template-columns: 1fr 1.25fr; }
+  .organizer-login { padding: 32px 22px 24px; }
+  .organizer-story h1 { font-size: 38px; }
+  .organizer-story p { font-size: 16px; }
+  #portal .join-dialog { padding: 16px 16px max(16px, env(safe-area-inset-bottom)); }
+  #portal .join-dialog .modal-header { top: -16px; padding: max(10px, env(safe-area-inset-top)) 16px 10px; }
+  #portal .join-dialog .modal-header h2 { font-size: 21px; }
+  #portal .join-dialog .org-form-actions { grid-template-columns: auto 1fr; }
+  #portal .join-dialog .org-form-actions button { padding-inline: 10px; }
+}
+@media (max-width: 700px) {
+  .portal-width { width: min(92%, 500px); }
+  .portal-header { padding: max(8px, env(safe-area-inset-top)) 0 8px; }
+  .portal-header nav { flex-direction: row; }
+  .portal-header nav a:not([aria-current]) {
+    display: flex;
+    min-height: 42px;
+    font-size: 14px;
+    padding: 8px 12px;
+    gap: 7px;
+  }
+  .portal-header nav svg { height: 17px; width: 17px; }
+  .public-hero, .organizer-entry, .portal-tools { grid-template-columns: minmax(0, 1fr); }
+  .public-hero { text-align: center; gap: 12px; padding: 20px 0 28px; }
+  .public-hero .team-label, .organizer-story p, .organizer-story h1 { display: none; }
+  .trail-mascot, .organizer-story .trail-mascot { grid-row: 1; width: min(55%, 215px); margin: auto; }
+  .public-hero h1 { font-size: clamp(32px, 9.6vw, 50px); margin: 0 0 13px; }
+  .public-hero p { font-size: 15.5px; margin-inline: auto; text-wrap: balance; }
+  .hero-actions { justify-content: center; margin-top: 17px; }
+  .portal-tools { gap: 22px; }
+  .portal-cta { padding: 10px 13px; font-size: clamp(14px, 3.8vw, 16px); }
+  .portal-card h2 { gap: 10px; font-size: 23px; }
+  .portal-card { border-radius: 13px; }
+  .portal-icon { border-radius: 9px; }
+  #portalResults > p, #searchHelp, .edition-info { margin-top: 12px; }
+  #searchHelp { font-size: 13px; align-items: flex-start; }
+  .volunteer-guide { margin: 38px 0 30px; gap: 20px; }
+  .volunteer-guide li { padding-left: 55px; }
+  .volunteer-guide h3 { font-size: 18px; }
+  .portal-footer { gap: 10px; text-align: center; padding: 18px 0 max(18px, env(safe-area-inset-bottom)); }
+  .organizer-entry { min-height: 0; gap: 32px; padding: 24px 0 40px; max-width: 430px; }
+  .organizer-login h2 { font-size: 32px; margin-bottom: 22px; }
+  .organizer-login .team-label { font-size: 11px; }
+  #portalLogin .portal-cta { margin-top: 24px; font-size: 16px; }
+}
+@media (max-width: 370px) {
+  .portal-brand img { width: 94px; height: 46px; }
+  .portal-header nav a:not([aria-current]) { font-size: 13px; padding-inline: 9px; }
+  .hero-actions { gap: 9px; }
+  .hero-actions .portal-cta { padding-inline: 9px; gap: 5px; }
+  .hero-actions .action-icon { width: 17px; }
+  .portal-card:not(.organizer-login) { padding: 15px; }
+}
+.mission-map-canvas {
+  min-height: clamp(18rem, 55vh, 32rem);
+  margin-block: 0.75rem;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.mission-map-legend { padding-inline-start: 1.5rem; }

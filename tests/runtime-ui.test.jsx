@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { act, fireEvent, within, waitFor } from '@testing-library/react';
 import { startPortal } from '../portal.js';
-import { seedState } from './helpers.mjs';
+import { seedState, testTrace } from './helpers.mjs';
 import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from '../map/live-markers.js';
 
-test('Customization saves brand colors and updates the shared visual theme', async () => {
+test('Customization saves branding and terrain options independently and updates the map', async () => {
   history.replaceState(null, '', '/?admin=1');
   const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
   document.body.innerHTML = markup;
@@ -23,7 +23,7 @@ test('Customization saves brand colors and updates the shared visual theme', asy
       return Response.json({ state, revision });
     }
     if (url === './data/forms.json') return Response.json(JSON.parse(readFileSync(new URL('../data/forms.json', import.meta.url), 'utf8')));
-    if (/^\.\/data\/routes\/\d+\.geojson$/.test(String(url))) return Response.json(JSON.parse(readFileSync(new URL(`../${url.slice(2)}`, import.meta.url), 'utf8')));
+    if (url.startsWith('./api/course-trace?')) return Response.json(testTrace());
     throw Error(`Unexpected fetch: ${url}`);
   };
   try {
@@ -41,6 +41,43 @@ test('Customization saves brand colors and updates the shared visual theme', asy
     assert.equal(document.documentElement.style.getPropertyValue('--gt-indigo'), '#1255aa');
     assert.equal(document.documentElement.style.getPropertyValue('--gt-magenta'), '#ee6600');
     assert.ok(document.querySelector('[data-brand-logo]').src.startsWith('data:image/png;base64,'));
+    const get = id => document.getElementById(id);
+    const terrain = () => get('terrainSettings').elements;
+    assert.ok(terrain().enabled.checked && terrain().flight.checked);
+    fireEvent.click(terrain().flight);
+    fireEvent.click(terrain().trees);
+    fireEvent.submit(get('terrainSettings'));
+    await waitFor(() => assert.ok(get('flyOpen').disabled));
+    assert.equal(state.settings.terrainOptions.flight, false);
+    assert.equal(state.settings.branding.primaryColor, '#1255aa');
+    assert.ok(!get('treesToggle').checked && get('treesToggle').closest('label').hidden);
+    assert.equal(get('terrainOptions').hidden, false);
+    fireEvent.click(terrain().enabled);
+    fireEvent.submit(get('terrainSettings'));
+    await waitFor(() => assert.ok(get('terrainOptions').hidden));
+    assert.equal(get('terrainToggle').checked, false);
+    assert.ok(get('courseBoard').disabled && get('staffToggle').checked);
+    fireEvent.click(terrain().enabled);
+    fireEvent.submit(get('terrainSettings'));
+    await waitFor(() => assert.ok(get('terrainToggle').checked));
+    assert.ok(get('flyOpen').disabled && !terrain().trees.checked);
+    assert.equal(get('terrainOptions').hidden, false);
+
+    fireEvent.click(get('coursePicker'));
+    const picker = get('missionDialog');
+    assert.equal(picker.getAttribute('aria-labelledby'), 'coursePickerTitle');
+    const check = picker.querySelector('[data-course-check]');
+    const before = picker.querySelector('[role="status"]').textContent;
+    fireEvent.click(check);
+    assert.notEqual(picker.querySelector('[role="status"]').textContent, before);
+    fireEvent.click(picker.querySelector('[data-course-profile]'));
+    await waitFor(() => assert.ok(get('courseGraph')));
+    assert.equal(picker.open, false);
+    assert.ok(!get('interactiveProfile').hidden);
+    fireEvent.input(get('profileCursor'), {target:{value:get('profileCursor').max}});
+    assert.equal(get('profileLine').getAttribute('x1'), '600');
+    fireEvent.click(get('profileClose'));
+    assert.ok(get('interactiveProfile').hidden);
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.FileReader = originalFileReader;
@@ -75,7 +112,7 @@ test('Live map keeps a visible leader when the first runner has finished and use
   assert.equal(liveRunnerPairAt(course, 610), null);
 });
 
-test('Full admin bootstrap: legacy navigation, React save and return to assignments share the same repository', async () => {
+test('Organizer navigation stays mounted across views while forms share the same repository', async () => {
   history.replaceState(null, '', '/?admin=1');
   const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
   document.body.innerHTML = markup;
@@ -83,6 +120,11 @@ test('Full admin bootstrap: legacy navigation, React save and return to assignme
   state.volunteers = [{ id: 'v', firstName: 'Alice', lastName: 'Martin', active: true, publicVisible: false, editionIds: [state.editions[0].id] }];
   let revision = 1;
   const originalFetch = globalThis.fetch;
+  const originalMatchMedia = window.matchMedia;
+  const originalEdition = localStorage.getItem('gaubretrail-edition');
+  let viewportChanged;
+  const viewport = { matches: false, addEventListener(type, listener) { viewportChanged = listener; }, removeEventListener() {} };
+  window.matchMedia = query => query === '(min-width: 861px)' ? viewport : originalMatchMedia(query);
   globalThis.fetch = async (url, options = {}) => {
     if (url === './api/session') return Response.json({ available: true, configured: true, admin: true, capabilities: ['state'], user: { name: 'Test', role: 'organizer' } });
     if (url === './api/state') {
@@ -90,13 +132,32 @@ test('Full admin bootstrap: legacy navigation, React save and return to assignme
       return Response.json({ state, revision });
     }
     if (url === './data/forms.json') return Response.json(JSON.parse(readFileSync(new URL('../data/forms.json', import.meta.url), 'utf8')));
-    if (/^\.\/data\/routes\/\d+\.geojson$/.test(String(url))) return Response.json(JSON.parse(readFileSync(new URL(`../${url.slice(2)}`, import.meta.url), 'utf8')));
+    if (url.startsWith('./api/course-trace?')) return Response.json(testTrace());
     throw Error(`Unexpected fetch: ${url}`);
   };
   try {
     let portal; await act(async () => { portal = await startPortal(); });
     assert.equal(document.querySelectorAll('#organization').length, 1);
-    await act(async () => document.querySelector('[data-nav="volunteers"]').click());
+    const nav = document.getElementById('overview-sidebar');
+    const shell = document.querySelector('.org-navigation');
+    const sections = nav.querySelector('.kp-side-nav');
+    const group = [...nav.querySelectorAll('.kp-group-toggle')].find(button => button.textContent === 'Logistique');
+    assert.equal(nav.querySelector('[aria-current="page"]').dataset.nav, 'dashboard');
+    assert.equal(nav.querySelector('.kp-profile b').textContent, 'Test');
+    assert.equal(nav.querySelector('.kp-profile .kp-muted').textContent, 'Organisateur');
+    assert.ok(!nav.querySelector('[data-nav="users"], [data-nav="applications"], [data-nav="backup"]'));
+    assert.equal(nav.querySelector('[data-nav="dashboard"] span').textContent, 'Vue d’ensemble');
+    fireEvent.click(group);
+    fireEvent.click(within(nav).getByRole('button', { name: 'Replier le menu latéral' }));
+    assert.equal(nav.hidden, true);
+    const expand = within(shell).getByRole('button', { name: 'Afficher le menu latéral' });
+    assert.equal(expand.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(expand);
+    assert.equal(nav.hidden, false);
+    sections.scrollTop = 137;
+    await act(async () => nav.querySelector('[data-nav="volunteers"]').click());
+    assert.equal(group.getAttribute('aria-expanded'), 'false');
+    assert.equal(nav.querySelector('[aria-current="page"]').dataset.nav, 'volunteers');
     const area = document.querySelector('[data-react-feature="volunteers"]');
     assert.ok(area);
     fireEvent.click(within(area).getByRole('button', { name: 'Modifier Martin Alice' }));
@@ -106,14 +167,55 @@ test('Full admin bootstrap: legacy navigation, React save and return to assignme
     await waitFor(() => assert.ok(!document.querySelector('dialog.react-dialog')));
     assert.equal(state.volunteers[0].lastName, 'Durand');
     assert.equal(portal.repo.state.volunteers[0].lastName, 'Durand');
-    await act(async () => document.querySelector('[data-nav="assignments"]').click());
+    await act(async () => nav.querySelector('[data-nav="assignments"]').click());
+    assert.equal(document.getElementById('overview-sidebar'), nav);
+    assert.equal(sections.scrollTop, 137);
+    assert.equal(group.getAttribute('aria-expanded'), 'false');
     assert.ok(!document.querySelector('[data-react-feature="volunteers"]'));
     assert.ok(document.getElementById('orgContent').textContent.includes('Planning'));
-    await act(async () => document.querySelector('[data-nav="volunteers"]').click());
+    await act(async () => nav.querySelector('[data-nav="volunteers"]').click());
     assert.ok(within(document.querySelector('[data-react-feature="volunteers"]')).getByRole('button', { name: 'Modifier Durand Alice' }));
-    await act(async () => document.querySelector('[data-nav="dashboard"]').click());
+    await act(async () => nav.querySelector('[data-nav="posts"]').click());
+    assert.ok(document.querySelector('.reference-post-card'));
+    await act(async () => document.querySelector('.reference-post-card [data-edit-post]').click());
+    assert.ok(document.getElementById('orgDialog').open);
+    document.getElementById('orgDialog').close();
+    fireEvent.click(group);
+    await act(async () => nav.querySelector('[data-nav="equipmentTypes"]').click());
+    assert.ok(document.querySelector('.equipment-catalog table'));
+    await act(async () => document.querySelector('[data-equipment-edit]').click());
+    assert.ok(document.getElementById('orgDialog').open);
+    document.getElementById('orgDialog').close();
+    await act(async () => nav.querySelector('[data-nav="assignments"]').click());
+    assert.equal(shell.querySelector('.kp-breadcrumb strong').textContent, 'Affectations');
+    fireEvent.click(group);
+    const menu = document.getElementById('overview-menu');
+    const opener = within(shell).getByRole('button', { name: 'Ouvrir le menu' });
+    fireEvent.click(opener);
+    assert.equal(menu.open, true);
+    assert.equal(opener.getAttribute('aria-expanded'), 'true');
+    await act(async () => menu.querySelector('[data-nav="volunteers"]').click());
+    assert.equal(menu.open, false);
+    assert.equal(shell.querySelector('.kp-breadcrumb strong').textContent, 'Bénévoles');
+    fireEvent.click(opener);
+    assert.equal(menu.open, true);
+    const editionPicker = within(menu).getByRole('combobox', { name: 'Édition active' });
+    const otherEdition = state.editions.find(edition => edition.id !== editionPicker.value);
+    await act(async () => fireEvent.change(editionPicker, { target: { value: otherEdition.id } }));
+    assert.equal(menu.open, false);
+    assert.equal(document.getElementById('editionSelect').value, otherEdition.id);
+    assert.equal(editionPicker.value, otherEdition.id);
+    assert.equal(group.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(opener);
+    await act(async () => { viewport.matches = true; viewportChanged(viewport); });
+    assert.equal(menu.open, false);
+    assert.equal(opener.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.getElementById('overview-sidebar'), nav);
   } finally {
     globalThis.fetch = originalFetch;
+    window.matchMedia = originalMatchMedia;
+    if (originalEdition === null) localStorage.removeItem('gaubretrail-edition');
+    else localStorage.setItem('gaubretrail-edition', originalEdition);
     document.body.replaceChildren();
     history.replaceState(null, '', '/');
   }
@@ -136,12 +238,14 @@ test('Course form saves two intermediate timing points', async () => {
       return Response.json({ state, revision });
     }
     if (url === './data/forms.json') return Response.json(JSON.parse(readFileSync(new URL('../data/forms.json', import.meta.url), 'utf8')));
-    if (/^\.\/data\/routes\/\d+\.geojson$/.test(String(url))) return Response.json(JSON.parse(readFileSync(new URL(`../${url.slice(2)}`, import.meta.url), 'utf8')));
+    if (url.startsWith('./api/course-trace?')) return Response.json(testTrace());
     throw Error(`Unexpected fetch: ${url}`);
   };
   try {
     await act(async () => { await startPortal(); });
     await act(async () => document.querySelector('[data-nav="courses"]').click());
+    assert.ok(document.querySelector('.reference-course-card'));
+    await waitFor(() => assert.ok(document.querySelector('[data-course-preview] svg[role="img"]')));
     await act(async () => document.querySelector(`[data-field-edit="${courseId}"]`).click());
     const form = document.getElementById('entityForm');
     assert.ok(form);

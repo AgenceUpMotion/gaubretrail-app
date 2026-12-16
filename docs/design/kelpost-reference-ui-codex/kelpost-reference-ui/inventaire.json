@@ -1,0 +1,204 @@
+{
+  "source": "kelpost-demo-organisateur.html",
+  "desktop": {
+    "width": 1440,
+    "height": 1000
+  },
+  "mobile": {
+    "width": 390,
+    "height": 844
+  },
+  "routes": [
+    {
+      "route": "dashboard",
+      "titre": "Bonjour, l'équipe !",
+      "menu": "Vue d’ensemble",
+      "capture": "captures/desktop/dashboard.png",
+      "html": "snapshots/dashboard.html"
+    },
+    {
+      "route": "volunteers",
+      "titre": "Bénévoles",
+      "menu": "Bénévoles",
+      "capture": "captures/desktop/volunteers.png",
+      "html": "snapshots/volunteers.html"
+    },
+    {
+      "route": "posts",
+      "titre": "Postes & affectations",
+      "menu": "Postes & affectations",
+      "capture": "captures/desktop/posts.png",
+      "html": "snapshots/posts.html"
+    },
+    {
+      "route": "matching",
+      "titre": "Affectation intelligente",
+      "menu": "Affectation intelligente",
+      "capture": "captures/desktop/matching.png",
+      "html": "snapshots/matching.html"
+    },
+    {
+      "route": "map",
+      "titre": "Carte terrain",
+      "menu": "Carte terrain",
+      "capture": "captures/desktop/map.png",
+      "html": "snapshots/map.html"
+    },
+    {
+      "route": "courses",
+      "titre": "Parcours GPX / KML",
+      "menu": "Parcours GPX",
+      "capture": "captures/desktop/courses.png",
+      "html": "snapshots/courses.html"
+    },
+    {
+      "route": "terrain",
+      "titre": "Gestion du terrain",
+      "menu": "Gestion du terrain",
+      "capture": "captures/desktop/terrain.png",
+      "html": "snapshots/terrain.html"
+    },
+    {
+      "route": "settings",
+      "titre": "Éditions & sauvegarde",
+      "menu": "Éditions & sauvegarde",
+      "capture": "captures/desktop/settings.png",
+      "html": "snapshots/settings.html"
+    },
+    {
+      "route": "tasks",
+      "titre": "Échéancier",
+      "menu": "Échéancier",
+      "capture": "captures/desktop/tasks.png",
+      "html": "snapshots/tasks.html"
+    },
+    {
+      "route": "timeline",
+      "titre": "Frise des horaires",
+      "menu": "Frise des horaires",
+      "capture": "captures/desktop/timeline.png",
+      "html": "snapshots/timeline.html"
+    },
+    {
+      "route": "applications",
+      "titre": "Candidatures",
+      "menu": "Candidatures",
+      "capture": "captures/desktop/applications.png",
+      "html": "snapshots/applications.html"
+    },
+    {
+      "route": "convocations",
+      "titre": "Convocations",
+      "menu": "Convocations",
+      "capture": "captures/desktop/convocations.png",
+      "html": "snapshots/convocations.html"
+    },
+    {
+      "route": "analysis",
+      "titre": "Analyse intelligente des parcours",
+      "menu": "Analyse des parcours",
+      "capture": "captures/desktop/analysis.png",
+      "html": "snapshots/analysis.html"
+    },
+    {
+      "route": "aid",
+      "titre": "Ravitaillements",
+      "menu": "Ravitaillements",
+      "capture": "captures/desktop/aid.png",
+      "html": "snapshots/aid.html"
+    },
+    {
+      "route": "owners",
+      "titre": "Propriétaires & passages",
+      "menu": "Propriétaires",
+      "capture": "captures/desktop/owners.png",
+      "html": "snapshots/owners.html"
+    },
+    {
+      "route": "equipment",
+      "titre": "Matériel",
+      "menu": "Matériel",
+      "capture": "captures/desktop/equipment.png",
+      "html": "snapshots/equipment.html"
+    },
+    {
+      "route": "logistics",
+      "titre": "Logistique intelligente",
+      "menu": "Logistique",
+      "capture": "captures/desktop/logistics.png",
+      "html": "snapshots/logistics.html"
+    },
+    {
+      "route": "suppliers",
+      "titre": "Prestataires",
+      "menu": "Prestataires",
+      "capture": "captures/desktop/suppliers.png",
+      "html": "snapshots/suppliers.html"
+    },
+    {
+      "route": "pc",
+      "titre": "PC course",
+      "menu": "PC course",
+      "capture": "captures/desktop/pc.png",
+      "html": "snapshots/pc.html"
+    },
+    {
+      "route": "timing",
+      "titre": "Chronométrage & passages",
+      "menu": "Chronométrage",
+      "capture": "captures/desktop/timing.png",
+      "html": "snapshots/timing.html"
+    },
+    {
+      "route": "roadbook",
+      "titre": "Roadbook",
+      "menu": "Roadbook",
+      "capture": "captures/desktop/roadbook.png",
+      "html": "snapshots/roadbook.html"
+    },
+    {
+      "route": "njuko",
+      "titre": "Inscriptions Njuko",
+      "menu": "Inscriptions Njuko",
+      "capture": "captures/desktop/njuko.png",
+      "html": "snapshots/njuko.html"
+    },
+    {
+      "route": "clubs",
+      "titre": "Associations & événements",
+      "menu": "Associations & événements",
+      "capture": "captures/desktop/clubs.png",
+      "html": "snapshots/clubs.html"
+    },
+    {
+      "route": "users",
+      "titre": "Utilisateurs & rôles",
+      "menu": "Utilisateurs & rôles",
+      "capture": "captures/desktop/users.png",
+      "html": "snapshots/users.html"
+    },
+    {
+      "route": "audit",
+      "titre": "Journal & sauvegardes",
+      "menu": "Journal & sauvegardes",
+      "capture": "captures/desktop/audit.png",
+      "html": "snapshots/audit.html"
+    },
+    {
+      "route": "branding",
+      "titre": "Identité & paramètres",
+      "menu": "Identité & paramètres",
+      "capture": "captures/desktop/branding.png",
+      "html": "snapshots/branding.html"
+    },
+    {
+      "route": "modules",
+      "titre": "Toutes les vues",
+      "menu": "Toutes les vues",
+      "capture": "captures/desktop/modules.png",
+      "html": "snapshots/modules.html"
+    }
+  ],
+  "errors": [],
+  "note": "Captures hors réseau, polices web distantes non chargées; le CSS original conserve Nunito et Inter."
+}

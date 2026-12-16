@@ -1,0 +1,160 @@
+/* Annuaire Bénévoles · card, toolbar, search and table from prototype.css. */
+.kelpost-overview .kp-directory-metrics { margin-bottom: 20px; }
+.kelpost-overview .kp-directory-card { padding: 0; overflow: hidden; }
+.kelpost-overview .kp-volunteer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.kelpost-overview .kp-volunteer-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 170px;
+  border: 1.2px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  padding-left: 12px;
+}
+.kelpost-overview .kp-volunteer-search-group { position: relative; display: flex; flex: 1; min-width: 170px; }
+.kelpost-overview .kp-volunteer-search-group .kp-directory-options-button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 34px;
+  translate: 0 -50%;
+  color: var(--muted);
+}
+.kelpost-overview .kp-volunteer-search input {
+  border: 0;
+  background: transparent;
+  padding: 0 42px 0 0;
+  outline: none;
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+}
+.kelpost-overview .kp-volunteer-search:focus-within { outline: 2px solid var(--mint); outline-offset: 2px; }
+.kelpost-overview :is(.kp-volunteer-toolbar, .kp-directory-options) select {
+  display: block;
+  min-width: 140px;
+  min-height: 44px;
+  border: 1.2px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  padding: 10px 12px;
+  font: inherit;
+  line-height: 1.4;
+}
+
+.kelpost-overview .kp-directory-table-wrap { overflow: auto; }
+.kelpost-overview .kp-directory-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; white-space: nowrap; }
+.kelpost-overview .kp-directory-table th {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+  background: var(--bg);
+  font-weight: 700;
+  padding: 12px 17px;
+  border-bottom: 1px solid var(--line);
+}
+.kelpost-overview .kp-directory-table td { padding: 13px 17px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.kelpost-overview .kp-directory-table tr:last-child td { border-bottom: 0; }
+.kelpost-overview .kp-directory-table tbody tr:hover { background: color-mix(in srgb, var(--mint) 12%, var(--surface)); }
+.kelpost-overview .kp-directory-table .kp-directory-tight { position: relative; width: 1%; text-align: right; }
+.kelpost-overview .kp-directory-person { display: flex; gap: 10px; align-items: center; }
+.kelpost-overview .kp-directory-person small { color: var(--muted); }
+.kelpost-overview .kp-directory-table :is(.kp-directory-name, .table-sort) {
+  display: block;
+  position: relative;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  line-height: inherit;
+  text-align: left;
+}
+.kelpost-overview .kp-directory-table .table-sort { letter-spacing: inherit; text-transform: inherit; }
+.kelpost-overview .kp-directory-table .kp-directory-name { font-weight: 700; }
+.kelpost-overview .kp-directory-table :is(.kp-directory-name, .table-sort):hover { text-decoration: underline; }
+.kelpost-overview .kp-directory-posts > div + div { margin-top: 6px; }
+.kelpost-overview .kp-directory-table td.kp-directory-empty { text-align: center; padding: 36px 15px; color: var(--muted); }
+.kelpost-overview .kp-directory-table .kp-directory-more {
+  position: absolute;
+  right: 65px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 34px;
+  opacity: 0;
+}
+.kelpost-overview .kp-directory-table tr:is(:hover, :focus-within) .kp-directory-more { opacity: 1; }
+.kelpost-overview .kp-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.kelpost-overview .kp-directory-options { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.kelpost-overview .kp-directory-options[hidden] { display: none; }
+.kelpost-overview .kp-directory-details > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+}
+.kelpost-overview .kp-directory-details > summary::-webkit-details-marker { display: none; }
+.kelpost-overview .kp-directory-details > summary::after { content: '⌄'; margin-left: 10px; }
+.kelpost-overview .kp-directory-details[open] { flex: 1 0 100%; }
+.kelpost-overview .kp-directory-details[open] > summary { width: fit-content; }
+.kelpost-overview .kp-directory-options .directory-tool-actions > button {
+  padding: 6px 10px;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+.kelpost-overview .kp-directory-options .contact-tools { justify-content: flex-start; }
+.kelpost-overview .kp-directory-note { margin-top: 20px; font-size: 11px; color: var(--muted); }
+.kelpost-overview .kp-directory-action-list { display: grid; align-content: start; gap: 10px; padding: 23px; }
+.kelpost-overview .kp-directory-action-list .kp-btn { justify-content: flex-start; }
+
+@media (hover: none) {
+  .kelpost-overview .kp-volunteer-search-group .kp-directory-options-button { width: 44px; min-height: 44px; right: 1px; }
+  .kelpost-overview .kp-directory-table .kp-directory-more { opacity: 1; }
+  .kelpost-overview .kp-directory-table .kp-directory-tight { padding-inline-start: 50px; }
+  .kelpost-overview .kp-directory-table :is(.kp-directory-name, .table-sort)::after {
+    content: '';
+    position: absolute;
+    inset: -10px -8px;
+  }
+}
+@media (max-width: 570px) {
+  .kelpost-overview .kp-volunteer-toolbar { padding: 12px; }
+  .kelpost-overview .kp-volunteer-search-group { flex-basis: 100%; }
+  .kelpost-overview .kp-volunteer-toolbar select { flex: 1; }
+  .kelpost-overview .kp-volunteer-toolbar :is(input, select) { font-size: inherit !important; }
+  .kelpost-overview .kp-volunteer-toolbar :is(input, select):focus { font-size: 16px !important; }
+  .kelpost-overview .kp-directory-table :is(th, td) { padding: 12px; }
+  .kelpost-overview .kp-directory-table .kp-directory-more { right: 59px; }
+}

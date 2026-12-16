@@ -41,7 +41,7 @@ SUPABASE_URL=https://votre-projet.supabase.co
 SUPABASE_SECRET_KEY=votre-cle-secret
 ```
 
-Au premier démarrage, l’état initial de `data/organization.json` est inséré sans écraser une base déjà initialisée. Pour migrer une sauvegarde existante, configurez Supabase puis lancez `npm run import:state -- chemin/vers/sauvegarde-privee.json`. La clé `SUPABASE_SECRET_KEY` est strictement serveur : ne la placez jamais dans une variable `NEXT_PUBLIC_*` ni dans un fichier versionné. L’ancien nom `SUPABASE_SERVICE_ROLE_KEY` reste accepté temporairement pour les projets utilisant les clés historiques.
+Au premier démarrage, l’état initial disponible dans le répertoire géographique privé est utilisé en priorité. Une base neuve sans état privé utilise le modèle épuré `data/organization.json`. Les bases initialisées conservent leurs données. Pour migrer une sauvegarde existante, configurez Supabase puis lancez `npm run import:state -- chemin/vers/sauvegarde-privee.json`. Conservez `SUPABASE_SECRET_KEY` côté serveur, hors des variables `NEXT_PUBLIC_*` et des fichiers versionnés. L’ancien nom `SUPABASE_SERVICE_ROLE_KEY` reste accepté temporairement. [Accès cartographiques et ressources historiques](docs/plateforme.md#carte-et-ressources-privées)
 
 Si le mot de passe organisateur est perdu, exécutez `npm run reset:password`. La commande remplace uniquement son hash dans `.env.local`, invalide les sessions existantes et affiche le nouveau mot de passe une seule fois.
 

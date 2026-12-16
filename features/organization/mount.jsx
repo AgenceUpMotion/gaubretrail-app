@@ -1,14 +1,58 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { Dashboard, Applications, Accounts, Account, Backups, Audit } from './Views';
+import { Applications, Accounts, Account, Backups, Audit } from './Views';
+import { Dashboard } from './overview/Dashboard';
+import { AppShell } from './overview/AppShell';
+import { useResource } from './useResource.mjs';
+import VolunteersPage from '../volunteers/VolunteersPage';
 import { Briefing } from './Briefing';
+import { Matching } from '../planning/Matching';
+import { Analysis } from '../analysis/Analysis';
 import { Feeds } from '../race/Feeds';
 import { Clubs, ClubSettings } from './Club';
 import { Roadbook, Timeline, RaceControl, Supplies, Logistics, Preparation } from '../race/Views';
 
-const views = { briefing:Briefing, flows:Feeds, clubs:Clubs, club:ClubSettings, dashboard: Dashboard, applications: Applications, users: Accounts, account: Account, backup: Backups, audit: Audit, roadbook: Roadbook, timeline: Timeline, raceControl: RaceControl, supplies: Supplies, logistics: Logistics, preparation: Preparation };
+const views = { briefing:Briefing, flows:Feeds, clubs:Clubs, club:ClubSettings, users: Accounts, account: Account, backup: Backups, audit: Audit, roadbook: Roadbook, timeline: Timeline, raceControl: RaceControl, supplies: Supplies, logistics: Logistics, preparation: Preparation };
 export const organizationViews = Object.keys(views);
 export function mountOrganizationView(container) {
   container.replaceChildren(); const root = createRoot(container);
   return { render(props) { const View = views[props.view]; root.render(<View key={`${props.view}:${props.editionId}`} {...props}/>); }, unmount() { root.unmount(); } };
+}
+
+function VolunteerDirectory({ repo, editionId, onSave, onReload, createRequest, notice }) {
+  return <>
+    {notice?.error && notice.message && <div className="kp-dashboard-notice" role="alert">
+      {notice.message}<button type="button" className="kp-btn kp-icon kp-sm kp-ghost" aria-label="Fermer la notification" onClick={notice.dismiss}>×</button>
+    </div>}
+    <VolunteersPage repository={repo} {...{ editionId, onSave, onReload, createRequest }}/>
+  </>;
+}
+
+function Organizer({ content, visible, view, repo, state, editionId, desktopCollapsed, ...props }) {
+  const edition = state.editions.find(item => item.id === editionId);
+  const applications = useResource(repo, visible && repo.capabilities.includes('applications')
+    ? `applications?editionId=${encodeURIComponent(editionId)}` : null, view === 'applications');
+  const pending = applications.value?.applications?.filter(item => item.status === 'pending').length || 0;
+  const View = { dashboard: Dashboard, volunteers: VolunteerDirectory, applications: Applications, matching: Matching, analysis: Analysis }[view];
+
+  return <>
+    <AppShell {...props} {...{ repo, state, edition, pending, visible, desktopCollapsed }} current={view}/>
+    {visible && View && createPortal(
+      <div className={`kp-shell${desktopCollapsed ? ' kp-shell-expanded' : ''}`}>
+        <main className="kp-main">
+          <View key={`${view}:${editionId}`} {...props} {...{ repo, state, editionId, applications }}/>
+        </main>
+      </div>,
+      content,
+    )}
+  </>;
+}
+
+export function mountOrganizer(container, content) {
+  const root = createRoot(container);
+  return {
+    render(props) { root.render(<Organizer {...props} content={content}/>); },
+    unmount() { root.unmount(); },
+  };
 }

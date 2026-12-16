@@ -16,17 +16,17 @@ export function selectVolunteers(state, editionId, { query = '', status = '', po
     return { volunteer, assignments, posts, postText };
   });
   const active = rows.filter(row => row.volunteer.active);
-  const items = rows.filter(({ volunteer, assignments, postText }) => {
-    const search = normalize(`${volunteerName(volunteer)} ${volunteer.firstName} ${volunteer.lastName} ${volunteer.phone || ''} ${volunteer.email || ''} ${postText}`);
+  const items = rows.filter(({ volunteer, assignments, posts, postText }) => {
+    const search = normalize(`${volunteerName(volunteer)} ${volunteer.firstName} ${volunteer.lastName} ${volunteer.phone || ''} ${volunteer.email || ''} ${postText} ${posts.map(post=>post.postType||'').join(' ')} ${volunteer.organizationMember?'Organisation':'Bénévole'}`);
     return search.includes(normalize(query.trim()))
-      && (!status || (status === 'active' ? volunteer.active : !volunteer.active))
+      && (!status || ({active:volunteer.active,inactive:!volunteer.active,assigned:assignments.length>0,free:volunteer.active&&!volunteer.applicationPending&&!assignments.length,pending:volunteer.applicationPending===true})[status])
       && (!postId || (postId === 'none' ? !assignments.length : assignments.some(a => a.postId === postId)));
   }).sort((a, b) => {
     const left = sort.startsWith('post') ? a.postText || '~~~~' : volunteerName(a.volunteer);
     const right = sort.startsWith('post') ? b.postText || '~~~~' : volunteerName(b.volunteer);
     return (left.localeCompare(right, 'fr', { numeric: true }) || volunteerName(a.volunteer).localeCompare(volunteerName(b.volunteer), 'fr')) * (sort.endsWith('desc') ? -1 : 1);
   });
-  return { items, records: rows.map(row => row.volunteer), total: rows.length, active: active.length, assigned: active.filter(row => row.assignments.length).length };
+  return { items, records: rows.map(row => row.volunteer), total: rows.length, active: active.length, assigned: active.filter(row => row.assignments.length).length, available: active.filter(row=>!row.volunteer.applicationPending&&!row.assignments.length).length };
 }
 
 export function saveVolunteer(state, draft) {

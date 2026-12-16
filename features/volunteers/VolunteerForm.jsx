@@ -6,7 +6,7 @@ import { participationDetails } from '../../lib/participation.mjs';
 import { normalize } from '../../domain.js';
 import { assignmentHours, editionIds, saveVolunteer, volunteerName } from './model.mjs';
 
-export default function VolunteerForm({ initial, state, editionId, onSave, onClose, getSnapshot, organizationMember = false }) {
+export default function VolunteerForm({ initial, state, editionId, onSave, onClose, getSnapshot, organizationMember = false, modalClassName }) {
   const [base] = useState(state);
   const [draft, setDraft] = useState(() => ({
     firstName: '', lastName: '', phone: '', email: '', notes: '', active: true, publicVisible: false,
@@ -35,7 +35,7 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
     finally { setBusy(false); }
   }
 
-  return <Modal title={draft.id ? 'Modifier le bénévole' : 'Ajouter un bénévole'} onClose={onClose} busy={busy}>
+  return <Modal title={draft.id ? 'Modifier le bénévole' : 'Ajouter un bénévole'} onClose={onClose} busy={busy} className={modalClassName}>
     <form className="org-form" onSubmit={submit}>
       <p>Annuaire commun aux éditions. Les coordonnées et notes restent privées.</p>
       <fieldset disabled={busy} className="react-form-fields">

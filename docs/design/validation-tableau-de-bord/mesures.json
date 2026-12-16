@@ -1,0 +1,413 @@
+{
+  "desktop": {
+    "prototype": {
+      "geometry": {
+        "sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 244,
+          "height": 1000
+        },
+        "topbar": {
+          "x": 244,
+          "y": 0,
+          "width": 1196,
+          "height": 72
+        },
+        "title": {
+          "x": 276,
+          "y": 140,
+          "width": 1132,
+          "height": 76.8125
+        },
+        "workflow": {
+          "x": 276,
+          "y": 241.8125,
+          "width": 1132,
+          "height": 86.34375
+        },
+        "metrics": {
+          "x": 276,
+          "y": 348.15625,
+          "width": 1132,
+          "height": 150
+        },
+        "cards": {
+          "x": 276,
+          "y": 519.15625,
+          "width": 1132,
+          "height": 420.09375
+        },
+        "map": {
+          "x": 917.546875,
+          "y": 605.40625,
+          "width": 468.453125,
+          "height": 210
+        }
+      },
+      "fonts": [
+        [
+          "Nunito",
+          [
+            700,
+            800,
+            900
+          ]
+        ],
+        [
+          "Inter",
+          [
+            400,
+            500,
+            600,
+            700,
+            800
+          ]
+        ]
+      ],
+      "zoom": 1
+    },
+    "apres": {
+      "geometry": {
+        "sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 244,
+          "height": 1000
+        },
+        "topbar": {
+          "x": 244,
+          "y": 0,
+          "width": 1196,
+          "height": 72
+        },
+        "title": {
+          "x": 276,
+          "y": 140,
+          "width": 1132,
+          "height": 76.8125
+        },
+        "workflow": {
+          "x": 276,
+          "y": 241.8125,
+          "width": 1132,
+          "height": 86.34375
+        },
+        "metrics": {
+          "x": 276,
+          "y": 348.15625,
+          "width": 1132,
+          "height": 150
+        },
+        "cards": {
+          "x": 276,
+          "y": 519.15625,
+          "width": 1132,
+          "height": 420.09375
+        },
+        "map": {
+          "x": 917.546875,
+          "y": 605.40625,
+          "width": 468.453125,
+          "height": 210
+        }
+      },
+      "fonts": [
+        [
+          "Nunito",
+          [
+            700,
+            800,
+            900
+          ]
+        ],
+        [
+          "Inter Variable",
+          [
+            400,
+            500,
+            600,
+            700,
+            800
+          ]
+        ]
+      ],
+      "zoom": 1
+    },
+    "pixelsDifferentPercent": 6.1
+  },
+  "mobile": {
+    "prototype": {
+      "geometry": {
+        "sidebar": {
+          "x": -245,
+          "y": 0,
+          "width": 245,
+          "height": 844
+        },
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 64
+        },
+        "title": {
+          "x": 18,
+          "y": 124,
+          "width": 354,
+          "height": 121.78125
+        },
+        "workflow": {
+          "x": 18,
+          "y": 264.78125,
+          "width": 354,
+          "height": 165.78125
+        },
+        "metrics": {
+          "x": 18,
+          "y": 450.5625,
+          "width": 354,
+          "height": 268
+        },
+        "cards": {
+          "x": 18,
+          "y": 739.5625,
+          "width": 354,
+          "height": 805.421875
+        },
+        "map": {
+          "x": 36,
+          "y": 1269.984375,
+          "width": 318,
+          "height": 200
+        }
+      },
+      "fonts": [
+        [
+          "Nunito",
+          [
+            700,
+            800,
+            900
+          ]
+        ],
+        [
+          "Inter",
+          [
+            400,
+            500,
+            600,
+            700,
+            800
+          ]
+        ]
+      ],
+      "zoom": 1
+    },
+    "apres": {
+      "geometry": {
+        "sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 64
+        },
+        "title": {
+          "x": 18,
+          "y": 124,
+          "width": 354,
+          "height": 121.78125
+        },
+        "workflow": {
+          "x": 18,
+          "y": 264.78125,
+          "width": 354,
+          "height": 165.78125
+        },
+        "metrics": {
+          "x": 18,
+          "y": 450.5625,
+          "width": 354,
+          "height": 268
+        },
+        "cards": {
+          "x": 18,
+          "y": 739.5625,
+          "width": 354,
+          "height": 805.421875
+        },
+        "map": {
+          "x": 36,
+          "y": 1269.984375,
+          "width": 318,
+          "height": 200
+        }
+      },
+      "fonts": [
+        [
+          "Nunito",
+          [
+            700,
+            800,
+            900
+          ]
+        ],
+        [
+          "Inter Variable",
+          [
+            400,
+            500,
+            600,
+            700,
+            800
+          ]
+        ]
+      ],
+      "zoom": 1
+    },
+    "pixelsDifferentPercent": 0.3
+  },
+  "sombre": {
+    "prototype": {
+      "geometry": {
+        "sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 244,
+          "height": 1000
+        },
+        "topbar": {
+          "x": 244,
+          "y": 0,
+          "width": 1196,
+          "height": 72
+        },
+        "title": {
+          "x": 276,
+          "y": 140,
+          "width": 1132,
+          "height": 76.8125
+        },
+        "workflow": {
+          "x": 276,
+          "y": 241.8125,
+          "width": 1132,
+          "height": 86.34375
+        },
+        "metrics": {
+          "x": 276,
+          "y": 348.15625,
+          "width": 1132,
+          "height": 150
+        },
+        "cards": {
+          "x": 276,
+          "y": 519.15625,
+          "width": 1132,
+          "height": 420.09375
+        },
+        "map": {
+          "x": 917.546875,
+          "y": 605.40625,
+          "width": 468.453125,
+          "height": 210
+        }
+      },
+      "fonts": [
+        [
+          "Nunito",
+          [
+            700,
+            800,
+            900
+          ]
+        ],
+        [
+          "Inter",
+          [
+            400,
+            500,
+            600,
+            700,
+            800
+          ]
+        ]
+      ],
+      "zoom": 1
+    },
+    "apres": {
+      "geometry": {
+        "sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 244,
+          "height": 1000
+        },
+        "topbar": {
+          "x": 244,
+          "y": 0,
+          "width": 1196,
+          "height": 72
+        },
+        "title": {
+          "x": 276,
+          "y": 140,
+          "width": 1132,
+          "height": 76.8125
+        },
+        "workflow": {
+          "x": 276,
+          "y": 241.8125,
+          "width": 1132,
+          "height": 86.34375
+        },
+        "metrics": {
+          "x": 276,
+          "y": 348.15625,
+          "width": 1132,
+          "height": 150
+        },
+        "cards": {
+          "x": 276,
+          "y": 519.15625,
+          "width": 1132,
+          "height": 420.09375
+        },
+        "map": {
+          "x": 917.546875,
+          "y": 605.40625,
+          "width": 468.453125,
+          "height": 210
+        }
+      },
+      "fonts": [
+        [
+          "Nunito",
+          [
+            700,
+            800,
+            900
+          ]
+        ],
+        [
+          "Inter Variable",
+          [
+            400,
+            500,
+            600,
+            700,
+            800
+          ]
+        ]
+      ],
+      "zoom": 1
+    },
+    "pixelsDifferentPercent": 6.1
+  }
+}

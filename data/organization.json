@@ -85,7 +85,7 @@
       "id": "summer-2026-post-7a",
       "editionId": "summer-2026",
       "number": "7A",
-      "name": "Route de Saint Martin (bas)",
+      "name": "Poste 7A",
       "required": 2,
       "timeSlots": [
         [
@@ -95,18 +95,14 @@
       ],
       "start": "09:50",
       "end": "10:30",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:50–10:30",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.946464,
-      "lng": -1.0646474
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-7b",
       "editionId": "summer-2026",
       "number": "7B",
-      "name": "Route des Landes - arrivée",
+      "name": "Poste 7B",
       "required": 3,
       "timeSlots": [
         [
@@ -116,18 +112,14 @@
       ],
       "start": "09:55",
       "end": "10:40",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:55–10:40",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9454174,
-      "lng": -1.069011
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-14a",
       "editionId": "summer-2026",
       "number": "14A",
-      "name": "Vallée de la Rainetière",
+      "name": "Poste 14A",
       "required": 2,
       "timeSlots": [
         [
@@ -137,18 +129,14 @@
       ],
       "start": "09:42",
       "end": "10:22",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:42–10:22",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9405865,
-      "lng": -1.0437655
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-14b",
       "editionId": "summer-2026",
       "number": "14B",
-      "name": "Rond point de Chambretaud",
+      "name": "Poste 14B",
       "required": 3,
       "timeSlots": [
         [
@@ -158,18 +146,14 @@
       ],
       "start": "09:48",
       "end": "10:37",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:48–10:37",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9330029,
-      "lng": -1.0515027
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-26a",
       "editionId": "summer-2026",
       "number": "26B",
-      "name": "Route de la Verrie",
+      "name": "Poste 26B",
       "required": 4,
       "timeSlots": [
         [
@@ -179,44 +163,32 @@
       ],
       "start": "08:30",
       "end": "08:45",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 08:30–08:45",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.943353,
-      "lng": -1.0583415
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-26c",
       "editionId": "summer-2026",
       "number": "26C",
-      "name": "Rue de l'Aubretière",
+      "name": "Poste 26C",
       "required": 2,
-      "description": "Mission importée depuis la répartition Été 2026",
-      "instructions": "Présence prévue : 8h35 - 8h50",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.942766,
-      "lng": -1.054029
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-26d",
       "editionId": "summer-2026",
       "number": "26D",
-      "name": "L'Aubretière",
+      "name": "Poste 26D",
       "required": 2,
-      "description": "Mission importée depuis la répartition Été 2026",
-      "instructions": "Présence prévue : 8h35 - 8h50",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9446916,
-      "lng": -1.050148
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-a",
       "editionId": "summer-2026",
       "number": "A1",
-      "name": "Départ 42km et 26km",
+      "name": "Poste A1",
       "required": 1,
       "timeSlots": [
         [
@@ -226,21 +198,17 @@
       ],
       "start": "07:25",
       "end": "09:40",
-      "description": "Départ des courses · emplacement importé depuis Google My Maps",
-      "instructions": "Présence prévue : 07:25–09:40",
       "courseIds": [
         "summer-26",
         "summer-42"
       ],
-      "publicVisible": false,
-      "lat": 46.9440688,
-      "lng": -1.0729391
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-a2",
       "editionId": "summer-2026",
       "number": "A2",
-      "name": "Départ 42km",
+      "name": "Poste A2",
       "required": 1,
       "timeSlots": [
         [
@@ -250,20 +218,16 @@
       ],
       "start": "07:25",
       "end": "09:40",
-      "description": "Départ des courses · emplacement importé depuis Google My Maps",
-      "instructions": "Présence prévue : 07:25–09:40",
       "courseIds": [
         "summer-42"
       ],
-      "publicVisible": false,
-      "lat": 46.9446208,
-      "lng": -1.0780907
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-a3",
       "editionId": "summer-2026",
       "number": "A3",
-      "name": "départ 26km",
+      "name": "Poste A3",
       "required": 1,
       "timeSlots": [
         [
@@ -273,20 +237,16 @@
       ],
       "start": "07:25",
       "end": "09:40",
-      "description": "Départ des courses · emplacement importé depuis Google My Maps",
-      "instructions": "Présence prévue : 07:25–09:40",
       "courseIds": [
         "summer-26"
       ],
-      "publicVisible": false,
-      "lat": 46.9429131,
-      "lng": -1.0688574
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-a4",
       "editionId": "summer-2026",
       "number": "A4",
-      "name": "départ 26km",
+      "name": "Poste A4",
       "required": 1,
       "timeSlots": [
         [
@@ -296,20 +256,16 @@
       ],
       "start": "07:25",
       "end": "09:40",
-      "description": "Départ des courses · emplacement importé depuis Google My Maps",
-      "instructions": "Présence prévue : 07:25–09:40",
       "courseIds": [
         "summer-26"
       ],
-      "publicVisible": false,
-      "lat": 46.9449483,
-      "lng": -1.0679378
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-a5",
       "editionId": "summer-2026",
       "number": "A5",
-      "name": "Départ 17 km et 8km",
+      "name": "Poste A5",
       "required": 1,
       "timeSlots": [
         [
@@ -319,21 +275,17 @@
       ],
       "start": "07:25",
       "end": "09:40",
-      "description": "Départ des courses · emplacement importé depuis Google My Maps",
-      "instructions": "Présence prévue : 07:25–09:40",
       "courseIds": [
         "summer-8",
         "summer-17"
       ],
-      "publicVisible": false,
-      "lat": 46.9470459,
-      "lng": -1.0718539
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-a6",
       "editionId": "summer-2026",
       "number": "A6",
-      "name": "Départ 17km et 8km",
+      "name": "Poste A6",
       "required": 1,
       "timeSlots": [
         [
@@ -343,21 +295,17 @@
       ],
       "start": "07:25",
       "end": "09:40",
-      "description": "Départ des courses · emplacement importé depuis Google My Maps",
-      "instructions": "Présence prévue : 07:25–09:40",
       "courseIds": [
         "summer-8",
         "summer-17"
       ],
-      "publicVisible": false,
-      "lat": 46.9481243,
-      "lng": -1.0731823
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-b",
       "editionId": "summer-2026",
       "number": "B",
-      "name": "La Grande Nallière",
+      "name": "Poste B",
       "required": 2,
       "timeSlots": [
         [
@@ -367,18 +315,14 @@
       ],
       "start": "07:50",
       "end": "08:15",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 07:50–08:15",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9567692,
-      "lng": -1.0972132
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-b2",
       "editionId": "summer-2026",
       "number": "B2",
-      "name": "Réunion 42-17-8",
+      "name": "Poste B2",
       "required": 1,
       "timeSlots": [
         [
@@ -388,22 +332,18 @@
       ],
       "start": "07:25",
       "end": "09:40",
-      "description": "Réunion des parcours · emplacement importé depuis Google My Maps",
-      "instructions": "Présence prévue : 07:25–09:40",
       "courseIds": [
         "summer-8",
         "summer-17",
         "summer-42"
       ],
-      "publicVisible": false,
-      "lat": 46.9594054,
-      "lng": -1.0736312
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-bar1",
       "editionId": "summer-2026",
       "number": "BAR1",
-      "name": "Bar 1",
+      "name": "Poste BAR1",
       "required": 11,
       "timeSlots": [
         [
@@ -413,8 +353,6 @@
       ],
       "start": "10:15",
       "end": "13:00",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 10:15–13:00",
       "courseIds": [],
       "publicVisible": false
     },
@@ -422,7 +360,7 @@
       "id": "summer-2026-post-bar2",
       "editionId": "summer-2026",
       "number": "BAR2",
-      "name": "Bar 2",
+      "name": "Poste BAR2",
       "required": 11,
       "timeSlots": [
         [
@@ -432,8 +370,6 @@
       ],
       "start": "11:15",
       "end": "14:00",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 11:15–14:00",
       "courseIds": [],
       "publicVisible": false
     },
@@ -441,7 +377,7 @@
       "id": "summer-2026-post-c",
       "editionId": "summer-2026",
       "number": "C",
-      "name": "Route de Saint Martin (haut)",
+      "name": "Poste C",
       "required": 3,
       "timeSlots": [
         [
@@ -459,18 +395,14 @@
       ],
       "start": "08:20",
       "end": "10:10",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 08:20–09:05 puis 09:15–09:30 puis 09:45–10:10",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9482773,
-      "lng": -1.0634526
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-d",
       "editionId": "summer-2026",
       "number": "D",
-      "name": "bifurcation 1 - Le Sourdy",
+      "name": "Poste D",
       "required": 2,
       "timeSlots": [
         [
@@ -488,18 +420,14 @@
       ],
       "start": "08:20",
       "end": "10:10",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 08:20–09:05 puis 09:15–09:30 puis 09:45–10:10",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9458572,
-      "lng": -1.0561627
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-e",
       "editionId": "summer-2026",
       "number": "E",
-      "name": "Ravito 1 (42km et 17km)",
+      "name": "Poste E",
       "required": 4,
       "timeSlots": [
         [
@@ -509,18 +437,14 @@
       ],
       "start": "08:45",
       "end": "10:10",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 08:45–10:10",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.948215,
-      "lng": -1.0363809
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-f",
       "editionId": "summer-2026",
       "number": "F",
-      "name": "Bifurcation 2 - La Delinière",
+      "name": "Poste F",
       "required": 2,
       "timeSlots": [
         [
@@ -530,18 +454,14 @@
       ],
       "start": "08:45",
       "end": "10:15",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 08:45–10:15",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9413226,
-      "lng": -1.0328392
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-g",
       "editionId": "summer-2026",
       "number": "G",
-      "name": "La Combretière",
+      "name": "Poste G",
       "required": 2,
       "timeSlots": [
         [
@@ -551,18 +471,14 @@
       ],
       "start": "09:00",
       "end": "10:15",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:00–10:15",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9440277,
-      "lng": -1.0078284
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-h",
       "editionId": "summer-2026",
       "number": "H",
-      "name": "La Terrière",
+      "name": "Poste H",
       "required": 2,
       "timeSlots": [
         [
@@ -572,18 +488,14 @@
       ],
       "start": "09:15",
       "end": "10:45",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:15–10:45",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9378874,
-      "lng": -0.9990633
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-i",
       "editionId": "summer-2026",
       "number": "I",
-      "name": "Ravito 2 (26 et 42km) - La Rousselière",
+      "name": "Poste I",
       "required": 3,
       "timeSlots": [
         [
@@ -593,18 +505,14 @@
       ],
       "start": "09:15",
       "end": "10:45",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:15–10:45",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.933531,
-      "lng": -1.0138679
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-j",
       "editionId": "summer-2026",
       "number": "J",
-      "name": "Route de Chambretaud",
+      "name": "Poste J",
       "required": 3,
       "timeSlots": [
         [
@@ -614,18 +522,14 @@
       ],
       "start": "09:22",
       "end": "10:45",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:22–10:45",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9274633,
-      "lng": -1.0049841
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-k",
       "editionId": "summer-2026",
       "number": "K",
-      "name": "La Grillière",
+      "name": "Poste K",
       "required": 2,
       "timeSlots": [
         [
@@ -635,18 +539,14 @@
       ],
       "start": "09:34",
       "end": "11:05",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:34–11:05",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9131908,
-      "lng": -1.0258434
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-l",
       "editionId": "summer-2026",
       "number": "L",
-      "name": "Bas de la Samilière",
+      "name": "Poste L",
       "required": 2,
       "timeSlots": [
         [
@@ -656,18 +556,14 @@
       ],
       "start": "09:38",
       "end": "11:15",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:38–11:15",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9140605,
-      "lng": -1.0408894
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-m",
       "editionId": "summer-2026",
       "number": "M",
-      "name": "Ravito 3 (26 et 42km)",
+      "name": "Poste M",
       "required": 3,
       "timeSlots": [
         [
@@ -677,18 +573,14 @@
       ],
       "start": "09:42",
       "end": "11:23",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:42–11:23",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9168248,
-      "lng": -1.0371114
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-n",
       "editionId": "summer-2026",
       "number": "N",
-      "name": "Pont de l'autoroute",
+      "name": "Poste N",
       "required": 2,
       "timeSlots": [
         [
@@ -698,18 +590,14 @@
       ],
       "start": "09:44",
       "end": "11:25",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:44–11:25",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9208815,
-      "lng": -1.032834
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-o",
       "editionId": "summer-2026",
       "number": "O",
-      "name": "Emainjardières",
+      "name": "Poste O",
       "required": 2,
       "timeSlots": [
         [
@@ -719,18 +607,14 @@
       ],
       "start": "09:46",
       "end": "11:27",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:46–11:27",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9226372,
-      "lng": -1.0389247
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-p",
       "editionId": "summer-2026",
       "number": "P",
-      "name": "La Suzelle",
+      "name": "Poste P",
       "required": 2,
       "timeSlots": [
         [
@@ -740,18 +624,14 @@
       ],
       "start": "09:50",
       "end": "11:40",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:50–11:40",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9195603,
-      "lng": -1.0469111
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-q",
       "editionId": "summer-2026",
       "number": "Q",
-      "name": "Route des Herbiers",
+      "name": "Poste Q",
       "required": 4,
       "timeSlots": [
         [
@@ -761,18 +641,14 @@
       ],
       "start": "09:50",
       "end": "11:55",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:50–11:55",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9313241,
-      "lng": -1.0548051
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-r",
       "editionId": "summer-2026",
       "number": "R",
-      "name": "Rond point des Herbiers",
+      "name": "Poste R",
       "required": 4,
       "timeSlots": [
         [
@@ -782,18 +658,14 @@
       ],
       "start": "09:50",
       "end": "11:55",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:50–11:55",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9314395,
-      "lng": -1.0553442
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-s",
       "editionId": "summer-2026",
       "number": "S",
-      "name": "Ravito 4 - L'Herbaudellerie",
+      "name": "Poste S",
       "required": 3,
       "timeSlots": [
         [
@@ -803,18 +675,14 @@
       ],
       "start": "09:50",
       "end": "12:00",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:50–12:00",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9362966,
-      "lng": -1.0593753
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-t",
       "editionId": "summer-2026",
       "number": "T",
-      "name": "Rue du bocage",
+      "name": "Poste T",
       "required": 2,
       "timeSlots": [
         [
@@ -824,18 +692,14 @@
       ],
       "start": "09:50",
       "end": "12:05",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:50–12:05",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9384903,
-      "lng": -1.0652121
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-u",
       "editionId": "summer-2026",
       "number": "U",
-      "name": "Route de Bazoges",
+      "name": "Poste U",
       "required": 4,
       "timeSlots": [
         [
@@ -845,18 +709,14 @@
       ],
       "start": "09:50",
       "end": "12:10",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:50–12:10",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9385775,
-      "lng": -1.0728719
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-v",
       "editionId": "summer-2026",
       "number": "V",
-      "name": "Rue du chêne",
+      "name": "Poste V",
       "required": 2,
       "timeSlots": [
         [
@@ -866,18 +726,14 @@
       ],
       "start": "09:55",
       "end": "12:15",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:55–12:15",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9411075,
-      "lng": -1.0737013
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-w",
       "editionId": "summer-2026",
       "number": "W",
-      "name": "Rue des Gatolières",
+      "name": "Poste W",
       "required": 2,
       "timeSlots": [
         [
@@ -887,18 +743,14 @@
       ],
       "start": "09:55",
       "end": "12:20",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:55–12:20",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9426676,
-      "lng": -1.0750477
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-x",
       "editionId": "summer-2026",
       "number": "X",
-      "name": "Rue du Verdien",
+      "name": "Poste X",
       "required": 2,
       "timeSlots": [
         [
@@ -908,18 +760,14 @@
       ],
       "start": "09:55",
       "end": "12:25",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:55–12:25",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.943333,
-      "lng": -1.0729355
+      "publicVisible": false
     },
     {
       "id": "summer-2026-post-y",
       "editionId": "summer-2026",
       "number": "Y",
-      "name": "Rue des Bois (arrivée)",
+      "name": "Poste Y",
       "required": 2,
       "timeSlots": [
         [
@@ -929,12 +777,8 @@
       ],
       "start": "09:55",
       "end": "12:30",
-      "description": "Besoin Été 2026",
-      "instructions": "Présence prévue : 09:55–12:30",
       "courseIds": [],
-      "publicVisible": false,
-      "lat": 46.9438225,
-      "lng": -1.0724085
+      "publicVisible": false
     }
   ],
   "aidStations": [
@@ -942,62 +786,50 @@
       "id": "summer-2026-aid-1",
       "editionId": "summer-2026",
       "number": "1",
-      "name": "Ravito 1",
+      "name": "Ravitaillement 1",
       "visible": true,
-      "lat": 46.9481968,
-      "lng": -1.036488,
       "courseIds": [
         "summer-17",
         "summer-42"
       ],
-      "postId": "summer-2026-post-e",
-      "information": "Ravito 1:  17/42"
+      "postId": "summer-2026-post-e"
     },
     {
       "id": "summer-2026-aid-2",
       "editionId": "summer-2026",
       "number": "2",
-      "name": "Ravito 2",
+      "name": "Ravitaillement 2",
       "visible": true,
-      "lat": 46.9335269,
-      "lng": -1.0138144,
       "courseIds": [
         "summer-26",
         "summer-42"
       ],
-      "postId": "summer-2026-post-i",
-      "information": "Ravito 2  : 26/42"
+      "postId": "summer-2026-post-i"
     },
     {
       "id": "summer-2026-aid-3",
       "editionId": "summer-2026",
       "number": "3",
-      "name": "Ravito 3",
+      "name": "Ravitaillement 3",
       "visible": true,
-      "lat": 46.9164535,
-      "lng": -1.0372451,
       "courseIds": [
         "summer-26",
         "summer-42"
       ],
-      "postId": "summer-2026-post-m",
-      "information": "Ravito 3 : 26/42"
+      "postId": "summer-2026-post-m"
     },
     {
       "id": "summer-2026-aid-4",
       "editionId": "summer-2026",
       "number": "4",
-      "name": "Ravito 4",
+      "name": "Ravitaillement 4",
       "visible": true,
-      "lat": 46.9362429,
-      "lng": -1.0594302,
       "courseIds": [
         "summer-17",
         "summer-26",
         "summer-42"
       ],
-      "postId": "summer-2026-post-s",
-      "information": "Ravito 4 (liquide) : 17/26/42"
+      "postId": "summer-2026-post-s"
     }
   ],
   "owners": [],

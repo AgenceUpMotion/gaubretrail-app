@@ -52,7 +52,6 @@ body.portal-view #next-app-shell > .topbar {
 .react-dialog .org-check { flex-direction: row; align-items: center; }
 body.edition-winter .react-dialog { background: #f4f7ff; border-color: #ccd7e9; color: #24354e; }
 .react-form-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
-.react-save-status { min-height: 1.5em; color: #315c4c; }
 
 .next-runtime-error {
   position: fixed;

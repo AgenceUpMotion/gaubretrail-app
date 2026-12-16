@@ -10,7 +10,7 @@ export function postSlots(post, edition) {
   return valid;
 }
 
-export function planAssignments(state, editionId) {
+export function planAssignments(state, editionId, { additional = false } = {}) {
   const edition = state.editions.find(item => item.id === editionId);
   if (!edition) return { planned: [], skipped: [] };
   const posts = state.posts.filter(post => post.editionId === editionId && postSlots(post, edition).length);
@@ -18,13 +18,28 @@ export function planAssignments(state, editionId) {
   const preferences = volunteer => participationDetails(volunteer, editionId).missionTypes || [];
   const matches = (volunteer, post) => !preferences(volunteer).length || preferences(volunteer).includes(post.postType || 'Commissaire');
   const assigned = new Set(state.assignments.filter(a => a.editionId === editionId).map(a => a.volunteerId));
-  const pending = candidates.filter(v => !assigned.has(v.id));
+  const pending = candidates.filter(v => additional || !assigned.has(v.id))
+    .sort((a,b)=>Number(assigned.has(a.id))-Number(assigned.has(b.id)));
   const byName = new Map();
   for (const volunteer of candidates) { const name = normalize(label(volunteer)); byName.set(name, [...(byName.get(name) || []), volunteer]); }
   const shifts=posts.map(post=>({post, slots:postSlots(post,edition).map(slot=>({
     slot,remaining:Math.max(0,post.required-coverage(state,{...post,...slot,endDate:slot.endDate,timeSlots:undefined}).assigned)
   }))}));
   const planned = [], skipped = [], done = new Set();
+  const occupied = new Map(candidates.map(v=>[v.id,[]]));
+  for (const assignment of state.assignments) occupied.get(assignment.volunteerId)?.push(assignment);
+  function compatible(person,post,slot) {
+    const assignments=occupied.get(person.id);
+    if (!availableFor(person,editionId,[slot]) || conflicts({assignments},{...slot,volunteerId:person.id}).length) return false;
+    if (!additional) return true;
+    const [start,end]=slotInterval(slot);
+    return assignments.every(a=>{
+      if (a.postId===post.id) return false;
+      const interval=slotInterval(a);
+      if (!interval) return a.editionId!==editionId;
+      return start>=interval[1]+900000 || end<=interval[0]-900000;
+    });
+  }
   const choose = (people, targetPostId, mate) => shifts
     .filter(({post})=>(!targetPostId||post.id===targetPostId)&&people.every(person=>matches(person,post)))
     .map(({post,slots})=>{
@@ -32,10 +47,11 @@ export function planAssignments(state, editionId) {
         (!targetPostId || [...state.assignments,...planned.map(item=>item.assignment)].some(a=>
           a.postId===post.id && a.volunteerId===mate.id && a.date===slot.date && a.start===slot.start && a.end===slot.end &&
           (a.endDate||a.date)===(slot.endDate||slot.date))) &&
-        people.every(person=>availableFor(person,editionId,[slot])&&!conflicts(state,{...slot,volunteerId:person.id}).length));
+        people.every(person=>compatible(person,post,slot)));
       return {post,available,need:available.reduce((total,s)=>total+s.remaining,0)};
     }).filter(item=>item.available.length)
-    .sort((a,b)=>b.need-a.need || String(a.post.number).localeCompare(String(b.post.number),'fr',{numeric:true}))[0];
+    .sort((a,b)=>Number(b.post.priority==='critical')-Number(a.post.priority==='critical') ||
+      b.need-a.need || String(a.post.number).localeCompare(String(b.post.number),'fr',{numeric:true}))[0];
   for (const volunteer of pending) {
     if (done.has(volunteer.id)) continue;
     const friend = participationDetails(volunteer, editionId).friend;
@@ -45,17 +61,26 @@ export function planAssignments(state, editionId) {
     const people = mate && mate.id !== volunteer.id && !done.has(mate.id) ? [volunteer, mate] : [volunteer];
     const friendAssignment = mate ? state.assignments.find(a => a.editionId === editionId && a.volunteerId === mate.id) || planned.find(item => item.volunteer.id === mate.id)?.assignment : null;
     const group = friendAssignment ? [volunteer] : people;
-    const placement = choose(group, friendAssignment?.postId,mate);
-    if (!placement) {
-      for (const person of group) { skipped.push({ volunteer: person, reason: 'Aucun poste compatible avec les disponibilités, les souhaits et le binôme. Vérifiez les créneaux dans la fiche.' }); done.add(person.id); }
-      continue;
+    const count = person => new Set(occupied.get(person.id).filter(a=>a.editionId===editionId).map(a=>a.postId)).size;
+    const limit = additional ? 3 - Math.max(...group.map(count)) : 1;
+    for (let i=0;i<limit;i++) {
+      const placement = choose(group, friendAssignment?.postId,mate);
+      if (!placement) break;
+      const {post,available}=placement;
+      for (const person of group) {
+        for (const {slot} of available) {
+          const assignment={ id: uid(), editionId, volunteerId: person.id, postId: post.id, ...slot };
+          planned.push({ volunteer:person, post, assignment, paired:Boolean(mate) });
+          occupied.get(person.id).push(assignment);
+        }
+      }
+      for(const shift of available)shift.remaining-=group.length;
+      if (friendAssignment) break;
     }
-    const {post,available}=placement;
     for (const person of group) {
-      for (const {slot} of available) planned.push({ volunteer: person, post, assignment: { id: uid(), editionId, volunteerId: person.id, postId: post.id, ...slot }, paired: Boolean(mate) });
+      if (!count(person)) skipped.push({ volunteer: person, reason: 'Aucun poste compatible avec les disponibilités, les souhaits et le binôme. Vérifiez les créneaux dans la fiche.' });
       done.add(person.id);
     }
-    for(const shift of available)shift.remaining-=group.length;
   }
   return { planned, skipped };
 }

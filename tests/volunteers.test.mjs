@@ -17,7 +17,7 @@ test('Branding accepts safe colors and logo, and exposes only public visual sett
   state.settings.branding.primaryColor='#123ABC';
   state.settings.branding.logo='data:image/svg+xml;base64,PHN2Zz4=';
   assert.throws(()=>validate(state),/Logo invalide/);
-  assert.equal(brandLogoUrl(state.settings),'./assets/logo-gaubretrail.svg');
+  assert.equal(brandLogoUrl(state.settings),'/assets/kelpost-logo.svg');
 });
 
 test('Live simulation positions the first and last runner along a route', () => {
@@ -48,7 +48,7 @@ test('A course accepts at most two ordered and coherent timing checkpoints', () 
     {km:15,firstDuration:'01:20',lastDuration:'02:40'},
   ]});
   assert.doesNotThrow(()=>validate(state));
-  assert.deepEqual(publicData(state).courses.find(item=>item.id===course.id).intermediateTimes,course.intermediateTimes);
+  assert.equal(publicData(state).courses,undefined);
   course.intermediateTimes.push({km:18,firstDuration:'01:45',lastDuration:'03:35'});
   assert.throws(()=>validate(state),/Deux temps intermédiaires maximum/);
   course.intermediateTimes.pop();
@@ -96,6 +96,11 @@ test('Volunteer filters are edition-scoped, accent-insensitive, and include assi
   assert.deepEqual(selectVolunteers(state, summer.id, { query: post.name }).items.map(row => row.volunteer.id), ['a']);
   assert.equal(selectVolunteers(state, summer.id).assigned, 1);
   assert.deepEqual(editionIds(state, { id: 'a' }), [summer.id]);
+  state.volunteers.push({id:'pending',firstName:'Demande',lastName:'En attente',active:true,applicationPending:true,editionIds:[summer.id]},{id:'free',firstName:'Personne',lastName:'Disponible',active:true,editionIds:[summer.id]});
+  assert.deepEqual(selectVolunteers(state,summer.id,{status:'assigned'}).items.map(row=>row.volunteer.id),['a']);
+  assert.deepEqual(selectVolunteers(state,summer.id,{status:'pending'}).items.map(row=>row.volunteer.id),['pending']);
+  assert.deepEqual(selectVolunteers(state,summer.id,{status:'free'}).items.map(row=>row.volunteer.id),['free']);
+  assert.equal(selectVolunteers(state,summer.id).available,1);
 });
 
 test('Organization team is global while its post assignments remain edition-specific', () => {
