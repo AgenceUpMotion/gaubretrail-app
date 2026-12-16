@@ -1,0 +1,20 @@
+import React, { useState } from 'react';
+import { inventory, scoped } from '../../domain.js';
+import { downloadFile } from '../../lib/download.mjs';
+import { nameOf } from './page-model.mjs';
+import { EmptyRow, PageFeedback, Select, Table, usePageAction } from './PagePrimitives';
+
+export function InventoryPage({ state }) {
+  const [zone, setZone] = useState(''), [type, setType] = useState(''), items = inventory(state, null, zone, type);
+  function csv() {
+    const cell = value => '"' + String(value).replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
+    downloadFile('materiel-global.csv', '\ufeff' + [['Périmètre','Zone','Matériel','Quantité'], ...items.map(item => ['Global',zone || 'Toutes',item.name,item.quantity])].map(row => row.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+  }
+  return <section data-react-feature="inventory"><p className="edition-scope-note"><strong>Besoins matériels globaux</strong> · Cette vue est commune à toutes les éditions.</p><div className="org-toolbar"><Select id="inventoryZone" aria-label="Zone" value={zone} onChange={setZone} options={ [['','Toutes les zones'], ...[...new Set(state.equipment.map(item => item.zone).filter(Boolean))].map(zone => [zone,zone])] }/><Select id="inventoryType" aria-label="Type de matériel" value={type} onChange={setType} options={ [['','Tous les types'], ...state.equipmentTypes.map(item => [item.id,item.name])] }/><button id="inventoryCSV" onClick={csv}>Exporter CSV</button><button id="inventoryPrint" onClick={() => window.print()}>Imprimer</button></div><div id="inventoryPrintArea"><h3>Besoins matériels · {zone || 'Toutes zones'}</h3><Table headings={['Matériel','Quantité nécessaire']}>{items.map((item,index) => <tr key={item.id || index}><td>{item.name}</td><td>{item.quantity}</td></tr>)}{!items.length && <EmptyRow columns={2}/>}</Table></div></section>;
+}
+
+export function MessagesPage({ state, editionId, api, onReload }) {
+  const [filter, setFilter] = useState(''), action = usePageAction(), messages = scoped(state, 'messages', editionId).filter(item => !filter || item.status === filter);
+  const status = (item, value) => action.run(() => api.mutate(next => { next.messages.find(entry => entry.id === item.id).status = value; }));
+  return <section data-react-feature="messages"><PageFeedback action={action}/><div className="org-toolbar"><Select id="messageFilter" aria-label="Statut des messages" value={filter} onChange={setFilter} options={ [['','Tous les statuts'], ...['nouveau','lu','répondu','clôturé'].map(value => [value,value])] }/><button id="messageReload" disabled={action.busy} onClick={() => action.run(onReload)}>Actualiser</button></div>{messages.map(item => <article className="org-conversation" key={item.id}><h3>{nameOf(state,'volunteers',item.volunteerId)} · {nameOf(state,'posts',item.postId)}</h3><span>{item.status}</span>{item.entries.map((entry,index) => <p key={index}><b>{entry.author === 'admin' ? 'Organisation' : 'Bénévole'}</b> · {new Date(entry.at).toLocaleString('fr-FR')}<br/>{entry.text}</p>)}<form data-reply={item.id} onSubmit={event => { event.preventDefault(); const form = event.currentTarget, text = new FormData(form).get('text').trim(); if(text) action.run(async () => { await api.mutate(next => { const record = next.messages.find(entry => entry.id === item.id); record.entries.push({ author:'admin',text,at:new Date().toISOString() }); record.status='répondu'; }); form.reset(); }); }}><label>Réponse<textarea name="text" required maxLength={4000}/></label><button disabled={action.busy}>Répondre</button></form><button data-message={item.id} data-status="lu" disabled={action.busy} onClick={() => status(item,'lu')}>Marquer lu</button><button data-message={item.id} data-status="clôturé" disabled={action.busy} onClick={() => status(item,'clôturé')}>Clôturer</button></article>)}{!messages.length && <p>Aucun message pour cette sélection.</p>}</section>;
+}

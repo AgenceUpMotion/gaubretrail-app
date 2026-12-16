@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { mountColorScheme } from '../theme.js';
+import MapWorkspace from './MapWorkspace';
 
-// A single boot per legacy DOM container, including Strict Mode effect replay.
-// Kept in this adapter until the remaining screens have React lifecycles.
+// Share the map/repository bootstrap across Strict Mode effect replay.
 const boots = new WeakMap();
 
-export default function ApplicationRuntime({ markup }) {
+export default function ApplicationRuntime() {
   const [error, setError] = useState('');
   const shell = useRef(null);
 
@@ -44,7 +44,7 @@ export default function ApplicationRuntime({ markup }) {
 
   return (
     <>
-      <div ref={shell} id="next-app-shell" dangerouslySetInnerHTML={{ __html: markup }} />
+      <div ref={shell} id="next-app-shell"><MapWorkspace/></div>
       {error ? <p className="next-runtime-error" role="alert">{error}</p> : null}
     </>
   );

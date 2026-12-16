@@ -1,0 +1,172 @@
+import './dom-environment.mjs';
+import React, { useRef, useState } from 'react';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import MapWorkspace from '../components/MapWorkspace';
+import { organizationPages } from '../lib/organization-pages.mjs';
+import { organizationViews, overviewViewNames } from '../features/organization/mount';
+import { RecordsPage, EquipmentPage, ProvidersPage, EditionsPage } from '../features/organization/DirectoryPages';
+import { FieldPage, TerrainPage } from '../features/organization/FieldPages';
+import { InventoryPage, MessagesPage } from '../features/organization/OperationsPages';
+import LivePage from '../features/organization/LivePage';
+import { seedState, testTrace } from './helpers.mjs';
+
+const editionId = 'summer-2026';
+function fixture() {
+  const state = seedState();
+  state.courses = [{ id:'course',editionId,name:'Boucle forêt',geojson:testTrace(),departureTime:'08:00',firstDuration:'01:00',lastDuration:'02:00',distance:20 }];
+  state.posts = [{ id:'post',editionId,name:'Carrefour',number:'1',courseIds:['course'],equipmentNeeds:[{typeId:'radio',quantity:1}] }];
+  state.assignments = [{id:'assignment',editionId,postId:'post',volunteerId:'person',date:'2027-03-06',start:'08:00',end:'10:00'}];
+  state.volunteers = [{id:'person',firstName:'Alice',lastName:'Martin',active:true,editionIds:[editionId]}];
+  state.equipmentTypes = [{id:'radio',name:'Radio',equipmentGroup:'Commissaire',availableQuantity:5},{id:'table',name:'Table',equipmentGroup:'Sur site',availableQuantity:10}];
+  state.equipment = [{id:'placed',typeId:'table',quantity:2,zone:'Départ'}];
+  state.owners = [{id:'owner',firstName:'Jean',lastName:'Dupont',email:'jean@example.test'}];
+  state.providerTypes = [{id:'medic',name:'Secours'},{id:'food',name:'Restauration'}];
+  state.providers = [{id:'provider',company:'Secours Trail',typeId:'medic',editionDetails:{[editionId]:{cost:120,validated:true}}},{id:'food-provider',company:'Boulangerie',typeId:'food'}];
+  state.parcels = [{id:'parcel',editionId,name:'Prairie',ownerId:'owner'}];
+  state.mapElements = [{id:'point',editionId,name:'Départ',kind:'Départ',courseIds:['course'],visible:true}];
+  state.aidStations = [{id:'aid',editionId,name:'Ravito forêt',courseIds:['course'],postId:'post'}];
+  state.messages = [{id:'conversation',editionId,volunteerId:'person',postId:'post',status:'nouveau',entries:[{author:'volunteer',text:'Quelle entrée ?',at:'2027-01-01T10:00:00Z'}]}];
+  return state;
+}
+function Harness({ View, initial = fixture(), onState = () => {}, ...props }) {
+  const [state,setState] = useState(initial), latest = useRef(state); latest.current = state;
+  const save = async next => { latest.current = next; onState(next); setState(next); };
+  const api = { save, getState:()=>latest.current, mutate:async change=>{const next=structuredClone(latest.current);change(next);await save(next);}, edit:()=>{},map:async()=>{},loadTrace:async course=>course.geojson };
+  return <View {...{state,editionId,api}} {...props}/>;
+}
+
+test('Every organizer page is registered as a React view', () => {
+  const views = new Set([...organizationViews,...overviewViewNames]);
+  for (const page of Object.keys(organizationPages)) assert.ok(views.has(page),`Missing React page: ${page}`);
+});
+
+test('React map workspace preserves the map runtime controls and initial values', () => {
+  const before = new JSDOM(readFileSync(new URL('../index.html',import.meta.url),'utf8')).window.document;
+  const screen = render(<MapWorkspace/>);
+  try {
+    const ids = root => [...root.querySelectorAll('[id]')].map(element=>element.id).sort();
+    assert.deepEqual(ids(screen.container),ids(before.body));
+    for (const control of before.querySelectorAll('input,select,textarea')) {
+      const after = screen.container.querySelector(`[id="${control.id}"]`);
+      assert.equal(after.value,control.value,control.id);
+      if(control.type === 'checkbox') assert.equal(after.checked,control.checked,control.id);
+    }
+  } finally { cleanup(); }
+});
+
+test('Owners update their agreement and referent without losing contact data or search focus', async () => {
+  const initial = fixture(); initial.volunteers.push({id:'lead',firstName:'Louise',lastName:'Durand',active:true,organizationMember:true});
+  let saved;
+  const screen = render(<Harness View={RecordsPage} view="owners" forms={{owners:{title:'Propriétaires'}}} initial={initial} onState={next=>saved=next}/>);
+  try {
+    const search=screen.getByRole('searchbox'); search.focus();
+    fireEvent.change(search,{target:{value:'Dupont'}});
+    assert.equal(document.activeElement,search);
+    fireEvent.change(screen.getByLabelText('Accord de Jean Dupont'),{target:{value:'approved'}});
+    await waitFor(()=>assert.equal(saved.owners[0].agreementStatus,'approved'));
+    fireEvent.change(screen.getByLabelText('Référent de Jean Dupont'),{target:{value:'lead'}});
+    await waitFor(()=>assert.equal(saved.owners[0].referentId,'lead'));
+    assert.equal(saved.owners[0].email,'jean@example.test');
+  } finally { cleanup(); }
+});
+
+test('Equipment filters by group and refuses removal while linked to a post', async () => {
+  const screen=render(<Harness View={EquipmentPage}/>);
+  try {
+    fireEvent.change(screen.getByLabelText('Filtrer par groupe'),{target:{value:'Commissaire'}});
+    assert.equal(screen.queryByText('Table'),null);
+    fireEvent.click(screen.getByRole('button',{name:'Supprimer Radio'}));
+    assert.match((await screen.findByRole('alert')).textContent,/retirez-le d’abord/);
+    assert.ok(screen.getByText('Radio'));
+  } finally { cleanup(); }
+});
+
+test('Providers combine type and contact searches with edition-specific costs', () => {
+  const screen=render(<Harness View={ProvidersPage}/>);
+  try {
+    fireEvent.change(screen.getByLabelText('Filtrer par type'),{target:{value:'medic'}});
+    assert.ok(screen.getByText('Secours Trail'));
+    assert.equal(screen.queryByText('Boulangerie'),null);
+    assert.match(screen.getByRole('table').textContent,/120,00/);
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'introuvable'}});
+    assert.ok(screen.getByText('Aucun élément ne correspond à ces filtres.'));
+  } finally { cleanup(); }
+});
+
+test('Duplicating an edition remaps courses, posts and stations without copying assignments', async () => {
+  let saved;
+  const initial=fixture(),screen=render(<Harness View={EditionsPage} initial={initial} onState={next=>saved=next}/>);
+  try {
+    const row=screen.getByText(initial.editions.find(item=>item.id===editionId).name).closest('tr');
+    fireEvent.click(within(row).getByRole('button',{name:'Dupliquer'}));
+    await waitFor(()=>assert.equal(saved.editions.length,initial.editions.length+1));
+    const copy=saved.editions.at(-1),course=saved.courses.find(item=>item.editionId===copy.id),post=saved.posts.find(item=>item.editionId===copy.id),aid=saved.aidStations.find(item=>item.editionId===copy.id);
+    assert.notEqual(course.id,'course'); assert.deepEqual(post.courseIds,[course.id]);
+    assert.equal(aid.postId,post.id); assert.deepEqual(aid.courseIds,[course.id]);
+    assert.equal(saved.assignments.some(item=>item.editionId===copy.id),false);
+  } finally { cleanup(); }
+});
+
+test('Map points keep their filters and dispatch visibility changes through the shared repository', async () => {
+  let saved;
+  const api={edit:()=>{},map:async()=>{},toggleVisible:async item=>{saved=item.id;},deleteField:async()=>{}};
+  const screen=render(<FieldPage state={fixture()} editionId={editionId} view="mapElements" api={api} onNavigate={()=>{}}/>);
+  try {
+    fireEvent.change(screen.getByLabelText('Filtrer'),{target:{value:'unpositioned'}});
+    assert.ok(screen.getByRole('button',{name:'Masquer Départ'}));
+    fireEvent.click(screen.getByRole('button',{name:'Masquer Départ'}));
+    await waitFor(()=>assert.equal(saved,'point'));
+  } finally { cleanup(); }
+});
+
+test('Terrain filters pending operations and calls the existing map operation controller', async () => {
+  let changed;
+  const api={operations:()=>({signs:[],brushZones:[{id:'brush',name:'Sentier',done:false,area:25}],markingSections:[{id:'mark',name:'Forêt',status:'marked',lengthKm:2}]}),operation:async(...args)=>{changed=args;}};
+  const screen=render(<TerrainPage state={fixture()} editionId={editionId} api={api}/>);
+  try {
+    fireEvent.change(screen.getByLabelText('Filtrer les interventions'),{target:{value:'pending'}});
+    assert.equal(screen.queryByText('Forêt'),null);
+    fireEvent.click(screen.getByRole('button',{name:'Changer l’état de Sentier'}));
+    await waitFor(()=>assert.deepEqual(changed,['brush','brush','done']));
+  } finally { cleanup(); }
+});
+
+test('Inventory uses the global stock and keeps export and print available after filtering', () => {
+  const screen=render(<InventoryPage state={fixture()}/>);
+  try {
+    fireEvent.change(screen.getByLabelText('Zone'),{target:{value:'Départ'}});
+    assert.match(screen.getByRole('table').textContent,/Table2/);
+    assert.ok(screen.getByRole('button',{name:'Exporter CSV'}));
+    assert.ok(screen.getByRole('button',{name:'Imprimer'}));
+  } finally { cleanup(); }
+});
+
+test('Messages append an organizer reply and persist the conversation status', async () => {
+  const original=globalThis.FormData; globalThis.FormData=window.FormData;
+  let saved;
+  const screen=render(<Harness View={MessagesPage} onState={next=>saved=next} onReload={async()=>{}}/>);
+  try {
+    fireEvent.change(screen.getByLabelText('Réponse'),{target:{value:'Entrée nord'}});
+    fireEvent.click(screen.getByRole('button',{name:'Répondre'}));
+    await waitFor(()=>assert.equal(saved.messages[0].status,'répondu'));
+    assert.equal(saved.messages[0].entries.at(-1).text,'Entrée nord');
+    assert.equal(screen.getByLabelText('Réponse').value,'');
+  } finally { globalThis.FormData=original;cleanup(); }
+});
+
+test('Live simulation keeps the selected time in sync with the map', async () => {
+  const state=fixture();let live;
+  const api={getLive:()=>({time:null,courseId:''}),setLive:(time,courseId)=>{live={time,courseId};},loadTrace:async()=>testTrace(),showLeaders:async()=>{}};
+  const screen=render(<LivePage state={state} editionId={editionId} api={api}/>);
+  try {
+    await waitFor(()=>assert.ok(!screen.queryByText('Chargement des tracés…')));
+    fireEvent.click(screen.getByRole('button',{name:'+ 5 min'}));
+    await waitFor(()=>assert.deepEqual(live,{time:485,courseId:'course'}));
+    assert.match(screen.container.querySelector('.live-time output').textContent,/08:05/);
+    assert.ok(screen.getByText('Boucle forêt'));
+  } finally { cleanup(); }
+});

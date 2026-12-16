@@ -1,0 +1,68 @@
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { conflicts, coordinates, coverage, label, normalize, scoped } from '../../domain.js';
+import { participates } from '../../lib/participation.mjs';
+import { POST_STATUS, postMarkerUrl, postStatus } from '../../map/post-markers.mjs';
+import { postPreviewTiles } from '../../map/post-preview.mjs';
+import { postPlaceName, reviewRows } from '../analysis/model.mjs';
+import ActionIcon from '../../components/ui/ActionIcon';
+import { assignmentHours, inferPostType, nameOf, postTypes } from './page-model.mjs';
+import { IconButton, PageFeedback, Search, Select, usePageAction } from './PagePrimitives';
+
+function PostPreview({ post, status, api, action }) {
+  const marker = <img className="reference-post-map-pin" src={postMarkerUrl(status)} alt=""/>;
+  if (!coordinates(post)) return <div className="reference-post-map is-unpositioned">{marker}<span>Coordonnées à renseigner</span></div>;
+  return <div className="reference-post-map"><button className="reference-post-map-open" type="button" data-post-map={post.id} aria-label={`Agrandir la carte de ${post.name}`} title="Agrandir la carte" onClick={() => action.run(() => api.map(post, 'posts'))}><span className="reference-post-map-tiles" aria-hidden="true">{postPreviewTiles(post).map((tile, index) => <img key={index} src={tile.url} alt="" loading="lazy" decoding="async" referrerPolicy="strict-origin-when-cross-origin" style={{ left: `${tile.left}%`, top: `${tile.top}%` }}/>)}</span>{marker}</button><a className="reference-post-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>;
+}
+
+function PostAssignments({ post, assignments, state, editionId, conflicting, editable, api, action }) {
+  return <details id={`post-assignments-${post.id}`} data-post-assignments={post.id}>
+    <summary>Affectations ({assignments.length})</summary>
+    {assignments.length > 0 && <ul className="reference-post-assignments">{[...assignments].sort((a,b) => `${a.date} ${a.start || ''}`.localeCompare(`${b.date} ${b.start || ''}`)).map(item => {
+      const person = state.volunteers.find(person => person.id === item.volunteerId);
+      return <li key={item.id}><div><strong>{label(person)}</strong><small>{item.date} · {assignmentHours(item)}{item.endDate && item.endDate !== item.date ? ` · Fin le ${item.endDate}` : ''}</small>{item.instructions && <small>{item.instructions}</small>}{conflicting.has(item.id) && <span className="assignment-conflict">Chevauchement</span>}{!participates(person, editionId) && <span className="assignment-conflict">Bénévole à remplacer</span>}</div>
+        {editable && <div className="org-row-actions"><IconButton icon="edit" className="edit-action" data-edit-assignment={item.id} aria-label={`Modifier l’affectation de ${label(person)}`} onClick={() => api.edit('assignments', item)}/><IconButton icon="delete" className="delete-action" data-delete-assignment={item.id} aria-label={`Supprimer l’affectation de ${label(person)}`} disabled={action.busy} onClick={() => { if (confirm('Supprimer cette affectation ? La fiche du bénévole sera conservée.')) action.run(() => api.mutate(next => { next.assignments = next.assignments.filter(entry => entry.id !== item.id); })); }}/></div>}
+      </li>;
+    })}</ul>}
+    {editable && <button type="button" className="assignment-add-button" data-add-to-post={post.id} onClick={() => api.edit('assignments', { postId: post.id, date: post.date || state.editions.find(item => item.id === editionId)?.date || '', start: post.start, endDate: post.endDate, end: post.end })}>Affecter un bénévole</button>}
+  </details>;
+}
+
+export default function PostsPage({ state, editionId, repo, headingActions, api, onNavigate }) {
+  const [query, setQuery] = useState(''), [type, setType] = useState(''), [filter, setFilter] = useState(''), [visibility, setVisibility] = useState(''), [sort, setSort] = useState('asc'), action = usePageAction();
+  const editable = repo.user?.role !== 'viewer', suggestions = reviewRows(state.routeSuggestions || [], editionId), assignments = scoped(state, 'assignments', editionId);
+  useEffect(() => { api.refreshEstimates(); }, [state, editionId]);
+  const pairs = assignments.flatMap(assignment => conflicts(state, assignment).filter(other => assignment.id < other.id || other.editionId !== editionId).map(other => ({ assignment, other })));
+  const conflicting = new Set(pairs.flatMap(({ assignment, other }) => [assignment.id, other.id]));
+  const equipment = post => (post.equipmentNeeds || []).map(need => `${need.quantity || 1} × ${nameOf(state, 'equipmentTypes', need.typeId)}`).join('\n') || post.equipmentNeeded || '—';
+  const all = scoped(state, 'posts', editionId).map(post => { const current = coverage(state, post); return { post, current, status: postStatus(post, current), place: postPlaceName(post, suggestions), assignments: assignments.filter(item => item.postId === post.id) }; });
+  const search = normalize(query);
+  const posts = all.filter(({ post, status, place, assignments }) => (!type || (post.postType || inferPostType(post)) === type) && (!filter || status === filter) && (!visibility || Boolean(post.publicVisible) === (visibility === 'visible')) && (!search || normalize(`${post.number} ${post.name} ${place} ${post.postType || inferPostType(post)} ${equipment(post)} ${post.instructions || ''}`).includes(search) || assignments.some(item => normalize(`${nameOf(state, 'volunteers', item.volunteerId)} ${item.date} ${assignmentHours(item)} ${item.instructions || ''}`).includes(search)))).sort((a,b) => `${a.post.number || ''} ${a.post.name || ''}`.localeCompare(`${b.post.number || ''} ${b.post.name || ''}`, 'fr', { numeric: true }) * (sort === 'asc' ? 1 : -1));
+  const assigned = all.reduce((sum, item) => sum + item.current.assigned, 0), required = all.reduce((sum, item) => sum + item.current.required, 0);
+  const clock = value => `${value.time}${value.dayOffset ? ` (+${value.dayOffset} j)` : ''}`;
+  async function remove(post) {
+    if (assignments.some(item => item.postId === post.id)) throw Error('Supprimez d’abord les affectations liées à ce poste.');
+    if (confirm('Supprimer définitivement ce poste ?')) await api.mutate(next => { next.posts = next.posts.filter(item => item.id !== post.id); });
+  }
+  return <section data-react-feature="posts">
+    {headingActions && createPortal(<div className="post-page-actions">{editable && <button className="post-matching-button" onClick={() => onNavigate('matching')}><ActionIcon name="checksquare"/>Affectation intelligente</button>}<button data-post-open-map onClick={api.closeMap}><ActionIcon name="map"/>Voir la carte</button>{editable && <button className="primary-button" onClick={() => api.edit('posts')}><ActionIcon name="plus"/>Créer un poste</button>}</div>, headingActions)}
+    <PageFeedback action={action}/>{pairs.length > 0 && <section className="planning-conflict-alert" role="alert"><strong>Conflit d’affectation · {pairs.length}</strong><p>Un bénévole ne peut pas être présent à deux endroits sur le même créneau.</p><ul>{pairs.map(({ assignment, other }) => <li key={`${assignment.id}:${other.id}`}><b>{nameOf(state, 'volunteers', assignment.volunteerId)}</b> · {nameOf(state, 'posts', assignment.postId)} ({assignmentHours(assignment)}) et {nameOf(state, 'posts', other.postId)} ({assignmentHours(other)})</li>)}</ul></section>}
+    <section className="reference-post-coverage"><div><h2>{assigned} sur {required} places couvertes</h2><p>{all.filter(item => item.status !== 'complete').length} poste(s) à compléter ou à vérifier.</p></div><div><progress value={assigned} max={required || 1} aria-label="Couverture des postes"/><b>{required ? Math.round(assigned / required * 100) : 0} %</b></div></section>
+    <div className="org-toolbar volunteer-toolbar post-toolbar"><Search value={query} onChange={setQuery} label="Rechercher un poste" placeholder="Poste, lieu ou bénévole…"/><Select id="orgPostTypeFilter" aria-label="Filtrer par type de poste" value={type} onChange={setType} options={ [['', 'Tous les types'], ...postTypes.map(type => [type, type])] }/><Select id="orgFilter" aria-label="Filtrer par état du poste" value={filter} onChange={setFilter} options={ [['', 'Tous les états'], ...Object.entries(POST_STATUS).map(([id, value]) => [id, value.label])] }/><Select id="orgPostVisibilityFilter" aria-label="Filtrer par visibilité" value={visibility} onChange={setVisibility} options={ [['', 'Toute visibilité'], ['visible', 'Visibles'], ['hidden', 'Non visibles']] }/><Select id="orgSort" aria-label="Trier les postes" value={sort} onChange={setSort} options={ [['asc', 'N° croissant'], ['desc', 'N° décroissant']] }/>{editable && <><button id="applyEstimatedSchedules" disabled={action.busy} onClick={() => action.run(api.applySchedules)}>Appliquer les horaires estimés</button>{api.summerMissing() && <button id="loadSummerPosts" disabled={action.busy} onClick={() => action.run(api.loadSummerPosts)}>Charger les 32 besoins Été 2026</button>}</>}</div><p className="org-result-count">{posts.length} poste(s)</p>
+    <div className="reference-post-grid">{posts.map(({ post, current, status, place, assignments }) => {
+      const estimate = api.estimate(post.id), start = estimate ? clock(estimate.start) : post.timeSlots?.[0]?.[0] || post.start || 'À préciser', end = estimate ? clock(estimate.end) : post.timeSlots?.at(-1)?.[1] || post.end || 'À préciser';
+      return <article className="reference-post-card" key={post.id}><header><div><span className="reference-page-tag">POSTE {post.number || '—'}</span><h2>{post.name}</h2><p>{post.postType || inferPostType(post)}</p></div><span className="reference-chip" style={{ background: POST_STATUS[status].color }} title={current.status === 'Horaires à préciser' ? current.status : undefined}>{POST_STATUS[status].label}</span></header>
+        <PostPreview {...{ post, status, api, action }}/><div className="reference-post-meta">{place && <span className="kp-road-name" title="Lieu issu de l’analyse du parcours"><ActionIcon name="pin"/>{place}</span>}<span><ActionIcon name="route"/>{post.courseIds?.map(id => nameOf(state, 'courses', id)).join(' · ') || 'Parcours à préciser'}</span><span><ActionIcon name="clock"/>{start} – {end}</span></div><div className="reference-post-team"><span>Équipe affectée</span><strong>{current.assigned}/{current.required}</strong></div><div className="reference-post-people">{assignments.length ? assignments.slice(0,4).map(item => { const person = state.volunteers.find(person => person.id === item.volunteerId); return <span className="reference-avatar" key={item.id} title={label(person)}>{[person?.firstName, person?.lastName].filter(Boolean).map(part => part[0]).join('')}</span>; }) : <small>Aucun bénévole affecté</small>}</div>
+        <PostAssignments {...{ post, assignments, state, editionId, conflicting, editable, api, action }}/><details><summary>Consignes & matériel</summary><p>{post.instructions || 'Aucune consigne renseignée.'}</p><small>{equipment(post)}</small></details>
+        <footer>
+          {editable && <button data-edit-post={post.id} onClick={() => api.edit('posts', post)}><ActionIcon name="edit"/>Modifier</button>}
+          <IconButton icon="map" data-post-map={coordinates(post) ? post.id : undefined} disabled={!coordinates(post)} aria-label={`Voir ${post.name} sur la carte`} onClick={() => action.run(() => api.map(post, 'posts'))}/>
+          {editable && <>
+            <IconButton icon="eye" className={post.publicVisible ? 'is-visible' : 'is-hidden'} data-toggle-post-visible={post.id} disabled={action.busy} aria-label={`${post.publicVisible ? 'Masquer' : 'Afficher'} ${post.name}`} onClick={() => action.run(() => api.mutate(next => { const item = next.posts.find(item => item.id === post.id); item.publicVisible = !item.publicVisible; }))}/>
+            <IconButton icon="delete" data-delete-post={post.id} disabled={action.busy} aria-label={`Supprimer ${post.name}`} onClick={() => action.run(() => remove(post))}/>
+          </>}
+        </footer>
+      </article>;
+    })}{!posts.length && <article className="reference-empty"><h2>Aucun poste</h2><p>Aucun poste ne correspond à ces filtres.</p></article>}</div>
+  </section>;
+}

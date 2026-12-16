@@ -387,6 +387,13 @@ test('Course page saves timing points, opens a sheet and imports GPX and KML fil
     fireEvent.click(within(sheet).getByRole('button', { name: 'Fermer' }));
     assert.equal(sheet.open, false);
 
+    await act(async () => document.querySelector('[data-nav="customization"]').click());
+    assert.equal(sheet.querySelectorAll('.course-sheet').length, 0);
+    assert.equal(sheet.querySelectorAll('#customizationForm').length, 1);
+    assert.equal(sheet.querySelectorAll('.modal-header').length, 1);
+    await act(async () => document.querySelector('[data-nav="courses"]').click());
+    assert.equal(sheet.childElementCount, 0);
+
     const editionId = state.courses.find(course => course.id === courseId).editionId;
     const importFile = (name, value) => {
       Object.defineProperty(picker, 'files', { value: [{ name, text: async () => value }] });
