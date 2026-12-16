@@ -12,6 +12,38 @@ import { publicState } from '../server/public-state.mjs';
 import { hashPassword } from '../server/passwords.mjs';
 import { seedState } from './helpers.mjs';
 
+test('Candidatures separates requests from the validated team and counts missions by edition', async () => {
+  const state = seedState();
+  const [summer, winter] = state.editions;
+  const volunteer = { id: 'one', firstName: 'Camille', lastName: 'Martin', active: true, editionIds: [summer.id] };
+  state.volunteers = [
+    volunteer,
+    { ...volunteer, id: 'two', editionIds: [winter.id] },
+    { ...volunteer, id: 'three', active: false },
+    { ...volunteer, id: 'four', applicationPending: true, application: { editionId: summer.id } },
+  ];
+  state.assignments = [summer, winter].map(({ id }) => ({ editionId: id, volunteerId: 'one' }));
+  const repo = { request: async () => ({ applications: [
+    { id: 'request', status: 'pending', firstName: 'Emma', lastName: 'Thomas', notes: 'Message privé',
+      availabilitySlots: [{ date: '2027-03-06', start: '08:00', end: '13:30' }] },
+    { id: 'past', status: 'rejected', firstName: 'Paul' },
+  ] }) };
+  try {
+    const screen = render(<Applications repo={repo} state={state} editionId={summer.id}/>);
+    await screen.findByText('06/03/2027 08:00–13:30');
+    for (const title of ['En attente', 'Acceptées', 'Refusées']) {
+      assert.equal(screen.getByText(title, { selector: 'span' }).closest('article').querySelector('strong').textContent, '1');
+    }
+    const table = screen.getByRole('table', { name: 'Dossiers validés' });
+    assert.equal(table.rows.length, 2);
+    assert.ok(within(table).getByText('Affecté · 1 mission(s)'));
+    assert.equal(screen.queryByText('Message privé'), null);
+    const requests = screen.getByText('Demandes à examiner').closest('article');
+    fireEvent.click(within(requests).getByRole('button', { name: 'Fiche' }));
+    assert.ok(within(screen.getByRole('dialog')).getByText('Message privé'));
+  } finally { cleanup(); }
+});
+
 test('Dashboard shows active volunteers and coverage for the selected edition only', async () => {
   const state = seedState();
   const [summer, winter] = state.editions;

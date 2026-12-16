@@ -1,0 +1,134 @@
+import { coordinates, profile, uid } from '../../domain.js';
+import { slotInterval } from '../../lib/participation.mjs';
+
+export const categories = ['Sécurité','Orientation','Surveillance','Ravitaillement','Logistique','Animation','Photographie'];
+export const priorities = ['Haute','Normale','Basse'];
+export const statuses = { pending:'À examiner', accepted:'Validée', rejected:'Refusée', merged:'Fusionnée', archived:'Ancienne analyse' };
+export const checks = ['Emplacement pertinent','Circulation vérifiée','Visibilité','Accessibilité','Autorisations','Consignes','Effectif','Moyens de communication'];
+const nearby = (a,b) => Math.abs(a.lat-b.lat)<.001 && profile([[a.lng,a.lat],[b.lng,b.lat]]).distance<.02;
+export const duplicate = (posts,s) => posts.find(p=>p.editionId===s.editionId && coordinates(p) && nearby(p,s));
+const origin = s => s.origin || {lat:s.lat,lng:s.lng};
+export const isIntersection = s => s.evidence.some(e=>e.branches===3 || e.branches===4);
+
+// Older analyses treated turns and the ends of coincident lines as crossings.
+// Keep their history available, but don't offer unverified points for approval.
+const unverified = s => !isIntersection(s) &&
+  (s.category==='Orientation' || (s.category==='Sécurité' && s.type!=='Franchissement d’eau'));
+export function reviewRows(rows,editionId) {
+  return rows.filter(s=>s.editionId===editionId).map(s=>
+    s.status==='pending' && unverified(s) ? {...s,status:'archived',needsAnalysis:true} : s);
+}
+
+export function reconcile(previous, incoming, editionId, courseIds, sources=[]) {
+  const rows = previous.slice();
+  const found = new Set();
+  const covered = old => old.courseIds.every(id=>courseIds.includes(id));
+  const decided = old => !['pending','archived'].includes(old.status);
+  const missingSource = old => old.evidence.some(e=>['OpenStreetMap','IGN BD TOPO'].some(source=>
+    e.source.startsWith(source) && !sources.includes(source)));
+  // Match decisions first. A legacy draft covering more courses must not hide
+  // a verified crossing when only one of its courses is analysed again.
+  const candidates=previous.filter(s=>s.editionId===editionId && (decided(s) || !unverified(s) || covered(s)))
+    .sort((a,b)=>Number(decided(b))-Number(decided(a)) || Number(unverified(a))-Number(unverified(b)));
+  for (const item of incoming) {
+    const old = candidates.find(old=>!found.has(old.id) &&
+      old.courseIds.some(id=>item.courseIds.includes(id)) &&
+      (nearby(origin(old),item) || nearby(old,item)) &&
+      ((isIntersection(old) && isIntersection(item)) ||
+        old.evidence.some(a=>a.type!=='Virage marqué' && item.evidence.some(b=>a.type===b.type))));
+    if (!old) {
+      rows.push(item);
+      continue;
+    }
+    found.add(old.id);
+    if (!covered(old)) continue;
+    const index=previous.indexOf(old);
+    // Preserve the organizer's decision, notes, location and staff on recheck.
+    if (unverified(old) && isIntersection(item) && (old.status==='rejected' || (old.edited && !decided(old)))) {
+      rows[index]={...old,type:item.type,category:item.category,evidence:item.evidence,confidence:item.confidence,
+        status:old.status==='archived'?'pending':old.status};
+      continue;
+    }
+    if (decided(old) || old.edited || missingSource(old)) continue;
+    rows[index]={...item,id:old.id};
+  }
+  for (const [index,old] of previous.entries()) {
+    if (old.editionId===editionId && old.status==='pending' && covered(old) && !found.has(old.id) &&
+        (!old.edited || unverified(old)) && !missingSource(old)) rows[index]={...old,status:'archived'};
+  }
+  return rows;
+}
+
+export function mergeSuggestions(rows, selection, timing) {
+  const [first,...rest]=selection;
+  if (!isIntersection(first) && rest.some(isIntersection)) throw Error('Sélectionnez le croisement en premier pour y placer le poste commun.');
+  const main=[...selection].sort((a,b)=>Number(isIntersection(b))-Number(isIntersection(a)) ||
+    priorities.indexOf(a.priority)-priorities.indexOf(b.priority))[0];
+  const evidence=selection.flatMap(s=>s.evidence);
+  const merged={...first,...timing,edited:true,evidence,category:main.category,type:main.type,priority:main.priority,
+    confidence:main.confidence,checks:[],instructions:selection.map(s=>s.instructions).filter(Boolean).join('\n'),
+    notes:selection.map(s=>s.notes).filter(Boolean).join('\n'),
+    required:Math.max(...selection.map(s=>s.required), (main.category==='Sécurité'?2:1)+Math.max(1,...timing.overlaps.map(o=>o.count))-1)};
+  return rows.map(s=>s.id===first.id ? merged : rest.some(r=>s.id===r.id) ? {...s,status:'merged',mergedInto:first.id} : s);
+}
+
+export function validateDraft(s) {
+  if (!coordinates(s) || !Number.isSafeInteger(s.required) || s.required<1) throw Error('Vérifiez les coordonnées et l’effectif.');
+  for (const [i,slot] of s.slots.entries()) {
+    if (!slotInterval(slot) || (i && slotInterval(s.slots[i-1])[1]>slotInterval(slot)[0]))
+      throw Error('Vérifiez les dates et les horaires. Les créneaux doivent être ordonnés et sans chevauchement.');
+  }
+}
+
+function creationIssue(state,posts,s) {
+  if (unverified(s)) return 'Croisement à recalculer. Relancez l’analyse.';
+  try { validateDraft(s); } catch (error) { return error.message; }
+  if (s.courseIds.some(id=>!state.courses.some(c=>c.id===id && c.editionId===s.editionId))) return 'Parcours supprimé. Relancez l’analyse.';
+  const existing=duplicate(posts,s);
+  if (existing) return 'Poste à moins de 20 m · '+existing.number+' · '+existing.name+'. Vérifiez ou déplacez la suggestion.';
+  if (s.slots.length>1 && s.slots.some(t=>t.date!==s.slots[0].date || (t.endDate || t.date)!==t.date))
+    return 'Pour un poste sur plusieurs jours, regroupez les horaires en une plage de présence continue.';
+  return '';
+}
+
+// Preview the exact batch in the same order used by acceptSuggestions, including
+// conflicts between two suggestions in the batch. No id allocation or writes.
+export function previewBatch(state,editionId,ids) {
+  const selected=new Set(ids), posts=state.posts.slice(), eligible=[], skipped=[];
+  for (const s of state.routeSuggestions || []) {
+    if (s.editionId!==editionId || s.status!=='pending' || !selected.has(s.id)) continue;
+    const reason=creationIssue(state,posts,s);
+    if (reason) skipped.push({item:s,reason});
+    else {
+      eligible.push(s);
+      posts.push({...s,number:'même sélection',name:s.type});
+    }
+  }
+  return {eligible,skipped};
+}
+
+// Create the posts and record the decisions in a single revision, or leave everything unchanged.
+export function acceptSuggestions(state, editionId, selected) {
+  const posts=state.posts.slice(), numbers=new Set(posts.filter(p=>p.editionId===editionId).map(p=>String(p.number)));
+  let number=1;
+  const routeSuggestions=state.routeSuggestions.map(s=>{
+    if (s.editionId!==editionId || s.status!=='pending' || !selected.includes(s.id)) return s;
+    const reason=creationIssue(state,posts,s);
+    if (reason) throw Error(reason);
+    while (numbers.has(String(number))) number++;
+    const first=s.slots[0],last=s.slots.at(-1);
+    const post={ id:uid(), editionId, number:String(number++), name:s.type, required:s.required, courseIds:s.courseIds,
+      lat:s.lat,lng:s.lng,publicVisible:false,instructions:s.instructions || '',category:s.category,
+      priority:s.priority==='Haute'?'critical':'normal',
+      postType:isIntersection(s)?'Commissaire':s.category==='Sécurité'?'Surveillance':s.category };
+    if (first) {
+      Object.assign(post,{date:first.date,start:first.start,endDate:last.endDate || last.date,end:last.end});
+      if (s.slots.length>1) {
+        post.timeSlots=s.slots.map(t=>[t.start,t.end]);
+      }
+    }
+    posts.push(post);
+    return {...s,status:'accepted',postId:post.id};
+  });
+  return {...state,posts,routeSuggestions};
+}

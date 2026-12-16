@@ -867,41 +867,95 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
   #orgSidebarToggle { display: none; }
 }
 
-/* Sélecteur des parcours ------------------------------------------------ */
-#missionDialog.course-picker-dialog { width: min(760px, calc(100vw - 40px)); max-height: min(780px, calc(100dvh - 40px)); padding: 0; overflow: hidden; border-color: rgba(24, 24, 24, .16) !important; border-radius: 22px !important; background: #fbfaff; }
-.course-picker-header { position: relative; padding: 28px 32px 24px; color: var(--gt-black); background: var(--gt-yellow); border-bottom: var(--gt-outline); }
-.course-picker-header .course-picker-eyebrow { color: inherit; font-size: 11px; font-weight: 850; letter-spacing: .12em; }
-.course-picker-header h2 { margin: 7px 46px 7px 0; font: 400 30px/1.1 var(--gt-display); letter-spacing: -.04em; }
-.course-picker-header p { margin: 0; font-size: 14px; line-height: 1.5; }
-#missionDialog .course-picker-close { position: absolute; z-index: 2; top: 19px; right: 20px; display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: var(--gt-outline); border-radius: 10px; background: var(--gt-paper); color: var(--gt-black); font-size: 24px; line-height: 1; }
-.course-picker-list { display: grid; gap: 16px; max-height: min(470px, calc(100dvh - 315px)); overflow: auto; padding: 20px 24px; background: var(--gt-paper); }
-.course-picker-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 17px; overflow: hidden; border: var(--gt-outline); border-radius: 13px; background: #fff; box-shadow: 4px 4px 0 var(--course-color); }
-.course-picker-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 4px; background: var(--course-color); }
-.course-picker-visibility { display: flex !important; min-width: 0; flex-direction: row !important; align-items: center; gap: 12px; cursor: pointer; }
-.course-picker-visibility input { position: absolute; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: -1px; clip-path: inset(50%); }
-.course-picker-switch { position: relative; flex: 0 0 38px; width: 38px; height: 23px; border-radius: 999px; background: #dedbd1; transition: background .18s ease; }
-.course-picker-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(24, 24, 24, .2); transition: transform .18s ease; }
-.course-picker-visibility input:checked + .course-picker-switch { background: var(--course-color); }.course-picker-visibility input:checked + .course-picker-switch::after { transform: translateX(15px); }
-.course-picker-visibility input:focus-visible + .course-picker-switch { outline: 3px solid rgba(24, 24, 24, .32); outline-offset: 3px; }
-.course-picker-visibility b { display: block; overflow: hidden; color: var(--gt-ink); font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }.course-picker-visibility small { display: block; margin-top: 3px; color: var(--gt-muted); font-size: 11px; font-weight: 600; }
-#missionDialog .course-picker-profile { align-self: center; min-height: 38px; padding: 8px 11px; border-color: #dedbd1; border-radius: 10px; background: #f6f4ed; color: var(--gt-indigo); font-size: 12px; font-weight: 800; }.course-picker-profile span:last-child { margin-left: 8px; font-size: 16px; }.course-picker-profile:hover { border-color: #dedbd1 !important; background: #f6f4ed !important; }
-.course-picker-metrics { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 2px; }.course-picker-metrics span { min-width: 0; padding: 8px 10px; border-radius: 9px; background: #f8f6fb; }.course-picker-metrics b { display: block; overflow: hidden; color: var(--gt-ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }.course-picker-metrics small { display: block; margin-top: 2px; color: var(--gt-muted); font-size: 9px; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; }
-.course-picker-footer { display: flex; justify-content: space-between; gap: 15px; padding: 14px 24px 16px; border-top: 1px solid #f6f4ed; background: #fff; color: var(--gt-muted); font-size: 11px; }.course-picker-footer span:first-child { color: var(--gt-indigo); font-weight: 800; }.course-picker-empty { margin: 10px 0; padding: 24px; border: 1px dashed #dedbd1; border-radius: 14px; color: var(--gt-muted); text-align: center; }
-
-@media (max-width: 560px) {
-  #missionDialog.course-picker-dialog { width: min(100vw - 20px, 720px); max-height: calc(100dvh - 20px); border-radius: 19px !important; }
-  .course-picker-header { padding: 24px 20px 21px; }.course-picker-header h2 { font-size: 26px; }.course-picker-list { max-height: none; padding: 14px; }.course-picker-card { gap: 10px; padding: 14px; }.course-picker-profile { font-size: 0 !important; }.course-picker-profile span:last-child { margin: 0; font-size: 19px; }.course-picker-footer { flex-direction: column; gap: 4px; padding: 13px 16px; }.course-picker-metrics { gap: 6px; }.course-picker-metrics span { padding: 7px; }
+/* Parcours et profils */
+#coursePicker, #missionDialog .course-picker-profile {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; padding: 8px 14px; cursor: pointer;
+  border: 1.5px solid var(--gt-black); border-radius: 11px;
+  background: var(--gt-black); color: var(--gt-cream);
+  box-shadow: 3px 3px 0 var(--gt-pink); font: 900 14px/1.2 var(--gt-display);
 }
+#coursePicker { background: var(--gt-yellow); color: var(--gt-black); box-shadow: var(--gt-shadow-sm); }
+#coursePicker svg, .course-picker-dialog svg { width: 19px; height: 19px; flex: none; }
+#missionDialog.course-picker-dialog[open] {
+  display: flex; flex-direction: column; padding: 0; overflow: hidden;
+  width: min(660px, calc(100vw - 42px)); max-height: min(810px, calc(100dvh - 48px));
+  background: var(--gt-paper); box-shadow: 6px 6px var(--gt-black);
+}
+#missionDialog.course-picker-dialog::backdrop { background: #15151570; }
+.course-picker-header, .profile-header {
+  position: relative; flex: none; padding: 20px 70px 18px 24px;
+  background: var(--gt-yellow); color: var(--gt-black); border-bottom: 1.5px solid var(--gt-black);
+}
+.course-picker-header .course-picker-eyebrow {
+  display: flex; align-items: center; gap: 8px; color: inherit;
+  font: 800 11px/1.3 var(--gt-body); text-transform: uppercase; letter-spacing: .08em; overflow-wrap: anywhere;
+}
+.course-picker-header h2 { margin: 6px 0 0; font: 900 29px/1.1 var(--gt-display); letter-spacing: -.035em; }
+#missionDialog .course-picker-close, #profileClose {
+  position: absolute; z-index: 2; top: 14px; right: 14px; display: grid; place-items: center;
+  width: 42px; height: 42px; padding: 0; border: 1.5px solid var(--gt-black); border-radius: 50%;
+  color: var(--gt-black); background: var(--gt-cream); font: 800 25px/1 var(--gt-display); cursor: pointer;
+}
+#missionDialog.course-picker-dialog button:hover, #profileClose:hover, #coursePicker:hover {
+  background: var(--gt-mint) !important; color: var(--gt-black) !important; border-color: var(--gt-black) !important;
+}
+.course-picker-list {
+  display: grid; grid-auto-rows: max-content; align-content: start; gap: 16px;
+  min-height: 0; padding: 20px 24px 24px; overflow-y: auto; overscroll-behavior: contain; background: var(--gt-canvas);
+}
+.course-picker-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; min-width: 0; padding: 16px 18px;
+  border: var(--gt-outline); border-radius: 15px; background: var(--gt-card); box-shadow: 4px 4px 0 var(--course-color);
+}
+#missionDialog .course-picker-visibility { flex-direction: row; align-items: center; gap: 12px; min-width: 0; cursor: pointer; }
+#missionDialog .course-picker-visibility input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); }
+.course-picker-switch { position: relative; flex: 0 0 42px; height: 25px; background: #dedbd1; border: 1.5px solid var(--gt-black); border-radius: 20px; }
+.course-picker-switch::after {
+  content: ""; position: absolute; top: 50%; left: 3px; width: 17px; height: 17px;
+  background: var(--gt-cream); border: 1.5px solid var(--gt-black); border-radius: 50%; transform: translateY(-50%);
+}
+.course-picker-visibility input:checked + .course-picker-switch { background: var(--course-color); }
+.course-picker-visibility input:checked + .course-picker-switch::after { left: auto; right: 3px; }
+.course-picker-visibility input:focus-visible + .course-picker-switch { outline: 3px solid var(--gt-focus); outline-offset: 3px; }
+.course-picker-visibility b { display: block; font: 900 18px/1.15 var(--gt-display); overflow-wrap: anywhere; }
+.course-picker-visibility small, .course-picker-metrics small { display: block; color: var(--gt-muted); font: 500 11px/1.5 var(--gt-body); }
+.course-picker-metrics { grid-column: 1/-1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding-top: 12px; border-top: 1px solid var(--gt-line); }
+.course-picker-metrics span + span { padding-left: 14px; border-left: 1px solid var(--gt-line); }
+.course-picker-metrics b { font: 900 17px/1.3 var(--gt-display); font-variant-numeric: tabular-nums; }
+.course-picker-footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 24px; border-top: var(--gt-outline); color: var(--gt-muted); font-size: 12px; }
+.course-picker-footer [role=status] { padding: 5px 10px; background: var(--gt-mint); color: var(--gt-black); border: 1px solid var(--gt-black); border-radius: 20px; font-weight: 800; }
+.course-picker-empty { text-align: center; color: var(--gt-muted); }
 
-/* Profil altimétrique sur la carte -------------------------------------- */
-#interactiveProfile { width: min(680px, calc(100% - 30px)); padding: 0; overflow: hidden; border: 1px solid rgba(24, 24, 24, .16); border-radius: 18px; background: rgba(255, 255, 255, .97); color: var(--gt-ink); box-shadow: 0 18px 48px rgba(24, 24, 24, .24); backdrop-filter: blur(16px); }
-#profileClose { position: absolute; z-index: 2; top: 12px; right: 12px; display: grid; width: 34px; height: 34px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 23px; line-height: 1; cursor: pointer; }
-.profile-header { padding: 19px 58px 17px 20px; color: #fff; background: linear-gradient(124deg, #24231e, #665000 65%, #665000); }.profile-header > span, .profile-position span, .profile-timings > span, .profile-empty > span { display: block; color: #f6f4ed; font-size: 9px; font-weight: 850; letter-spacing: .13em; }.profile-header strong { display: block; overflow: hidden; margin-top: 6px; color: #fff; font-size: 19px; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
-.profile-summary { display: flex; gap: 7px; margin-top: 14px; }.profile-summary b { padding: 6px 8px; border: 1px solid rgba(255,255,255,.14); border-radius: 8px; background: rgba(24, 24, 24, .18); color: #fff; font-size: 13px; }.profile-summary small { color: rgba(255,255,255,.69); font-size: 9px; font-weight: 700; }
-.profile-chart { position: relative; padding: 12px 20px 3px; background: linear-gradient(180deg, #fcfbff, #f6f4ed); }.profile-chart svg { display: block; width: 100%; height: 116px; }.profile-estimate { display: block; margin-bottom: 3px; color: var(--gt-muted); font-size: 10px; }.profile-chart polygon { fill: rgba(24, 24, 24, .13); }.profile-chart polyline { stroke-width: 3; filter: drop-shadow(0 3px 3px rgba(24, 24, 24, .14)); }.profile-chart line { stroke: var(--gt-magenta); stroke-width: 2; }
-.profile-position { display: grid; gap: 9px; padding: 13px 20px 15px; border-top: 1px solid #f6f4ed; background: #fff; }.profile-position > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }.profile-position span, .profile-timings > span { color: var(--gt-muted); }.profile-position output { color: var(--gt-indigo); font-size: 13px; font-weight: 850; }.profile-position input { width: 100%; accent-color: var(--gt-magenta); cursor: ew-resize; }
-.profile-timings { padding: 13px 20px 17px; border-top: 1px solid #f6f4ed; background: #faf8fe; }.profile-timings > span { margin-bottom: 8px; }.profile-timings > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }.profile-timings div div { padding: 9px 10px; border: 1px solid #f6f4ed; border-radius: 10px; background: #fff; }.profile-timings small { display: block; color: var(--gt-muted); font-size: 10px; }.profile-timings b { display: block; margin-top: 3px; color: var(--gt-indigo); font-size: 16px; }.profile-missing-time { margin: 0; padding: 12px 20px 16px; border-top: 1px solid #f6f4ed; background: #faf8fe; color: var(--gt-muted); font-size: 11px; line-height: 1.45; }
-.profile-no-elevation, .profile-empty { padding: 18px 20px; background: #faf8fe; color: var(--gt-muted); font-size: 12px; line-height: 1.5; }.profile-no-elevation p, .profile-empty p { margin: 0 0 11px; }.profile-no-elevation button { border: 0; border-radius: 9px; background: var(--gt-gradient); color: #fff; font-weight: 750; }.profile-empty { padding: 26px 20px; }.profile-empty strong { display: block; margin: 7px 0; color: var(--gt-ink); font-size: 18px; }
+/* Profil altimétrique */
+#interactiveProfile {
+  width: min(620px, calc(100% - 36px)); max-height: calc(100% - 120px); overflow: auto; padding: 0;
+  color: var(--gt-ink); background: var(--gt-paper); border: var(--gt-outline); border-radius: 18px; box-shadow: 5px 5px var(--gt-black);
+}
+.profile-header { padding: 16px 62px 14px 18px; background: var(--gt-mint); }
+.profile-header > span, .profile-position span, .profile-timings > span, .profile-empty > span { display: block; font: 800 10px/1.4 var(--gt-body); letter-spacing: .09em; }
+#interactiveProfile strong { margin: 4px 0; font: 900 21px/1.2 var(--gt-display); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.profile-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.profile-summary b { padding: 4px 8px; border: 1px solid var(--gt-black); border-radius: 8px; background: var(--gt-cream); font: 900 14px/1.3 var(--gt-display); }
+.profile-chart { padding: 12px 18px 0; }
+#interactiveProfile #courseGraph { display: block; width: 100%; height: clamp(72px,12dvh,116px); cursor: crosshair; }
+.profile-chart polygon { fill: color-mix(in srgb, var(--course-color) 65%, var(--gt-ink)); fill-opacity: .22; }
+.profile-chart polyline { stroke: color-mix(in srgb, var(--course-color) 60%, var(--gt-ink)); stroke-width: 3; stroke-linejoin: round; }
+.profile-chart line { stroke: var(--gt-ink); stroke-width: 2; }
+.profile-position, .profile-timings { padding: 12px 18px; border-top: 1px solid var(--gt-line); }
+.profile-position > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
+#interactiveProfile output { font: 900 15px/1.25 var(--gt-display); }
+.profile-position input { margin: 8px 0 0; accent-color: var(--gt-ink); cursor: ew-resize; }
+.profile-timings { background: var(--gt-soft); }
+.profile-timings > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.profile-timings div div { padding: 7px 10px; border: var(--gt-outline); border-radius: 10px; background: var(--gt-card); }
+.profile-timings small { color: var(--gt-muted); font-size: 11px; }
+.profile-timings b { display: block; font: 900 17px/1.3 var(--gt-display); }
+.profile-missing-time, .profile-no-elevation, .profile-empty, .profile-estimate { margin: 0; padding: 12px 18px; color: var(--gt-muted); font-size: 12px; line-height: 1.5; }
+.profile-empty { padding-right: 64px; color: var(--gt-ink); }
+.profile-estimate { padding: 0; }
+.profile-no-elevation p { margin: 0 0 8px; }
+#estimateProfile { padding: 9px 12px; border: 1.5px solid var(--gt-black); border-radius: 9px; background: var(--gt-yellow); color: var(--gt-black); font-weight: 800; }
 
 /* Vue simultanée des premiers coureurs --------------------------------- */
 .live-leaders { margin: 20px 0; overflow: hidden; border: 1px solid #dedbd1; border-radius: 17px; background: #fff; box-shadow: var(--gt-shadow-sm); }.live-leaders > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; background: #f7f4fc; }.live-leaders h2 { margin: 4px 0 0; color: var(--gt-ink); font-size: 17px; }.live-leaders > header > span { padding: 5px 8px; border-radius: 999px; background: #f6f4ed; color: var(--gt-indigo); font-size: 11px; font-weight: 800; }
@@ -1011,11 +1065,6 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
   #liveTrafficPanel .live-map-dashboard, #liveTrafficPanel .live-map-exit { min-height: 44px; font-size: 13px; }
   #liveTrafficPanel .live-map-time-controls button { min-height: 44px; font-size: 13px; }
   .drawing-toolbar { bottom: calc(85px + env(safe-area-inset-bottom)); }
-  #missionDialog.course-picker-dialog[open] { display: flex; flex-direction: column; width: 100vw; height: min(85dvh, 760px); max-height: 85dvh; margin: auto 0 0; border: 0 !important; border-radius: 23px 23px 0 0 !important; }
-  .course-picker-header { padding: 21px 20px 18px; }
-  .course-picker-header h2 { font-size: 24px; }
-  .course-picker-list { flex: 1 1 auto; max-height: none; min-height: 0; overflow-y: auto; }
-  .course-picker-footer { flex: 0 0 auto; }
 }
 @media (max-width: 360px) {
   .topbar-brand img { width: 76px; }

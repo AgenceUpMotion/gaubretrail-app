@@ -59,10 +59,11 @@ export function mountFlight(map,library,org) {
   const get=id=>document.getElementById(id);
   const openButton=get('flyOpen'), dock=get('flight'), select=get('flyCourse'), play=get('flyPlay'), slider=get('flySlider');
   let track=null,km=0,frame=0,last=0,marker=null,bearing=null,generation=0,key='',points=[],estimates=[];
-  const bindings=new AbortController();
+  const bindings=new window.AbortController();
   const on=(id,type,fn)=>get(id).addEventListener(type,fn,{signal:bindings.signal});
   function stop(){
-    cancelAnimationFrame(frame);frame=0;last=0;
+    if(frame)cancelAnimationFrame(frame);
+    frame=0;last=0;
     play.textContent='▶ Lecture';play.setAttribute('aria-pressed','false');
   }
   function update(){
@@ -139,7 +140,7 @@ export function mountFlight(map,library,org) {
     }catch{if(id===generation)get('flightProgress').textContent='Trace indisponible';}
   }
   function refresh(){
-    const courses=org.visibleCourses().filter(c=>c.geojson||c.source);
+    const courses=openButton.disabled?[]:org.visibleCourses().filter(c=>c.geojson||c.source);
     openButton.hidden=!courses.length;
     if(!courses.length){closePlayer();return;}
     if(dock.hidden)return;
@@ -147,7 +148,7 @@ export function mountFlight(map,library,org) {
     if(key===newKey)return;
     key=newKey;
     const selected=select.value;
-    select.replaceChildren(...courses.map(c=>new Option(c.name,c.id)));
+    select.replaceChildren(...courses.map(c=>new window.Option(c.name,c.id)));
     if(courses.some(c=>c.id===selected))select.value=selected;
     void load();
   }

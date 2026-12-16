@@ -10,6 +10,7 @@ import { publicState } from './public-state.mjs';
 import { applicationPayload, legacyApplications, reviewState } from './applications.mjs';
 import { HttpError } from './errors.mjs';
 import { stampRaceOperations } from './race-operations.mjs';
+import { analyzeRoutes } from './route-analysis.mjs';
 
 const COOKIE = 'gaubretrail_session';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
@@ -109,6 +110,14 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         return json(await personalMission(db,key,reply));
       }
       if (!user) throw new HttpError(401, 'Connexion administrateur nécessaire.');
+      if (route==='route-analysis' && method==='POST') {
+        if (!['admin','organizer'].includes(user.role)) throw new HttpError(403,'Accès organisateur nécessaire.');
+        const input = await readJson(request,8192);
+        await db.consumeRateLimit('route-analysis:'+user.id, input?.position ? 40 : 10, 60000);
+        const document = await db.read();
+        if (revisionOf(input?.revision)!==document.revision) throw new HttpError(409,'Les parcours ont changé. Rechargez la page.');
+        return json(await analyzeRoutes(document.state,input,traceForCourse,env));
+      }
       if(route==='course-trace' && method==='GET'){
         const {state}=await db.read();
         const course=state.courses.find(item=>item.editionId===url.searchParams.get('editionId') && item.id===url.searchParams.get('courseId'));

@@ -48,7 +48,7 @@ export function badgePosition(x,y,occupied,width,height){
 
 // Screen-space paint avoids the shared WebGL depth buffer. MapLibre projects
 // each original coordinate with the current terrain, pitch and exaggeration.
-export function mountKilometers(map,read){
+export function mountKilometers(map,read,paintBoard){
   const canvas=document.createElement('canvas');
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   canvas.setAttribute('aria-hidden','true');
@@ -62,6 +62,7 @@ export function mountKilometers(map,read){
       ctx.setTransform(scale,0,0,scale,0,0);
     }
     ctx.clearRect(0,0,w,h);
+    paintBoard?.(ctx,w,h);
     const step=markerStep(map.getZoom()),badges=[];
     for(const {geometry,properties:{km,color}} of read()){
       if(km%step)continue;

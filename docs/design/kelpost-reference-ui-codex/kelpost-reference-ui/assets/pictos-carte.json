@@ -1,0 +1,58 @@
+{
+  "depart": {
+    "label": "Départ",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FCFE47\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><g stroke=\"#151515\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 46V16\" fill=\"none\"/><path d=\"M22 16Q32 10 43 16L43 32Q32 26 22 32Z\" fill=\"#FFF7E8\"/><path d=\"M34 20L40 24L34 28Z\" fill=\"#151515\" stroke-width=\"1.7\"/><path d=\"M13 18L9 15M14 25H9M47 11L50 7\" fill=\"none\" stroke-width=\"2.3\"/></g></svg>"
+  },
+  "arrivee": {
+    "label": "Arrivée",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><g stroke=\"#151515\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13 48V19Q13 15 18 15H46Q51 15 51 20V48\" fill=\"none\" stroke-width=\"5.5\"/><path d=\"M13 19Q13 15 18 15H46Q51 15 51 20V31H13Z\" fill=\"#FA65A5\"/><path d=\"M15 17H23V24H15ZM23 24H31V31H23ZM31 17H39V24H31ZM39 24H47V31H39Z\" fill=\"#151515\" stroke=\"none\"/><path d=\"M11 48H17M47 48H53\" fill=\"none\" stroke-width=\"3\"/><path d=\"M25 42L30 47L40 37\" fill=\"none\" stroke-width=\"3.7\"/></g></svg>"
+  },
+  "kilometre": {
+    "label": "Borne km",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FCFE47\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><g stroke=\"#151515\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"12\" y=\"12\" width=\"40\" height=\"40\" rx=\"8\" fill=\"#FFF7E8\"/><text x=\"32\" y=\"35\" text-anchor=\"middle\" fill=\"#151515\" stroke=\"none\" font-family=\"Arial, sans-serif\" font-size=\"23\" font-weight=\"900\">8</text><text x=\"32\" y=\"46\" text-anchor=\"middle\" fill=\"#151515\" stroke=\"none\" font-family=\"Arial, sans-serif\" font-size=\"9\" font-weight=\"900\" letter-spacing=\"1\">KM</text></g></svg>"
+  },
+  "benevole": {
+    "label": "Bénévole",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#91E0C3\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><g stroke=\"#151515\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M23 15L13 20L11 48Q21 53 32 51Q43 53 53 48L51 20L41 15L36 24H28Z\" fill=\"#FA65A5\"/><path d=\"M23 15L28 24L32 32L36 24L41 15L37 13H27Z\" fill=\"#FFF7E8\"/><path d=\"M32 31V51\" fill=\"none\"/><path d=\"M13 35L29 37V44L12 42ZM35 37L51 35L52 42L35 44Z\" fill=\"#FFF7E8\" stroke-width=\"1.4\"/><path d=\"M45 10L47 6M51 12L55 9\" fill=\"none\" stroke-width=\"2.3\"/></g></svg>"
+  },
+  "ravito": {
+    "label": "Ravitaillement",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FA65A5\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><g stroke=\"#151515\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 24H29L27 47Q21 51 16 47Z\" fill=\"#FFF7E8\"/><path d=\"M12 24H31M17 33H27\" fill=\"none\"/><path d=\"M38 12H47V19L51 24V46Q51 49 48 49H37Q34 49 34 46V24L38 19Z\" fill=\"#91E0C3\"/><rect x=\"37\" y=\"9\" width=\"11\" height=\"6\" rx=\"2\" fill=\"#FFF7E8\"/><path d=\"M34 30H51V40H34Z\" fill=\"#FFF7E8\" stroke-width=\"2\"/><path d=\"M43 32L40 36L44 36L42 39\" fill=\"none\" stroke-width=\"1.7\"/></g></svg>"
+  },
+  "secours": {
+    "label": "Secours",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FA65A5\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><path d=\"M26 17H38V27H48V39H38V49H26V39H16V27H26Z\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"3\" stroke-linejoin=\"round\"/></svg>"
+  },
+  "parking": {
+    "label": "Parking",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#91E0C3\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><path d=\"M24 49V16h10a11 11 0 0 1 0 22H24M25 25h8a3.5 3.5 0 0 1 0 7h-8\" fill=\"none\" stroke=\"#151515\" stroke-width=\"5\" stroke-linecap=\"round\"/></svg>"
+  },
+  "camera": {
+    "label": "Photographe",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FA65A5\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><rect x=\"13\" y=\"23\" width=\"38\" height=\"25\" rx=\"4\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"3\"/><path d=\"M23 23l4-7h10l4 7\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"3\"/><circle cx=\"32\" cy=\"35\" r=\"8\" fill=\"#91E0C3\" stroke=\"#151515\" stroke-width=\"3\"/></svg>"
+  },
+  "wc": {
+    "label": "Toilettes",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#91E0C3\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><path d=\"M17 16h30v34H17z\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"3\"/><path d=\"M21 27l3 13 3-8 3 8 3-13M44 28q-8-4-8 7t8 5\" fill=\"none\" stroke=\"#151515\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+  },
+  "balisage": {
+    "label": "Balisage",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FCFE47\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><path d=\"M15 22h25v-6l12 15-12 15v-6H15z\" fill=\"#FA65A5\" stroke=\"#151515\" stroke-width=\"3.5\" stroke-linejoin=\"round\"/></svg>"
+  },
+  "danger": {
+    "label": "Danger à vérifier",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FCFE47\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><path d=\"M32 13L49 46H15Z\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"3.5\" stroke-linejoin=\"round\"/><path d=\"M32 25v10M32 40v1\" stroke=\"#151515\" stroke-width=\"4\" stroke-linecap=\"round\"/></svg>"
+  },
+  "barriere": {
+    "label": "Barrière horaire",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FA65A5\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><circle cx=\"32\" cy=\"32\" r=\"18\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"3.5\"/><path d=\"M32 20v13l9 5\" stroke=\"#151515\" stroke-width=\"4\" stroke-linecap=\"round\"/></svg>"
+  },
+  "pc": {
+    "label": "PC course",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#91E0C3\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><rect x=\"18\" y=\"18\" width=\"28\" height=\"32\" rx=\"5\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"3\"/><path d=\"M39 18V10M24 27h16M24 33h16M24 40h8\" stroke=\"#151515\" stroke-width=\"3\" stroke-linecap=\"round\"/></svg>"
+  },
+  "incident": {
+    "label": "Incident",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 76\" aria-hidden=\"true\"><path d=\"M32 72C27 66 8 48 5 35C0 16 13 3 32 3C51 3 64 16 59 35C56 48 37 66 32 72Z\" fill=\"#FA65A5\" stroke=\"#151515\" stroke-width=\"4.2\" stroke-linejoin=\"round\"/><path d=\"M20 45h24l-4-8V28a8 8 0 0 0-16 0v9Z\" fill=\"#FFF7E8\" stroke=\"#151515\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M28 50h8M14 18l5 4M50 18l-5 4M32 10v6\" stroke=\"#151515\" stroke-width=\"3\" stroke-linecap=\"round\"/></svg>"
+  }
+}

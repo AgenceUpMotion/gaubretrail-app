@@ -24,6 +24,8 @@ import './controls.css';
 import './timeline.css';
 import './overview.css';
 import './volunteer-directory.css';
+import './applications.css';
+import './planning.css';
 
 export const metadata = {
   icons: { icon: '/assets/kelpost-favicon.svg' },

@@ -7,7 +7,7 @@ import { startPortal } from '../portal.js';
 import { seedState, testTrace } from './helpers.mjs';
 import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from '../map/live-markers.js';
 
-test('Customization saves brand colors and updates the shared visual theme', async () => {
+test('Customization saves branding and terrain options independently and updates the map', async () => {
   history.replaceState(null, '', '/?admin=1');
   const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
   document.body.innerHTML = markup;
@@ -41,6 +41,43 @@ test('Customization saves brand colors and updates the shared visual theme', asy
     assert.equal(document.documentElement.style.getPropertyValue('--gt-indigo'), '#1255aa');
     assert.equal(document.documentElement.style.getPropertyValue('--gt-magenta'), '#ee6600');
     assert.ok(document.querySelector('[data-brand-logo]').src.startsWith('data:image/png;base64,'));
+    const get = id => document.getElementById(id);
+    const terrain = () => get('terrainSettings').elements;
+    assert.ok(terrain().enabled.checked && terrain().flight.checked);
+    fireEvent.click(terrain().flight);
+    fireEvent.click(terrain().trees);
+    fireEvent.submit(get('terrainSettings'));
+    await waitFor(() => assert.ok(get('flyOpen').disabled));
+    assert.equal(state.settings.terrainOptions.flight, false);
+    assert.equal(state.settings.branding.primaryColor, '#1255aa');
+    assert.ok(!get('treesToggle').checked && get('treesToggle').closest('label').hidden);
+    assert.equal(get('terrainOptions').hidden, false);
+    fireEvent.click(terrain().enabled);
+    fireEvent.submit(get('terrainSettings'));
+    await waitFor(() => assert.ok(get('terrainOptions').hidden));
+    assert.equal(get('terrainToggle').checked, false);
+    assert.ok(get('courseBoard').disabled && get('staffToggle').checked);
+    fireEvent.click(terrain().enabled);
+    fireEvent.submit(get('terrainSettings'));
+    await waitFor(() => assert.ok(get('terrainToggle').checked));
+    assert.ok(get('flyOpen').disabled && !terrain().trees.checked);
+    assert.equal(get('terrainOptions').hidden, false);
+
+    fireEvent.click(get('coursePicker'));
+    const picker = get('missionDialog');
+    assert.equal(picker.getAttribute('aria-labelledby'), 'coursePickerTitle');
+    const check = picker.querySelector('[data-course-check]');
+    const before = picker.querySelector('[role="status"]').textContent;
+    fireEvent.click(check);
+    assert.notEqual(picker.querySelector('[role="status"]').textContent, before);
+    fireEvent.click(picker.querySelector('[data-course-profile]'));
+    await waitFor(() => assert.ok(get('courseGraph')));
+    assert.equal(picker.open, false);
+    assert.ok(!get('interactiveProfile').hidden);
+    fireEvent.input(get('profileCursor'), {target:{value:get('profileCursor').max}});
+    assert.equal(get('profileLine').getAttribute('x1'), '600');
+    fireEvent.click(get('profileClose'));
+    assert.ok(get('interactiveProfile').hidden);
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.FileReader = originalFileReader;

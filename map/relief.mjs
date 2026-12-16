@@ -8,13 +8,13 @@ export function illustrate(layer,paint){
   const set=(name,value)=>paint(layer.id,name,value);
   if(layer.type==='background')set('background-color','#fff2d6');
   if(layer.type==='fill'){
-    if(/water|lake|ocean/.test(key))set('fill-color','#97d8e6');
-    else if(/wood|forest/.test(key))set('fill-color','#78bf99');
-    else if(/building/.test(key))set('fill-color','#eda888');
+    if(/water|lake|ocean/.test(key))set('fill-color','#a6d8d1');
+    else if(/wood|forest/.test(key))set('fill-color','#89be85');
+    else if(/building/.test(key))set('fill-color','#edc49f');
     else if(/landuse|landcover|park/.test(key)||['landuse','landcover'].includes(source)){
       set('fill-color',['match',['get','class'],
-        ['wood','forest'],'#75bd95',['grass','meadow','grassland','park'],'#bde3a1',
-        ['farmland','farm','crop'],['match',['get','subclass'],'orchard','#f4bd99','vineyard','#d8c8f2','#ffe29e'],
+        ['wood','forest'],'#89be85',['grass','meadow','grassland','park'],'#c4df99',
+        ['farmland','farm','crop'],['match',['get','subclass'],'orchard','#f4bd99','vineyard','#d8c8f2','#f5e1a7'],
         ['residential','industrial'],'#f4e3d8','#dfedb4']);
     }
   }

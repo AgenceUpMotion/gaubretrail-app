@@ -67,7 +67,7 @@ function VolunteerGuide() {
   </ol>;
 }
 
-function Join({ repo, editionId, onClose }) {
+export function Join({ repo, editionId, onClose }) {
   const [draft, setDraft] = useState({ editionId, firstName: '', lastName: '', email: '', phone: '', availability: '', availabilitySlots: [], preferredMissionTypes: [], preference: '', friendName: '', notes: '', website: '', consent: false });
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(false);
   const update = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));

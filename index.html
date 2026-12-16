@@ -63,9 +63,13 @@
         </div>
       </section>
 
-      <section class="panel-section options secondary-options">
+      <section id="terrainOptions" class="panel-section options secondary-options">
         <div class="section-title"><strong>Vue du terrain</strong></div>
         <div class="terrain-buttons"><button id="flyFlat">Plan 2D</button><button id="flyRelief">Relief 3D</button><button id="flySite">Départ</button></div>
+        <button id="courseBoard" type="button" aria-pressed="false" hidden>
+          <svg width="32" height="28" viewBox="0 0 36 30" aria-hidden="true" stroke="#151515" stroke-width="1.7" stroke-linejoin="round"><path fill="#91e0c3" d="m2 18 16-8 16 8v3l-16 7-16-7Z"/><path fill="#fff7e8" d="m2 18 16-8 16 8-16 7Z"/><path fill="#91e0c3" d="M7 18 15 3l6 10 3-5 5 10Z"/><path fill="#fff7e8" d="m11 10 4-7 4 7-4-1Z"/></svg>
+          <span>Maquette des parcours<small>Relief limité aux tracés visibles</small></span>
+        </button>
         <button id="flyOpen" type="button" aria-controls="flight" aria-expanded="false" hidden>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 19 10 5l4 8 3-5 5 11H3Z M7 11l3 2 3-2"/></svg>
           Survol du parcours
@@ -89,6 +93,9 @@
 
     <section class="map-stage">
       <div id="map"></div>
+      <button id="boardReset" type="button" hidden aria-label="Recentrer la maquette" title="Recentrer la maquette">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="4"/></svg>
+      </button>
       <button id="mobileMapScrim" class="mobile-map-scrim" type="button" aria-label="Fermer le panneau de la carte" hidden></button>
       <div class="map-title">
         <span><strong id="routeTitle">42 KM</strong> · <span id="mapBrand">Kelpost</span></span>

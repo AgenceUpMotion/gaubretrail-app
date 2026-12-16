@@ -7,11 +7,13 @@ import { AppShell } from './overview/AppShell';
 import { useResource } from './useResource.mjs';
 import VolunteersPage from '../volunteers/VolunteersPage';
 import { Briefing } from './Briefing';
+import { Matching } from '../planning/Matching';
+import { Analysis } from '../analysis/Analysis';
 import { Feeds } from '../race/Feeds';
 import { Clubs, ClubSettings } from './Club';
 import { Roadbook, Timeline, RaceControl, Supplies, Logistics, Preparation } from '../race/Views';
 
-const views = { briefing:Briefing, flows:Feeds, clubs:Clubs, club:ClubSettings, applications: Applications, users: Accounts, account: Account, backup: Backups, audit: Audit, roadbook: Roadbook, timeline: Timeline, raceControl: RaceControl, supplies: Supplies, logistics: Logistics, preparation: Preparation };
+const views = { briefing:Briefing, flows:Feeds, clubs:Clubs, club:ClubSettings, users: Accounts, account: Account, backup: Backups, audit: Audit, roadbook: Roadbook, timeline: Timeline, raceControl: RaceControl, supplies: Supplies, logistics: Logistics, preparation: Preparation };
 export const organizationViews = Object.keys(views);
 export function mountOrganizationView(container) {
   container.replaceChildren(); const root = createRoot(container);
@@ -30,9 +32,9 @@ function VolunteerDirectory({ repo, editionId, onSave, onReload, createRequest, 
 function Organizer({ content, visible, view, repo, state, editionId, desktopCollapsed, ...props }) {
   const edition = state.editions.find(item => item.id === editionId);
   const applications = useResource(repo, visible && repo.capabilities.includes('applications')
-    ? `applications?editionId=${encodeURIComponent(editionId)}` : null);
+    ? `applications?editionId=${encodeURIComponent(editionId)}` : null, view === 'applications');
   const pending = applications.value?.applications?.filter(item => item.status === 'pending').length || 0;
-  const View = { dashboard: Dashboard, volunteers: VolunteerDirectory }[view];
+  const View = { dashboard: Dashboard, volunteers: VolunteerDirectory, applications: Applications, matching: Matching, analysis: Analysis }[view];
 
   return <>
     <AppShell {...props} {...{ repo, state, edition, pending, visible, desktopCollapsed }} current={view}/>

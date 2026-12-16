@@ -1,0 +1,38 @@
+.kelpost-overview .kp-applications {
+  --heading: var(--body);
+  overflow-wrap: anywhere;
+}
+.kp-applications .kp-eyebrow { letter-spacing: .09em; margin-bottom: 7px; }
+.kp-applications .kp-page-title h1, .kp-applications .kp-app-section > header h2 { letter-spacing: -.045em; }
+.kp-applications .kp-app-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.kp-applications .kp-app-section { display: grid; gap: 16px; margin-bottom: 20px; }
+.kp-app-section > header { margin-bottom: 12px; }
+.kp-app-section > header h2 { font-size: 22px; }
+.kp-app-section > header p, .kp-app-section .kp-list-row p { font-size: 12px; color: var(--muted); margin-top: 5px; }
+.kp-app-section .kp-list-row, .kp-app-section .kp-list-row .kp-row { gap: 11px; }
+.kp-app-section .kp-list-row .kp-grow { min-width: 130px; }
+.kp-app-section .kp-list-row p { margin-top: 3px; }
+.kp-applications .kp-app-section .kp-table-wrap { margin: 0; border-radius: 12px; min-width: 0; }
+.kp-applications .kp-table :is(th, td) { padding: 12px; vertical-align: middle; }
+.kp-applications .kp-table th { font-size: 11px; text-transform: none; letter-spacing: normal; }
+.kp-applications .kp-table td small { display: block; color: var(--muted); font-size: 11px; }
+.kp-applications .kp-table .kp-btn.kp-sm { padding-inline: 10px; white-space: nowrap; }
+.kp-applications summary { cursor: pointer; font-weight: 700; }
+.kp-applications details[open] summary { margin-bottom: 12px; }
+.kp-app-details { display: grid; gap: 12px; padding: 20px; }
+@media (max-width: 700px) {
+  .kp-applications .kp-app-metrics { gap: 8px; }
+  .kp-applications .kp-app-metrics .kp-metric { padding: 10px 6px; gap: 7px; text-align: center; }
+  .kp-applications .kp-metric .kp-row { flex-direction: column-reverse; gap: 5px; }
+  .kp-applications .kp-app-section { grid-template-columns: minmax(0, 1fr); }
+  .kp-applications .kp-list-row .kp-row { width: 100%; gap: 6px; }
+  .kp-applications .kp-list-row .kp-btn.kp-sm { flex: 1; padding-inline: 6px; gap: 4px; }
+  .kp-applications .kp-table :is(th, td) { padding: 10px 4px; }
+  .kp-applications .kp-table .kp-chip { white-space: normal; }
+  .kp-applications .kp-table .kp-dot { flex-shrink: 0; }
+}

@@ -1,30 +1,50 @@
-/* Map controls sit above the canvas and below the panels and dialogs. */
+/* Survol à la demande */
+#flight[hidden],#flyOpen[hidden],body:has(#interactiveProfile:not([hidden])) #flight,body:has(.is-picking) #flight {display:none}
 #flight {
+  --paper:#fffdf9; --ink:#151515; --edge:#151515; --muted:#5c5953; --field:#fff7e8;
   position:absolute; bottom:54px; left:50%; transform:translateX(-50%); z-index:5;
-  width:min(490px,calc(100% - 260px)); padding:12px 16px;
-  background:linear-gradient(145deg,#172e28f7,#0b1918f5);
-  color:#fafcf7; border:1px solid #ffffff36; border-radius:20px;
-  box-shadow:0 12px 40px #102e3355; backdrop-filter:blur(16px);
-  font:500 13px/1.35 system-ui,sans-serif;
+  box-sizing:border-box; width:min(440px,calc(100% - 130px)); padding:14px 16px;
+  max-height:calc(100% - 128px); overflow:auto;
+  color:var(--ink); background:var(--paper); border:2px solid var(--edge);
+  border-radius:20px; box-shadow:4px 4px 0 #151515;
+  font:500 13px/1.4 'Inter Variable',Arial,sans-serif; font-variant-numeric:tabular-nums;
 }
-#flight[hidden],#flight.compact :is(.flight-actions,.flight-scrub),body:has(#interactiveProfile:not([hidden])) #flight,body:has(.is-picking) #flight {display:none}
+[data-theme=dark] #flight {
+  --paper:#242424; --ink:#fff7e8; --edge:#e5ded0; --muted:#d0cbc0; --field:#353535;
+  color-scheme:dark;
+}
 .flight-head,.flight-actions,.terrain-buttons {display:flex;align-items:center;gap:8px}
-#flight button,#flight select {
-  padding:6px 11px; background:#ffffff14; border:1px solid #ffffff18;
-  color:#fff; font:inherit; border-radius:11px; min-height:36px; cursor:pointer;
+.flight-head strong {font:900 20px/1.1 Nunito,sans-serif;letter-spacing:-.03em}
+#flight button,#flight select,#flyOpen:not([hidden]) {
+  padding:6px 11px; background:var(--field,#fff7e8); border:1.5px solid var(--edge,#151515);
+  color:var(--ink,#151515); font:800 13px/1.25 Nunito,sans-serif; border-radius:12px;
+  min-height:38px; cursor:pointer;
 }
-#flight select option {color:#121e1b;background:#fff}
-#flight button:hover,#flight select:hover{background:#ffffff29}
-#flight #flyPlay {background:var(--gt-magenta,#ffcd00);color:var(--gt-on-accent,#111);font-weight:800;min-width:100px}
-#flight #flyCourse {max-width:45%;font-weight:700}
-#flight #flyReset,#flightProgress {margin-left:auto}
-#flightProgress {font-variant-numeric:tabular-nums;white-space:nowrap}
-.flight-scrub {position:relative;height:48px;color:#b1e6af;margin:4px 0 8px}
-.flight-scrub svg {width:100%;height:34px;opacity:.92}
-#flight .flight-scrub input {display:block;position:absolute;bottom:0;left:0;width:100%;height:16px;cursor:ew-resize;margin:0;accent-color:var(--gt-magenta,#ffcd00)}
-.flight-beacon{display:block;width:21px;height:21px;border-radius:50%;background:#ffcb18;border:4px solid #152e26;box-shadow:0 0 0 3px white,0 0 0 14px #ffe65a5e}
+#flyOpen:not([hidden]) {
+  display:flex; align-items:center; justify-content:center; gap:7px; width:100%;
+  margin:12px 0; background:#91e0c3; color:#151515; border:2px solid #151515; box-shadow:2px 2px #151515;
+}
+#flight #flyPlay {background:#fcfe47;color:#151515;border:2px solid #151515;box-shadow:2px 2px #151515;min-width:100px}
+#flight #flyPlay[aria-pressed=true] {background:#fa65a5}
+#flight #flyClose {padding:0;min-width:38px;font-size:23px;border-radius:50%;background:transparent}
+#flight #flyCourse {flex:1;min-width:0;margin-left:4px;text-overflow:ellipsis}
+#flight #flyReset {margin-left:auto}
+#flight button:not(:disabled):hover,#flyOpen:not([hidden]):hover {background:#91e0c3;color:#151515}
+#flight :disabled {opacity:.55;cursor:default}
+#flight :focus-visible,#flyOpen:focus-visible {outline:3px solid #33886c;outline-offset:2px}
+#flightProgress {display:block;margin:10px 0 2px;font-weight:800;font-size:14px}
+#flightProgress::before {content:'';display:inline-block;width:10px;height:10px;border:1.5px solid var(--edge);background:var(--course-color);border-radius:50%;margin-right:7px}
+#flightDetails {color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.flight-scrub {position:relative;height:52px;color:var(--course-color);margin:7px 0 10px}
+.flight-scrub svg {width:100%;height:34px;background:var(--field);border-radius:8px}
+#flyGraph {stroke-width:3;stroke-linejoin:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 1px 0 #15151588)}
+#flight .flight-scrub input {display:block;position:absolute;bottom:0;left:0;width:100%;height:20px;cursor:ew-resize;margin:0;accent-color:var(--course-color)}
+.flight-beacon{display:block;width:21px;height:21px;border-radius:50%;background:#fcfe47;border:4px solid #151515;box-shadow:0 0 0 3px white,0 0 0 14px #fcfe4744}
 body[data-independent-club] :is(#planButton,label[hidden]){display:none!important}
-.terrain-buttons button{flex:1;background:#e6eee6;color:#19352e;padding:10px 3px;border-radius:10px;font-weight:700;font-size:12px;border:0}
+#terrainOptions[hidden], #terrainOptions [hidden] {display:none}
+#terrainOptions {background:var(--gt-card)}
+.terrain-buttons button{flex:1;background:var(--gt-paper);color:var(--gt-ink);padding:10px 3px;border-radius:10px;font:900 13px/1.3 var(--gt-display);border:var(--gt-outline)}
+.terrain-buttons button:hover{background:var(--gt-mint);color:var(--gt-black)}
 .terrain-scale{display:block;margin:14px 0;font-size:13px;font-weight:600}
 .terrain-scale output{float:right}
 #reliefScale{display:block;width:100%;accent-color:#1d4436}
@@ -66,7 +86,6 @@ body .portal-footer a{color:inherit;text-decoration:underline}
   #flight{left:10px;transform:none;width:min(460px,calc(100% - 76px));bottom:calc(88px + env(safe-area-inset-bottom));padding:10px;font-size:11px}
   #flight button,#flight select{padding:7px;min-height:38px}
   #flight #flyPlay{min-width:auto}
-  #flight #flyCourse{max-width:36%}
   .flight-head,.flight-actions{gap:4px}
   .club-setup{margin:0;border-radius:0}
 }
@@ -74,10 +93,6 @@ body .portal-footer a{color:inherit;text-decoration:underline}
 
 #reliefOptions:not([hidden]) {display:flex;align-items:center;justify-content:space-between;font-weight:800;margin:10px 0}
 #reliefQuality {border:1.5px solid #151515;border-radius:12px;background:#91e0c3;color:#151515;padding:7px;font:inherit}
-#flightDetails {margin-top:5px;color:#91e0c3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#flight.compact #flightDetails {display:none}
-#flight #flyCourse {min-width:0}
-
 /* Keep course and badge colors identical in winter, dark and satellite views. */
 body #map .maplibregl-canvas {filter:none}
 
@@ -88,6 +103,18 @@ body #map .maplibregl-canvas {filter:none}
   #flight #flyPlay{min-width:auto}
   #flight .flight-actions{flex-wrap:wrap;gap:4px}
   #flight .flight-head{gap:4px}
-  #flightProgress{white-space:normal;text-align:right}
-  #flight #flyCourse{max-width:36%}
+  #flightProgress{font-size:13px;margin-top:6px}
+  #flightDetails{font-size:11px}
+  .flight-head strong{font-size:17px}
+  #flight button,#flight select{font-size:12px}
 }
+
+#courseBoard[hidden],#boardReset[hidden]{display:none}
+#courseBoard:not([hidden]),#boardReset:not([hidden]){
+  display:flex;align-items:center;gap:10px;border:2px solid #151515;border-radius:14px;
+  background:#fff7e8;color:#151515;box-shadow:2px 2px #151515;cursor:pointer;
+}
+#courseBoard:not([hidden]){width:100%;margin:12px 0;padding:9px 10px;text-align:left;font:900 14px/1.3 Nunito,sans-serif}
+#courseBoard small{display:block;color:#434940;font:500 11px/1.4 'Inter Variable',sans-serif}
+#courseBoard[aria-pressed=true]:not([hidden]),#boardReset:not([hidden]):hover{background:#fcfe47}
+#boardReset:not([hidden]){position:absolute;z-index:4;right:9px;top:44%;padding:8px}

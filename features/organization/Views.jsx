@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import ActionIcon from '../../components/ui/ActionIcon';
-import { label, publicData } from '../../domain.js';
+import { publicData } from '../../domain.js';
 import { readLocalBackup } from '../../lib/local-backup.mjs';
 import { downloadFile } from '../../lib/download.mjs';
 
@@ -11,46 +11,7 @@ export { Dashboard } from './overview/Dashboard';
 const dateLabel = value => new Date(value).toLocaleString('fr-FR');
 function Feedback({ resource }) { return resource.error ? <p role="alert" className="org-error">{resource.error} <button onClick={resource.load}>Réessayer</button></p> : !resource.value ? <p role="status">Chargement…</p> : null; }
 
-function ApplicationAccess({repo,application,editionId}) {
-  const [link,setLink]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
-  async function update(revoke){
-    setBusy(true);setNotice('');
-    if(revoke)setLink('');
-    try{
-      const result=await repo.request('application-link',revoke?'DELETE':'POST',{applicationId:application.id,editionId});
-      if(!revoke)setLink(`${location.origin}/#mission=${result.token}`);
-      setNotice(revoke?'Liens de suivi révoqués.':'Lien de suivi créé. Transmettez-le à la personne concernée.');
-    }catch(error){setNotice(error.message);}finally{setBusy(false);}
-  }
-  return <div className="org-form-actions">
-    <button disabled={busy} onClick={()=>update(false)}>Créer un lien de suivi</button>
-    <button disabled={busy} onClick={()=>update(true)}>Révoquer les liens de suivi</button>
-    {link&&<input aria-label="Lien de suivi de candidature" readOnly value={link} onFocus={event=>event.target.select()}/>}
-    {notice&&<p role="status">{notice}</p>}
-  </div>;
-}
-
-export function Applications({ repo, state, editionId, onReload }) {
-  const resource = useResource(repo, `applications?editionId=${encodeURIComponent(editionId)}`);
-  const [filter, setFilter] = useState('pending'), [selected, setSelected] = useState(null), [busy, setBusy] = useState(false);
-  const applications = (resource.value?.applications || []).filter(a => !filter || a.status === filter);
-  async function review() {
-    setBusy(true); resource.setError('');
-    try { if (Number.isSafeInteger(repo.revision) && repo.revision !== resource.value.revision) throw Error('Le planning a changé. Fermez cette confirmation puis actualisez les candidatures avant de décider.'); await repo.request('applications/review', 'POST', { id: selected.application.id, decision: selected.decision, revision: resource.value.revision }); setSelected(null); await onReload(); await resource.load(); }
-    catch (error) { resource.setError(error.message); } finally { setBusy(false); }
-  }
-  return <section className="reference-applications" aria-label="Candidatures"><div className="reference-metrics">{[['pending','En attente','À examiner','clock','yellow'],['accepted','Acceptées','Décisions récentes','users','mint'],['rejected','Refusées','Décisions récentes','x','pink']].map(([status,title,description,icon,color])=><article key={status}><header><span>{title}</span><span className={`reference-icon-tile ${color}`}><ActionIcon name={icon}/></span></header><strong>{resource.value?(resource.value.applications||[]).filter(item=>item.status===status).length:'—'}</strong><small>{description}</small></article>)}</div><div className="reference-data-card"><header><h2>{filter==='pending'?'Demandes à examiner':'Dossiers de candidature'}</h2><p>Disponibilités, missions souhaitées et binômes.</p></header><div className="org-toolbar"><label>État<select value={filter} onChange={e => setFilter(e.target.value)}><option value="pending">À traiter</option><option value="accepted">Acceptées récemment</option><option value="rejected">Refusées récemment</option><option value="">En attente et décisions récentes</option></select></label><button disabled={busy} onClick={async () => { try { await onReload(); await resource.load(); } catch (error) { resource.setError(error.message); } }}>Actualiser les candidatures</button></div><Feedback resource={resource}/>
-    {resource.value && !applications.length && <p>Aucune candidature pour cette sélection.</p>}{applications.map(application => {
-      const existing = state.volunteers.find(v => application.legacyVolunteerId ? v.id === application.legacyVolunteerId : String(v.email || '').toLowerCase() === application.email);
-      return <article className="application-card reference-application-row" key={application.id}><header><div className="reference-person"><span className="reference-avatar" aria-hidden="true">{application.firstName?.[0]}{application.lastName?.[0]}</span><h3>{application.firstName} {application.lastName}</h3></div><span className="reference-chip">{({ pending: 'À traiter', accepted: 'Acceptée', rejected: 'Refusée' })[application.status]} · {dateLabel(application.submittedAt)}</span></header><p>{application.email} · {application.phone || 'Téléphone non renseigné'}</p>
-        {existing && <p className="org-notice">Une fiche existe pour {label(existing)}. Vérifiez l’identité avant acceptation. Le rapprochement conserve les coordonnées de la fiche existante.</p>}
-        <dl><dt>Disponibilités</dt><dd>{application.availability || 'Non précisées'}{application.availabilitySlots?.map((slot, i) => <div key={i}>{slot.date} · {slot.start}–{slot.end}{slot.endDate && ` (fin le ${slot.endDate})`}</div>)}</dd><dt>Missions souhaitées</dt><dd>{application.missionTypes?.join(' · ') || application.preference || 'Aucune préférence'}</dd><dt>Binôme</dt><dd>{application.friend?.name || 'Aucun'}</dd><dt>Message</dt><dd>{application.notes || '—'}</dd></dl>
-        <ApplicationAccess repo={repo} application={application} editionId={editionId}/>
-        {application.status === 'pending' && <div className="org-form-actions"><button disabled={busy} onClick={() => setSelected({ application, decision: 'rejected' })}>Ne pas retenir</button><button className="primary-button" disabled={busy} onClick={() => setSelected({ application, decision: 'accepted' })}>Accepter la candidature</button></div>}</article>;
-    })}</div>
-    {selected && <Modal title={selected.decision === 'accepted' ? 'Valider cette participation' : 'Refuser cette candidature'} busy={busy} onClose={() => setSelected(null)}><p>{selected.application.firstName} {selected.application.lastName} · {selected.application.email}</p><p>Cette décision concerne uniquement l’édition sélectionnée.</p>{resource.error && <p role="alert">{resource.error}</p>}<div className="org-form-actions"><button disabled={busy} onClick={() => setSelected(null)}>Annuler</button><button disabled={busy} onClick={review}>Confirmer la décision</button></div></Modal>}
-  </section>;
-}
+export { Applications } from './Applications';
 
 export function Accounts({ repo }) {
   const resource = useResource(repo, 'users');

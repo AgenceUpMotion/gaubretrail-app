@@ -1,9 +1,10 @@
 import {kilometerFeatures,courseColor,traceSegments} from './map/kilometers.mjs';
 import {iconSvg} from './lib/ui-icons.mjs';
+import {terrainOptions} from './lib/terrain-options.mjs';
+import {applyTerrainOptions} from './map/terrain-controls.mjs';
 import {organizationPages,OVERVIEW_LABEL} from './lib/organization-pages.mjs';
 import { eventName } from './lib/event-name.mjs';
 import {mountOrganizer,mountOrganizationView,organizationViews} from './features/organization/mount';
-import {planAssignments} from './features/planning/model.mjs';
 import {fetchCourseTrace,supplyPlan} from './features/race/model.mjs';
 import {mountVolunteers} from './features/volunteers/mount';
 import {openRepository} from './repository.js';
@@ -82,7 +83,7 @@ const globalKeys=['editions','volunteers','owners','equipmentTypes','equipment',
 const ownerAgreementLabels={to_contact:'À contacter',pending:'En attente de retour',approved:'Validé'};
 const ownerThankedLabels={todo:'À faire',done:'Fait'};
 const ownerRoleLabels={owner:'Propriétaire',operator:'Exploitant'};
-const postTypes=['Commissaire','Barman','Retrait des puces','Retrait des dossards','Installation','Ravitaillement'];
+const postTypes=['Commissaire','Barman','Retrait des puces','Retrait des dossards','Installation','Ravitaillement','Surveillance','Logistique','Animation','Photographie'];
 const inferPostType=post=>{const text=normalize(`${post?.name||''} ${post?.description||''}`);return text.includes('ravito')||text.includes('ravitail')?'Ravitaillement':text.includes('bar')?'Barman':text.includes('dossard')?'Retrait des dossards':text.includes('puce')?'Retrait des puces':text.includes('install')?'Installation':'Commissaire';};
 const equipmentGroups=['Sur site','Commissaire','Parcours','Ravitaillement'];
 const inferEquipmentGroup=item=>{const text=normalize(item?.name||'');if(/ravito|ravitail|eau|boisson|gobelet/.test(text))return 'Ravitaillement';if(/balai|coureur|balis|flamme|banderole|jalon|piquet|parcours/.test(text))return 'Parcours';if(/gilet|panneau|interdit|radio|sifflet|commissaire/.test(text))return 'Commissaire';return 'Sur site';};
@@ -169,7 +170,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   dialog.addEventListener('click',closeDialogFromBackdrop);
   publicDialog.addEventListener('click',closeDialogFromBackdrop);
   const profileBox=document.createElement('div');profileBox.id='interactiveProfile';profileBox.hidden=true;document.querySelector('.map-stage').append(profileBox);
-  const mapTools=document.createElement('div');mapTools.className='org-map-tools';mapTools.innerHTML='<button id="coursePicker">Parcours & profils</button>'+(repo.admin?'<button id="cadastreToggle">Afficher le cadastre</button><button id="parcelPick">Associer une parcelle</button>':'');document.querySelector('.map-stage').append(mapTools);
+  const mapTools=document.createElement('div');mapTools.className='org-map-tools';mapTools.innerHTML=`<button id="coursePicker" aria-haspopup="dialog">${iconSvg('mountain')}Parcours & profils</button>`+(repo.admin?'<button id="cadastreToggle">Afficher le cadastre</button><button id="parcelPick">Associer une parcelle</button>':'');document.querySelector('.map-stage').append(mapTools);
   const mapDetail=document.createElement('aside');mapDetail.id='mapDetailPanel';mapDetail.className='map-detail-panel';mapDetail.hidden=true;document.querySelector('.map-stage').append(mapDetail);
   const liveTrafficPanel=document.createElement('aside');liveTrafficPanel.id='liveTrafficPanel';liveTrafficPanel.hidden=true;document.querySelector('.map-stage').append(liveTrafficPanel);
   const status=(message,error=false)=>{
@@ -204,7 +205,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     if(changed){root.querySelector('.org-main').scrollTop=0;referenceHost.scrollTop=0;}
   }
   function navigate(destination){
-    if(destination==='matching'){navigate('assignments');autoAssign();return;}
+    if(['matching','analysis'].includes(destination)&&repo.user?.role==='viewer')return;
     query='';filter='';postFilter='';postTypeFilter='';postVisibilityFilter='';equipmentGroupFilter='';
     sort=destination==='assignments'?'post-asc':'asc';
     if(destination==='map'){close();return;}
@@ -214,7 +215,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   byId('managerButton').textContent=repo.admin?'Administration':'Organisation';
   byId('managerButton').onclick=()=>{if(repo.admin)open();else location.href='/?admin=1';};
   function navigationGroups(){
-    const groups=[['Pilotage',[['dashboard',OVERVIEW_LABEL],['preparation','Échéancier'],['timeline','Frise des horaires']]],['Équipe',[['volunteers','Bénévoles'],...(repo.remote?[['applications','Candidatures']]:[]),['posts','Postes'],...(repo.user?.role!=='viewer'?[['matching','Affectation intelligente']]:[]),['assignments','Affectations'],['briefing','Convocations'],['organizationTeam','Équipe organisation'],...(repo.remote?[['messages',`Messages · ${rows('messages').filter(m=>m.status==='nouveau').length}`]]:[])]],['Parcours et terrain',[['courses','Parcours'],['map','Carte interactive'],['aidStations','Ravitaillements'],['mapElements','Points sur la carte'],['terrain','Balisage / Débroussaillage'],['owners','Propriétaires'],['parcels','Parcelles']]],['Logistique',[['equipmentTypes','Matériel'],['equipment','Matériel placé sur la carte'],['inventory','Besoins matériels'],['supplies','Quantités ravitaillements'],['logistics','Livraisons et retours'],['providers','Prestataires']]],['Jour J',[['raceControl','PC course'],['live','Simulation des passages'],['roadbook','Roadbook']]],['Connecteurs',[['flows','Inscriptions Njuko']]],['Paramètres',[...(repo.capabilities.includes('clubs')?[['clubs','Associations']]:[]),['club','Mon événement'],['customization','Personnalisation'],['editions','Éditions'],['providerTypes','Types de prestataires'],...(repo.user?.role==='admin'?[['users','Utilisateurs']]:[]),['backup','Sauvegardes'],['audit','Journal des changements'],...(repo.remote?[['account','Mon compte']]:[])]]];
+    const groups=[['Pilotage',[['dashboard',OVERVIEW_LABEL],['preparation','Échéancier'],['timeline','Frise des horaires']]],['Équipe',[['volunteers','Bénévoles'],...(repo.remote?[['applications','Candidatures']]:[]),['posts','Postes'],...(repo.user?.role!=='viewer'?[['matching','Affectation intelligente']]:[]),['assignments','Affectations'],['briefing','Convocations'],['organizationTeam','Équipe organisation'],...(repo.remote?[['messages',`Messages · ${rows('messages').filter(m=>m.status==='nouveau').length}`]]:[])]],['Parcours et terrain',[['courses','Parcours'],...(repo.user?.role!=='viewer'?[['analysis','Analyse des parcours']]:[]),['map','Carte interactive'],['aidStations','Ravitaillements'],['mapElements','Points sur la carte'],['terrain','Balisage / Débroussaillage'],['owners','Propriétaires'],['parcels','Parcelles']]],['Logistique',[['equipmentTypes','Matériel'],['equipment','Matériel placé sur la carte'],['inventory','Besoins matériels'],['supplies','Quantités ravitaillements'],['logistics','Livraisons et retours'],['providers','Prestataires']]],['Jour J',[['raceControl','PC course'],['live','Simulation des passages'],['roadbook','Roadbook']]],['Connecteurs',[['flows','Inscriptions Njuko']]],['Paramètres',[...(repo.capabilities.includes('clubs')?[['clubs','Associations']]:[]),['club','Mon événement'],['customization','Personnalisation'],['editions','Éditions'],['providerTypes','Types de prestataires'],...(repo.user?.role==='admin'?[['users','Utilisateurs']]:[]),['backup','Sauvegardes'],['audit','Journal des changements'],...(repo.remote?[['account','Mon compte']]:[])]]];
     const restricted={applications:'applications',messages:'conversations',account:'accounts',users:'accounts',audit:'audit',backup:'backups'};
     return groups.map(([title,items])=>[title,items.filter(([id])=>!restricted[id]||repo.capabilities.includes(restricted[id]))]).filter(([,items])=>items.length);
   }
@@ -237,11 +238,11 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   }
   function selectEdition(id,focus=true){if(!state.editions.some(e=>e.id===id))return;if(picking)cancelPick();if(dialog.open)dialog.close();editionId=id;localStorage.setItem('gaubretrail-edition',id);applySeasonTheme(edition().season);byId('publicVolunteerSearch').value='';byId('publicVolunteerResults').innerHTML='';publicDialog.close();profileBox.hidden=true;profileMarker?.remove();byId('editionSelect').value=id;legacy?.replaceState(legacyState(state,id));onEditionChange(edition().season,edition());updateCourseOptions();if(focus&&coordinates(edition()))map.flyTo({center:[edition().lng,edition().lat],zoom:16.7,pitch:58,duration:1100});render();renderMap();}
   function currentPageTitle(){
-    return ({briefing:'Convocations',flows:'Inscriptions Njuko',club:'Mon événement',clubs:'Associations',dashboard:OVERVIEW_LABEL,organizationTeam:'Équipe organisation',applications:'Candidatures',users:'Utilisateurs',account:'Mon compte',audit:'Journal des changements',inventory:'Matériel nécessaire',backup:'Sauvegardes',mapElements:'Points sur la carte',terrain:'Balisage / Débroussaillage',live:'Mode Live',customization:'Personnalisation',roadbook:'Roadbook',timeline:'Frise des horaires',raceControl:'PC course',supplies:'Quantités ravitaillements',logistics:'Livraisons et retours',preparation:'Échéancier'})[tab]||forms[tab]?.title||tab;
+    return ({matching:'Affectation intelligente',analysis:'Analyse des parcours',briefing:'Convocations',flows:'Inscriptions Njuko',club:'Mon événement',clubs:'Associations',dashboard:OVERVIEW_LABEL,organizationTeam:'Équipe organisation',applications:'Candidatures',users:'Utilisateurs',account:'Mon compte',audit:'Journal des changements',inventory:'Matériel nécessaire',backup:'Sauvegardes',mapElements:'Points sur la carte',terrain:'Balisage / Débroussaillage',live:'Mode Live',customization:'Personnalisation',roadbook:'Roadbook',timeline:'Frise des horaires',raceControl:'PC course',supplies:'Quantités ravitaillements',logistics:'Livraisons et retours',preparation:'Échéancier'})[tab]||forms[tab]?.title||tab;
   }
   function renderShell(){
     const visible=!root.hidden;
-    const showReference=visible&&(tab==='dashboard'||tab==='volunteers');
+    const showReference=visible&&(['dashboard','volunteers','applications','matching','analysis'].includes(tab));
     navigationHost.hidden=!visible;
     referenceHost.hidden=!showReference;
     root.classList.toggle('overview-open',showReference);
@@ -260,6 +261,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     });
   }
   function render(){
+    applyTerrainOptions(state.settings?.terrainOptions,!repo.independent);
     if(!repo.admin)return;
     if(tab!=='organizationTeam'&&volunteerView){volunteerView.unmount();volunteerView=null;}
     if(!organizationViews.includes(tab)&&organizationView){organizationView.unmount();organizationView=null;}
@@ -270,7 +272,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     const page=organizationPages[tab],heading=byId('orgPageHeading');
     heading.hidden=!page;
     heading.innerHTML=page?`<div class="reference-page-tag">${esc(page[0])}</div><h1>${esc(page[1])}</h1><p>${esc(page[2])}</p>`:'';
-    if(tab==='dashboard'||tab==='volunteers')return;
+    if(['dashboard','volunteers','applications','matching','analysis'].includes(tab))return;
     if(organizationViews.includes(tab)){
       organizationView ||= mountOrganizationView(byId('orgContent'));
       organizationView.render({view:tab,repo,state,editionId,onSave:commit,onNavigate:open,onMap:close,onReload:reloadOrganization,onCreate:createEntity});
@@ -302,8 +304,6 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   function filteredAssignments(){const direction=sort.endsWith('desc')?-1:1;return rows('assignments').filter(assignment=>{const volunteer=ref('volunteers',assignment.volunteerId),post=ref('posts',assignment.postId),searchText=`${volunteer?.firstName||''} ${volunteer?.lastName||''} ${post?.number||''} ${post?.name||''} ${assignment.date||''} ${assignment.start||''} ${assignment.end||''} ${assignment.instructions||''} ${post?.instructions||''}`;return (!query||normalize(searchText).includes(normalize(query)))&&(!postFilter||assignment.postId===postFilter);}).sort((a,b)=>{const av=ref('volunteers',a.volunteerId),bv=ref('volunteers',b.volunteerId),ap=ref('posts',a.postId),bp=ref('posts',b.postId);let left,right;if(sort.startsWith('post')){left=`${ap?.number||''} ${ap?.name||''}`;right=`${bp?.number||''} ${bp?.name||''}`;}else if(sort.startsWith('time')){left=`${a.date||''} ${a.start||''}`;right=`${b.date||''} ${b.start||''}`;}else{left=volunteerSortName(av);right=volunteerSortName(bv);}return (left.localeCompare(right,'fr',{numeric:true})||volunteerSortName(av).localeCompare(volunteerSortName(bv),'fr'))*direction;});}
   function planningConflictPairs(){const pairs=[];for(const assignment of rows('assignments'))for(const other of conflicts(state,assignment))if(assignment.id<other.id)pairs.push({assignment,other});return pairs;}
   function planningConflictAlert(pairs){if(!pairs.length)return '';return `<section class="planning-conflict-alert" role="alert"><strong>Conflit d’affectation · ${pairs.length}</strong><p>Un bénévole ne peut pas être présent à deux endroits sur le même créneau.</p><ul>${pairs.map(({assignment,other})=>`<li><b>${esc(label(ref('volunteers',assignment.volunteerId)))}</b> · ${esc(name('posts',assignment.postId))} (${esc(assignmentHours(assignment))}) et ${esc(name('posts',other.postId))} (${esc(assignmentHours(other))})</li>`).join('')}</ul></section>`;}
-  function autoAssignPreview(){return planAssignments(state,editionId);}
-  function autoAssign(){const {planned,skipped}=autoAssignPreview();dialog.innerHTML=`<section class="auto-assignment-preview"><h2>Attribution automatique</h2><p>${new Set(planned.map(item=>item.volunteer.id)).size} bénévole(s) vont être affecté(s) selon leurs types de mission et leurs demandes de binôme.</p>${planned.length?`<ul>${planned.map(item=>`<li><strong>${esc(label(item.volunteer))}</strong> → <b>${esc(item.post.number)} · ${esc(item.post.name)}</b> · ${esc(item.assignment.start)}–${esc(item.assignment.end)}${item.paired?' <small>· avec son binôme</small>':''}</li>`).join('')}</ul>`:'<p class="org-notice">Aucune affectation possible.</p>'}${skipped.length?`<h3>À traiter manuellement</h3><ul class="auto-assignment-skipped">${skipped.map(item=>`<li>${esc(label(item.volunteer))} · ${esc(item.reason)}</li>`).join('')}</ul>`:''}<div class="org-form-actions"><button type="button" id="autoAssignCancel">Annuler</button><button type="button" id="autoAssignConfirm" ${planned.length?'':'disabled'}>Confirmer les affectations</button></div></section>`;dialog.showModal();byId('autoAssignCancel').onclick=()=>dialog.close();byId('autoAssignConfirm').onclick=async()=>{try{await mutate(s=>s.assignments.push(...planned.map(item=>item.assignment)));dialog.close();status(`${planned.length} affectation(s) créée(s).`);}catch(error){byId('autoAssignCancel').click();status(error.message,true);}};}
   function renderAssignmentTable(){
     const posts=[...rows('posts')].sort((a,b)=>String(a.number).localeCompare(String(b.number),'fr',{numeric:true}));
     const matchingAssignments=filteredAssignments(),allAssignments=rows('assignments'),normalizedQuery=normalize(query);
@@ -325,7 +325,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     byId('orgSearch').oninput=e=>{const cursor=e.target.selectionStart;query=e.target.value;renderAssignmentTable();const input=byId('orgSearch');input.focus();input.setSelectionRange(cursor,cursor);};
     byId('orgPostFilter').onchange=e=>{postFilter=e.target.value;renderAssignmentTable();};
     byId('orgSort').onchange=e=>{sort=e.target.value;renderAssignmentTable();};
-    byId('orgAdd').onclick=()=>edit('assignments');byId('autoAssign').onclick=autoAssign;
+    byId('orgAdd').onclick=()=>edit('assignments');byId('autoAssign').onclick=()=>navigate('matching');
     byId('orgContent').onclick=async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.assignmentMap){const post=ref('posts',button.dataset.assignmentMap);if(post){close();showPoint(post,'posts');}return;}if(button.dataset.assignmentVolunteer){const volunteer=ref('volunteers',button.dataset.assignmentVolunteer);if(volunteer)edit('volunteers',volunteer);return;}if(button.dataset.assignmentPost){const post=ref('posts',button.dataset.assignmentPost);if(post)edit('posts',post);return;}if(button.dataset.addToPost){edit('assignments',{postId:button.dataset.addToPost});return;}if(button.dataset.editAssignment){edit('assignments',ref('assignments',button.dataset.editAssignment));return;}if(button.dataset.deleteAssignment){if(!confirm('Supprimer cette affectation ? La fiche du bénévole sera conservée.'))return;try{await mutate(s=>s.assignments=s.assignments.filter(a=>a.id!==button.dataset.deleteAssignment));}catch(error){status(error.message,true);}}};
   }
   function renderPostTable(){
@@ -603,6 +603,40 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     byId('orgContent').onsubmit=async e=>{if(!e.target.dataset.reply)return;e.preventDefault();const text=new FormData(e.target).get('text').trim();if(!text)return;try{await mutate(s=>{const m=s.messages.find(m=>m.id===e.target.dataset.reply);m.entries.push({author:'admin',text,at:new Date().toISOString()});m.status='répondu';});}catch(e){status(e.message,true);}};
     byId('orgContent').onclick=async e=>{const b=e.target.closest('[data-message]');if(b)try{await mutate(s=>s.messages.find(m=>m.id===b.dataset.message).status=b.dataset.status);}catch(e){status(e.message,true);}};
   }
+  function renderTerrainSettings(layout){
+    const current=state.settings?.terrainOptions||{};
+    const options=terrainOptions.filter(option=>!option.local||!repo.independent);
+    const field=(key,label)=>`<label><input type="checkbox" name="${key}" ${current[key]!==false?'checked':''}><span>${label}</span></label>`;
+    const form=document.createElement('form');
+    form.id='terrainSettings';
+    form.className='reference-data-card';
+    form.innerHTML=`
+      <header><h2>Options de terrain</h2><p>Choisissez les commandes disponibles sur la carte de toutes les éditions.</p></header>
+      ${field('enabled','Activer la vue du terrain')}
+      <fieldset aria-label="Commandes de la carte">${options.map(({key,label})=>field(key,label)).join('')}</fieldset>
+      <p class="terrain-hint"></p>
+      <button class="primary-button" type="submit">Enregistrer les options</button>`;
+    layout.firstElementChild.after(form);
+    const update=()=>{
+      const enabled=form.elements.enabled.checked;
+      const relief=form.elements.relief.checked;
+      form.querySelector('fieldset').disabled=!enabled;
+      for(const option of options)form.elements[option.key].disabled=option.needsRelief&&!relief;
+      form.querySelector('.terrain-hint').textContent=!enabled
+        ?'La carte reste en 2D. Les parcours, les profils et les filtres restent disponibles.'
+        :!relief?'Activez le relief 3D pour accéder aux options grisées.':'';
+    };
+    form.onchange=update;
+    update();
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const values={...current};
+      for(const input of form.querySelectorAll('input'))values[input.name]=input.checked;
+      try{
+        await mutate(next=>{next.settings={...next.settings,terrainOptions:values};});
+      }catch(error){status(error.message,true);}
+    };
+  }
   function renderCustomization(){
     if(dialog.open)dialog.close();dialog.replaceChildren();
     const current=eventBranding(state.settings),primary=current.primaryColor||DEFAULT_BRANDING.primaryColor,secondary=current.secondaryColor||DEFAULT_BRANDING.secondaryColor;
@@ -616,6 +650,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     const markers=[['depart','Départ'],['arrivee','Arrivée'],['kilometre','Borne km'],['benevole','Bénévole'],['ravito','Ravitaillement'],['secours','Secours'],['parking','Parking'],['camera','Photographe'],['wc','Toilettes'],['balisage','Balisage'],['danger','Danger'],['barriere','Barrière horaire'],['pc','PC course'],['incident','Incident']];
     layout.innerHTML=`<div class="reference-split"><section class="reference-data-card"><header><h2>Mon événement</h2><p>Configuration de votre association</p></header><div class="reference-event-brand"><img src="${esc(brandLogoUrl(state.settings))}" alt="${esc(eventName(state.settings))}"><div><h2>${esc(eventName(state.settings))}</h2><p>${esc(state.settings?.association?.contact||'')}</p></div></div><div class="reference-brand-swatches"><div><span style="background:${esc(primary)}"></span><b>Principale</b><small>${esc(primary.toUpperCase())}</small></div><div><span style="background:${esc(secondary)}"></span><b>Secondaire</b><small>${esc(secondary.toUpperCase())}</small></div></div><button type="button" class="primary-button" id="customizationEdit">${iconSvg('edit')}Modifier les paramètres</button></section><section class="reference-data-card"><header><h2>Préférences d’affichage</h2></header><div class="reference-detail-line">${iconSvg('sun')}<div><b>Thème clair / sombre</b><p>Le mode sombre est disponible sur toutes les vues.</p></div></div><button type="button" class="theme-toggle reference-theme-action" data-theme-toggle aria-label="Changer le thème"><span class="theme-moon">${iconSvg('moon')}Mode sombre</span><span class="theme-sun">${iconSvg('sun')}Mode clair</span></button><div class="reference-detail-line">${iconSvg('file')}<div><b>Usage terrain</b><p>Préparez vos documents pour les consulter hors connexion.</p></div></div><button type="button" id="customizationRoadbook">${iconSvg('file')}Ouvrir le roadbook</button></section></div><div class="reference-split">${previewMarkup}<section class="reference-data-card"><header><h2>Pictogrammes de carte</h2><p>Famille rétro-pop de Kelpost · SVG</p></header><div class="reference-marker-gallery">${markers.map(([file,title])=>`<div><img src="/assets/kelpost-map/${file}.svg" alt=""><span>${title}</span></div>`).join('')}</div></section></div>`;
     byId('customizationEdit').onclick=()=>dialog.showModal();byId('customizationClose').onclick=()=>dialog.close();byId('customizationRoadbook').onclick=()=>open('roadbook');syncThemeControls();
+    renderTerrainSettings(layout);
     const form=byId('customizationForm'),preview=byId('customizationPreview'),error=byId('customizationError');
     const update=()=>{const first=form.elements.primaryColor.value,second=form.elements.secondaryColor.value;byId('primaryHex').textContent=first.toUpperCase();byId('secondaryHex').textContent=second.toUpperCase();preview.style.setProperty('--preview-primary',first);preview.style.setProperty('--preview-secondary',second);preview.style.setProperty('--preview-primary-text',contrastText(first));preview.style.setProperty('--preview-secondary-text',contrastText(second));const logo=brandLogoUrl({branding:{logo:draftLogo}});byId('customizationLogo').src=logo;byId('customizationPreviewLogo').src=logo;byId('customizationRemoveLogo').disabled=!draftLogo;};
     for(const input of [form.elements.primaryColor,form.elements.secondaryColor])input.addEventListener('input',update);
@@ -653,27 +688,86 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     try{await mutate(s=>{for(const {post,estimate} of ready){const target=s.posts.find(item=>item.id===post.id),values=estimatedValues(target,estimate);Object.assign(target,values);delete target.timeSlots;for(const assignment of s.assignments.filter(item=>item.postId===post.id)){assignment.date=values.date||assignment.date;assignment.start=values.start;assignment.end=values.end;if(values.endDate)assignment.endDate=values.endDate;else delete assignment.endDate;}}});status(`${ready.length} horaire(s) de poste et les affectations correspondantes ont été mis à jour.`);}catch(error){status(error.message,true);}
   }
   async function focusCourse(course){const geo=await getTrace(course),coords=traceCoords(geo);if(coords.length<2)return;const bounds=coords.reduce((box,coord)=>box.extend(coord.slice(0,2)),new maplibregl.LngLatBounds(coords[0].slice(0,2),coords[0].slice(0,2)));map.fitBounds(bounds,{padding:{top:85,bottom:Math.min(Math.round(map.getContainer().clientHeight*.32),225),left:innerWidth>800?70:55,right:55},pitch:54,bearing:-18,duration:900,maxZoom:15});}
-  async function focusVisibleCourses(){const generation=++courseFocusGeneration,courses=rows('courses').filter(isVisible),traces=await Promise.all(courses.map(async course=>{try{return traceCoords(await getTrace(course));}catch{return [];}})),coords=traces.flat();if(generation!==courseFocusGeneration||coords.length<2)return;const bounds=coords.reduce((box,coord)=>box.extend(coord.slice(0,2)),new maplibregl.LngLatBounds(coords[0].slice(0,2),coords[0].slice(0,2)));map.fitBounds(bounds,{padding:{top:85,bottom:Math.min(Math.round(map.getContainer().clientHeight*.32),225),left:innerWidth>800?70:55,right:55},pitch:54,bearing:-18,duration:900,maxZoom:15});}
-  let badges=[],starts=[],flightStops=[];
+  async function focusVisibleCourses(){const generation=++courseFocusGeneration,courses=rows('courses').filter(isVisible),traces=await Promise.all(courses.map(async course=>{try{return traceCoords(await getTrace(course));}catch{return [];}})),coords=traces.flat();if(generation!==courseFocusGeneration||coords.length<2)return;if(map.getContainer()?.dataset.courseBoard){document.dispatchEvent(new window.Event('board-fit'));return;}const bounds=coords.reduce((box,coord)=>box.extend(coord.slice(0,2)),new maplibregl.LngLatBounds(coords[0].slice(0,2),coords[0].slice(0,2)));map.fitBounds(bounds,{padding:{top:85,bottom:Math.min(Math.round(map.getContainer().clientHeight*.32),225),left:innerWidth>800?70:55,right:55},pitch:54,bearing:-18,duration:900,maxZoom:15});}
+  let badges=[],starts=[],flightStops=[],boardLines=[];
   async function importTrace(course){const input=document.createElement('input');input.type='file';input.accept='.gpx,.kml';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{const xml=new DOMParser().parseFromString(await file.text(),'application/xml');if(xml.querySelector('parsererror'))throw Error('Fichier XML invalide.');let coords=[];
       if(/\.kml$/i.test(file.name)){const segments=[...xml.getElementsByTagNameNS('*','LineString')];if(segments.length!==1)throw Error('Importez un KML contenant une seule trace continue.');coords=segments[0].getElementsByTagNameNS('*','coordinates')[0]?.textContent.trim().split(/\s+/).map(v=>v.split(',').map(Number))||[];}
       else {if(xml.getElementsByTagNameNS('*','trkseg').length>1)throw Error('Ce GPX contient plusieurs segments. Exportez une trace continue pour éviter des liaisons artificielles.');let pts=[...xml.getElementsByTagNameNS('*','trkpt')];if(!pts.length)pts=[...xml.getElementsByTagNameNS('*','rtept')];coords=pts.map(p=>{const ele=p.getElementsByTagNameNS('*','ele')[0]?.textContent;return [p.hasAttribute('lon')?Number(p.getAttribute('lon')):NaN,p.hasAttribute('lat')?Number(p.getAttribute('lat')):NaN,...(ele?.trim()?[Number(ele)]:[])];});}
       if(coords.length<2||coords.some(c=>!coordinates({lng:c[0],lat:c[1]})||c.some(n=>!Number.isFinite(n))))throw Error('Trace vide ou coordonnées invalides.');const stats=profile(coords),geojson={type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:coords}}]};await mutate(s=>Object.assign(s.courses.find(c=>c.id===course.id),{geojson,source:undefined,distance:Number(stats.distance.toFixed(2)),gain:stats.gain,loss:stats.loss,traceFile:file.name}));status(`Trace ${file.name} importée dans ${course.name}.`);
     }catch(e){status(e.message,true);}};input.click();}
-  async function showProfile(c,estimate=false){try{const capturedEdition=editionId,geo=await getTrace(c);if(editionId!==capturedEdition)return;let coords=traceCoords(geo);profileBox.hidden=false;if(coords.length<2){profileBox.innerHTML=`<button id="profileClose" aria-label="Fermer le profil">×</button><section class="profile-empty"><span>PROFIL ALTIMÉTRIQUE</span><strong>${esc(c.name)}</strong><p>Importez une trace GPX ou KML pour afficher le profil du parcours.</p></section>`;byId('profileClose').onclick=()=>profileBox.hidden=true;return;}
+  async function showProfile(c,estimate=false){try{const capturedEdition=editionId,geo=await getTrace(c);if(editionId!==capturedEdition)return;let coords=traceCoords(geo);profileBox.hidden=false;
+      profileBox.style.setProperty('--course-color',courseColor(c));
+      profileBox.setAttribute('role','region');
+      profileBox.setAttribute('aria-label','Profil altimétrique · '+c.name);
+      profileMarker?.remove();
+      if(coords.length<2){profileBox.innerHTML=`<button id="profileClose" aria-label="Fermer le profil">×</button><section class="profile-empty"><span>PROFIL ALTIMÉTRIQUE</span><strong>${esc(c.name)}</strong><p>Importez une trace GPX ou KML pour afficher le profil du parcours.</p></section>`;byId('profileClose').onclick=()=>profileBox.hidden=true;return;}
       if(estimate){const factor=Number(map.getTerrain?.()?.exaggeration)||1;coords=coords.map(c=>{if(Number.isFinite(c[2]))return c;const height=map.queryTerrainElevation(c.slice(0,2));return Number.isFinite(height)?[c[0],c[1],height/factor]:c;});}
       const stats=profile(coords),values=stats.points.filter(p=>p.elevation!==null),all=values.length===coords.length;
       const timingAvailable=Number.isFinite(clockMinutes(c.departureTime))&&Number.isFinite(durationMinutes(c.firstDuration))&&Number.isFinite(durationMinutes(c.lastDuration));
-      profileBox.innerHTML=`<button id="profileClose" aria-label="Fermer le profil">×</button><header class="profile-header"><span>PROFIL ALTIMÉTRIQUE</span><strong>${esc(c.name)}</strong><div class="profile-summary"><b>${stats.distance.toFixed(2)} <small>km</small></b><b>+${c.gain??stats.gain??'—'} <small>m D+</small></b><b>−${c.loss??stats.loss??'—'} <small>m D−</small></b></div></header>${all?`<div class="profile-chart">${estimate?'<small class="profile-estimate">Altitudes estimées depuis le relief.</small>':''}<svg id="courseGraph" viewBox="0 0 600 100" role="img" aria-label="Profil altimétrique interactif"></svg></div>`:`<div class="profile-no-elevation"><p>${estimate?'Certaines tuiles de relief ne sont pas encore chargées.':'Altitudes absentes de la trace.'} Importez un GPX avec élévations ou estimez depuis le relief chargé.</p><button id="estimateProfile">Estimer depuis le relief</button></div>`}<section class="profile-position"><div><span>POSITION SUR LE PARCOURS</span><output id="profilePosition"></output></div><input id="profileCursor" type="range" min="0" max="${coords.length-1}" value="0" step="1" aria-label="Position sur le parcours"></section>${timingAvailable?'<section class="profile-timings"><span>PASSAGE ESTIMÉ</span><div id="profileTimes"></div></section>':'<p class="profile-missing-time">Renseignez l’heure de départ et les temps du premier et dernier coureur pour obtenir les heures de passage.</p>'}`;
+      profileBox.innerHTML=`<button id="profileClose" aria-label="Fermer le profil">×</button><header class="profile-header"><span>PROFIL ALTIMÉTRIQUE</span><strong>${esc(c.name)}</strong><div class="profile-summary"><b>${stats.distance.toFixed(2)} <small>km</small></b><b>+${c.gain??stats.gain??'—'} <small>m D+</small></b><b>−${c.loss??stats.loss??'—'} <small>m D−</small></b></div></header>${all?`<div class="profile-chart">${estimate?'<small class="profile-estimate">Altitudes estimées depuis le relief.</small>':''}<svg id="courseGraph" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Profil altimétrique interactif"></svg></div>`:`<div class="profile-no-elevation"><p>${estimate?'Certaines tuiles de relief ne sont pas encore chargées.':'Altitudes absentes de la trace.'} Importez un GPX avec élévations.</p>${byId('terrainToggle').disabled?'':'<button id="estimateProfile">Estimer depuis le relief</button>'}</div>`}<section class="profile-position"><div><span>POSITION SUR LE PARCOURS</span><output id="profilePosition"></output></div><input id="profileCursor" type="range" min="0" max="${coords.length-1}" value="0" step="1" aria-label="Position sur le parcours"></section>${timingAvailable?'<section class="profile-timings"><span>PASSAGE ESTIMÉ</span><div id="profileTimes"></div></section>':'<p class="profile-missing-time">Renseignez l’heure de départ et les temps du premier et dernier coureur pour obtenir les heures de passage.</p>'}`;
       if(byId('estimateProfile'))byId('estimateProfile').onclick=()=>showProfile(c,true);
-      if(all){const min=values.reduce((v,p)=>Math.min(v,p.elevation),Infinity),max=values.reduce((v,p)=>Math.max(v,p.elevation),-Infinity),step=Math.max(1,Math.ceil(stats.points.length/1000)),points=stats.points.filter((_,i)=>i%step===0||i===stats.points.length-1).map(p=>`${p.distance/Math.max(.001,stats.distance)*600},${90-(p.elevation-min)/Math.max(1,max-min)*80}`).join(' ');byId('courseGraph').innerHTML=`<polygon points="0,100 ${points} 600,100" fill="#16875f22"/><polyline points="${points}" fill="none" stroke="${esc(c.color)}" stroke-width="2"/><line id="profileLine" x1="0" x2="0" y1="0" y2="100" stroke="#e66b28"/>`;byId('courseGraph').onpointermove=e=>{const rect=e.currentTarget.getBoundingClientRect(),target=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width))*stats.distance;let index=stats.points.findIndex(p=>p.distance>=target);update(Math.max(0,index));};}
+      if(all){const min=values.reduce((v,p)=>Math.min(v,p.elevation),Infinity),max=values.reduce((v,p)=>Math.max(v,p.elevation),-Infinity),step=Math.max(1,Math.ceil(stats.points.length/1000)),points=stats.points.filter((_,i)=>i%step===0||i===stats.points.length-1).map(p=>`${p.distance/Math.max(.001,stats.distance)*600},${90-(p.elevation-min)/Math.max(1,max-min)*80}`).join(' ');byId('courseGraph').innerHTML=`<polygon points="0,100 ${points} 600,100"/><polyline points="${points}" fill="none" vector-effect="non-scaling-stroke"/><line id="profileLine" x1="0" x2="0" y1="0" y2="100" vector-effect="non-scaling-stroke"/>`;byId('courseGraph').onpointermove=e=>{const rect=e.currentTarget.getBoundingClientRect(),target=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width))*stats.distance;let index=stats.points.findIndex(p=>p.distance>=target);update(Math.max(0,index));};}
       const update=i=>{const p=stats.points[i],progress=p.distance/Math.max(.001,stats.distance);byId('profileCursor').value=i;byId('profilePosition').textContent=`${p.distance.toFixed(2)} km · ${p.elevation===null?'altitude inconnue':Math.round(p.elevation)+' m'}`;if(timingAvailable){const arrival=field=>{const value=formatClock(runnerPassageAt(c,progress,field));return `${value.time}${value.dayOffset?` (+${value.dayOffset} j)`:''}`;};byId('profileTimes').innerHTML=`<div><small>Premier coureur</small><b>${arrival('firstDuration')}</b></div><div><small>Dernier coureur</small><b>${arrival('lastDuration')}</b></div>`;}profileMarker?.remove();profileMarker=new maplibregl.Marker({color:'#ef7628'}).setLngLat(p.coordinate.slice(0,2)).addTo(map);const x=p.distance/Math.max(.001,stats.distance)*600;byId('profileLine')?.setAttribute('x1',x);byId('profileLine')?.setAttribute('x2',x);};
       byId('profileCursor').oninput=e=>update(Number(e.target.value));byId('profileClose').onclick=()=>{profileBox.hidden=true;profileMarker?.remove();};visibility.set(c.id,true);renderMap();const bounds=coords.reduce((b,p)=>b.extend(p.slice(0,2)),new maplibregl.LngLatBounds(coords[0].slice(0,2),coords[0].slice(0,2)));map.fitBounds(bounds,{padding:{top:100,bottom:240,left:50,right:50},maxZoom:16,pitch:45});update(0);
     }catch(e){status(e.message,true);}}
-  byId('coursePicker').onclick=()=>{const courses=rows('courses'),metric=(value,label)=>`<span><b>${esc(value??'—')}</b><small>${label}</small></span>`;publicDialog.classList.add('course-picker-dialog');publicDialog.innerHTML=`<header class="course-picker-header"><div><span class="course-picker-eyebrow">CARTE DE L’ÉVÉNEMENT</span><h2>Parcours & profils</h2><p>${esc(edition().name)} · Choisissez les tracés à afficher puis consultez leur profil altimétrique.</p></div><button id="coursePickerClose" class="course-picker-close" aria-label="Fermer">×</button></header><div class="course-picker-list">${courses.map(c=>`<article class="course-picker-card" style="--course-color:${esc(c.color||'#333399')}"><label class="course-picker-visibility"><input type="checkbox" data-course-check="${esc(c.id)}" ${isVisible(c)?'checked':''}><span class="course-picker-switch" aria-hidden="true"></span><span><b>${esc(c.name)}</b><small>${isVisible(c)?'Affiché sur la carte':'Masqué sur la carte'}</small></span></label><button class="course-picker-profile" data-course-profile="${esc(c.id)}"><span>Voir le profil</span><span aria-hidden="true">→</span></button><div class="course-picker-metrics">${metric(`${c.distance??'—'} km`,'Distance')}${metric(c.gain===undefined||c.gain===null?'—':`+${c.gain} m`,'Dénivelé +')}${metric(c.loss===undefined||c.loss===null?'—':`−${c.loss} m`,'Dénivelé −')}</div></article>`).join('')||'<p class="course-picker-empty">Aucun parcours n’est encore configuré pour cette édition.</p>'}</div><footer class="course-picker-footer"><span>${courses.filter(isVisible).length} parcours affiché${courses.filter(isVisible).length>1?'s':''}</span><span>Les choix s’appliquent immédiatement à la carte.</span></footer>`;publicDialog.showModal();publicDialog.addEventListener('close',()=>publicDialog.classList.remove('course-picker-dialog'),{once:true});byId('coursePickerClose').onclick=()=>publicDialog.close();publicDialog.onchange=e=>{if(e.target.dataset.courseCheck){visibility.set(e.target.dataset.courseCheck,e.target.checked);e.target.closest('.course-picker-visibility').querySelector('small').textContent=e.target.checked?'Affiché sur la carte':'Masqué sur la carte';const count=courses.filter(isVisible).length,footer=publicDialog.querySelector('.course-picker-footer span');footer.textContent=`${count} parcours affiché${count>1?'s':''}`;renderMap();}};publicDialog.onclick=e=>{const b=e.target.closest('[data-course-profile]');if(b){publicDialog.close();showProfile(ref('courses',b.dataset.courseProfile));}};};
+  byId('coursePicker').onclick=()=>{
+    const courses=rows('courses');
+    const countLabel=()=>{
+      const count=courses.filter(isVisible).length;
+      return `${count} parcours affiché${count>1?'s':''}`;
+    };
+    const metric=(label,value,unit,sign='')=>`<span><small>${label}</small><b>${value==null?'—':sign+esc(value)+' '+unit}</b></span>`;
+    const card=course=>`
+      <article class="course-picker-card" style="--course-color:${esc(courseColor(course))}">
+        <label class="course-picker-visibility">
+          <input type="checkbox" data-course-check="${esc(course.id)}" ${isVisible(course)?'checked':''}>
+          <span class="course-picker-switch" aria-hidden="true"></span>
+          <span><b>${esc(course.name)}</b><small>${isVisible(course)?'Affiché sur la carte':'Masqué sur la carte'}</small></span>
+        </label>
+        <button class="course-picker-profile" data-course-profile="${esc(course.id)}" aria-label="Voir le profil de ${esc(course.name)}">
+          ${iconSvg('mountain')}<span>Voir le profil</span>
+        </button>
+        <div class="course-picker-metrics">
+          ${metric('Distance',course.distance,'km')}
+          ${metric('Dénivelé +',course.gain,'m','+')}
+          ${metric('Dénivelé −',course.loss,'m','−')}
+        </div>
+      </article>`;
+    publicDialog.classList.add('course-picker-dialog');
+    publicDialog.setAttribute('aria-labelledby','coursePickerTitle');
+    publicDialog.innerHTML=`
+      <header class="course-picker-header">
+        <span class="course-picker-eyebrow">${iconSvg('route')}${esc(edition().name)}</span>
+        <h2 id="coursePickerTitle">Parcours & profils</h2>
+        <button id="coursePickerClose" class="course-picker-close" aria-label="Fermer">×</button>
+      </header>
+      <div class="course-picker-list">${courses.map(card).join('')||'<p class="course-picker-empty">Aucun parcours pour cette édition.</p>'}</div>
+      <footer class="course-picker-footer"><span role="status">${countLabel()}</span><span>La carte se met à jour immédiatement.</span></footer>`;
+    publicDialog.showModal();
+    publicDialog.addEventListener('close',()=>{
+      publicDialog.classList.remove('course-picker-dialog');
+      publicDialog.removeAttribute('aria-labelledby');
+      publicDialog.onchange=publicDialog.onclick=null;
+    },{once:true});
+    byId('coursePickerClose').onclick=()=>publicDialog.close();
+    publicDialog.onchange=event=>{
+      const input=event.target;
+      if(!input.dataset.courseCheck)return;
+      visibility.set(input.dataset.courseCheck,input.checked);
+      input.closest('label').querySelector('small').textContent=input.checked?'Affiché sur la carte':'Masqué sur la carte';
+      publicDialog.querySelector('[role="status"]').textContent=countLabel();
+      renderMap();
+    };
+    publicDialog.onclick=event=>{
+      const button=event.target.closest('[data-course-profile]');
+      if(!button)return;
+      publicDialog.close();
+      showProfile(ref('courses',button.dataset.courseProfile));
+    };
+  };
   let mapGeneration=0,operationalMapBound=false;
   async function renderMap(){const generation=++mapGeneration;
-    for(const id of routeLayers){if(map.getLayer(id))map.removeLayer(id);if(map.getSource(id))map.removeSource(id);}routeLayers=[];badges=[];starts=[];
+    for(const id of routeLayers){if(map.getLayer(id))map.removeLayer(id);if(map.getSource(id))map.removeSource(id);}routeLayers=[];badges=[];starts=[];boardLines=[];
     ensureOperationalLayers(map);
     if(!operationalMapBound){
       operationalMapBound=true;
@@ -702,7 +796,8 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
         if(generation!==mapGeneration)return;
         if(!geo)continue;
         const id=`org-course-${course.id}`,outline=id+'-halo',markers=id+'-markers',symbols=markers+'-symbols';
-        const coords=traceCoords(geo),kilometers=kilometerFeatures(traceSegments(geo),course);
+        const segments=traceSegments(geo),coords=segments.flat(),kilometers=kilometerFeatures(segments,course);
+        boardLines.push(...segments.filter(line=>line.length>=2));
         badges.push(...kilometers);
         if(coords.length>1)starts.push(coords.slice(0,2));
         const terminals=coords.length<2?[]:[['depart',coords[0]],['arrivee',coords.at(-1)]].map(([kind,position])=>({type:'Feature',properties:{marker:'kelpost-'+kind},geometry:{type:'Point',coordinates:position.slice(0,2)}}));
@@ -803,5 +898,5 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   selectEdition(editionId,false);
   const token=personalToken||new URLSearchParams(location.hash.slice(1)).get('message');if(token){history.replaceState(null,'',location.pathname+location.search);personalMessages(token);}
   if(repo.admin&&!params.has('map'))open('dashboard');
-  return {kilometers:()=>badges,starts:()=>starts,flightStops:()=>flightStops,courseSegments:async id=>traceSegments(await getTrace(ref('courses',id))),visibleCourses:()=>rows('courses').filter(isVisible),courseCoordinates:async id=>traceCoords(await getTrace(ref('courses',id))),fitCourses:focusVisibleCourses,getState:()=>legacyState(state,editionId),getEdition:()=>edition(),open,showPost:post=>showPoint(post,'posts'),setVolunteersVisible:()=>renderMap(),refreshMap:renderMap,dispose(){setOrganizerVisible(false);organizerView?.unmount();volunteerView?.unmount();organizationView?.unmount();liveMarkers.forEach(marker=>marker.remove());profileMarker?.remove();for(const element of [root,referenceHost,navigationHost,dialog,publicDialog,profileBox,mapTools,mapDetail,liveTrafficPanel])element.remove();}};
+  return {boardLines:()=>boardLines,kilometers:()=>badges,starts:()=>starts,flightStops:()=>flightStops,courseSegments:async id=>traceSegments(await getTrace(ref('courses',id))),visibleCourses:()=>rows('courses').filter(isVisible),courseCoordinates:async id=>traceCoords(await getTrace(ref('courses',id))),fitCourses:focusVisibleCourses,getState:()=>legacyState(state,editionId),getEdition:()=>edition(),open,showPost:post=>showPoint(post,'posts'),setVolunteersVisible:()=>renderMap(),refreshMap:renderMap,dispose(){setOrganizerVisible(false);organizerView?.unmount();volunteerView?.unmount();organizationView?.unmount();liveMarkers.forEach(marker=>marker.remove());profileMarker?.remove();for(const element of [root,referenceHost,navigationHost,dialog,publicDialog,profileBox,mapTools,mapDetail,liveTrafficPanel])element.remove();}};
 }

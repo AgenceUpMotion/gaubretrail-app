@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 119" role="img"><title>Kelpost - symbole</title><defs><clipPath id="pinclip"><path d="M 50 3 C 24 3 3.5 24 3.5 49 C 3.5 69 21 91 43.5 112.5 Q 50 119 56.5 112.5 C 79 91 96.5 69 96.5 49 C 96.5 24 76 3 50 3 Z"/></clipPath></defs>
+<g stroke="#151515" stroke-linejoin="round" stroke-linecap="round" stroke-width="5.1">
+<path d="M 50 3 C 24 3 3.5 24 3.5 49 C 3.5 69 21 91 43.5 112.5 Q 50 119 56.5 112.5 C 79 91 96.5 69 96.5 49 C 96.5 24 76 3 50 3 Z" fill="#FA65A5" stroke="none"/>
+<g clip-path="url(#pinclip)"><path d="M 0 70 C 19 55 31 58 47 67 C 63 58 79 56 101 69 L 101 121 L 0 121 Z" fill="#91E0C3"/><path d="M 40 30 Q 55 31 75 44 Q 77 46 74 48 L 40 68 Z" fill="#FCFE47"/><path d="M 34 29 L 34 67 C 34 73 36 75 43 78 L 50 81 Q 53 83 48 87 L 30 101 L 47 118 L 56 118 C 69 107 77 94 72 84 Q 69 77 58 73 L 45 68 Q 42 67 42 63 L 42 29 Z" fill="#FFF7E8"/></g>
+<circle cx="37.5" cy="30.5" r="6.9" fill="#FFF7E8"/>
+<path d="M64 21L66.5 13.8 M72 26L78 21 M76 33L83 31.5" fill="none" stroke-width="4.7"/>
+<path d="M 50 3 C 24 3 3.5 24 3.5 49 C 3.5 69 21 91 43.5 112.5 Q 50 119 56.5 112.5 C 79 91 96.5 69 96.5 49 C 96.5 24 76 3 50 3 Z" fill="none" stroke-width="5.4"/>
+</g></svg>

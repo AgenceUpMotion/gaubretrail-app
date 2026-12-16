@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export function useResource(repo, path) {
+export function useResource(repo, path, refreshKey) {
   const [value, setValue] = useState(null);
   const [error, setError] = useState('');
 
@@ -26,7 +26,7 @@ export function useResource(repo, path) {
       failure => { if (active) setError(failure.message); },
     );
     return () => { active = false; };
-  }, [repo, path]);
+  }, [repo, path, refreshKey]);
 
   return { value, error, setError, load };
 }

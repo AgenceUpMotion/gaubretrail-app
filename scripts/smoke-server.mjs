@@ -64,6 +64,7 @@ try {
   assert.equal((await fetch(`${origin}/maplibre-gl-worker.mjs`)).status, 200);
   assert.equal((await api('state')).status, 401);
   assert.equal((await api('course-trace?editionId=summer-2026&courseId=summer-42')).status,401);
+  assert.equal((await api('route-analysis','POST',{})).status,401);
   assert.equal((await api('my-mission/map?editionId=summer-2026')).status,403);
   assert.equal((await api('map-assets/site-context')).status,401);
   const login = await api('login', 'POST', { username: 'test', password: 'http-test-password' });
@@ -71,6 +72,12 @@ try {
   assert.match(login.headers.get('set-cookie'), /Secure/);
   cookie = login.headers.get('set-cookie').split(';')[0];
   const initial = await (await api('state')).json();
+  const analysisInput = { revision:initial.revision, editionId:'summer-2026', courseIds:['summer-42'], useOsm:false };
+  const analysis = await api('route-analysis','POST',analysisInput);
+  assert.equal(analysis.status,200);
+  assert.equal((await analysis.json()).suggestions[0].status,'pending');
+  assert.equal((await api('route-analysis','POST',{...analysisInput, revision:initial.revision+1})).status,409);
+  assert.equal((await (await api('state')).json()).revision,initial.revision);
   const protectedTrace=await api('course-trace?editionId=summer-2026&courseId=summer-42');
   assert.equal(protectedTrace.headers.get('cache-control'),'no-store');
   assert.deepEqual(await protectedTrace.json(),trace);

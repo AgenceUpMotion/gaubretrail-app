@@ -63,6 +63,17 @@
 .reference-detail-line b { font-size: 13px; }
 .reference-detail-line p { margin: 5px 0 0; color: var(--gt-muted); font-size: 12px; line-height: 1.6; }
 .reference-customization { display: grid; gap: 20px; }
+#terrainSettings label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 13px; font-weight: 650; cursor: pointer; }
+#terrainSettings > label { font-size: 15px; font-weight: 800; }
+#terrainSettings fieldset {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr));
+  column-gap: 16px; margin: 8px 0 16px; padding: 10px 0; min-width: 0;
+  border: 0; border-block: 1px solid var(--gt-line);
+}
+#terrainSettings label:has(input:disabled) { color: var(--gt-muted); cursor: default; }
+#organization #orgContent #terrainSettings input { margin: 0; padding: 0; accent-color: var(--gt-ink); }
+#terrainSettings .terrain-hint { margin: 0 0 16px; color: var(--gt-muted); font-size: 13px; line-height: 1.5; }
+#terrainSettings .terrain-hint:empty { display: none; }
 .reference-event-brand { display: flex; align-items: center; gap: 16px; margin-block: 20px; }
 .reference-event-brand img { width: 120px; max-height: 75px; object-fit: contain; }
 .reference-event-brand h2 { margin: 0; font: 900 22px/1.2 var(--gt-display); }
