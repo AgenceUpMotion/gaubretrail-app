@@ -1,14 +1,47 @@
-import { coordinates, profile, uid } from '../../domain.js';
+import { coordinates, normalize, profile, uid } from '../../domain.js';
 import { slotInterval } from '../../lib/participation.mjs';
 
 export const categories = ['Sécurité','Orientation','Surveillance','Ravitaillement','Logistique','Animation','Photographie'];
 export const priorities = ['Haute','Normale','Basse'];
 export const statuses = { pending:'À examiner', accepted:'Validée', rejected:'Refusée', merged:'Fusionnée', archived:'Ancienne analyse' };
 export const checks = ['Emplacement pertinent','Circulation vérifiée','Visibilité','Accessibilité','Autorisations','Consignes','Effectif','Moyens de communication'];
-const nearby = (a,b) => Math.abs(a.lat-b.lat)<.001 && profile([[a.lng,a.lat],[b.lng,b.lat]]).distance<.02;
+const distanceBetween = (a,b) => profile([[a.lng,a.lat],[b.lng,b.lat]]).distance;
+const postMatchDistance = .02;
+const nearby = (a,b) => Math.abs(a.lat-b.lat)<.001 && distanceBetween(a,b)<postMatchDistance;
 export const duplicate = (posts,s) => posts.find(p=>p.editionId===s.editionId && coordinates(p) && nearby(p,s));
 const origin = s => s.origin || {lat:s.lat,lng:s.lng};
-export const isIntersection = s => s.evidence.some(e=>e.branches===3 || e.branches===4);
+export const isIntersection = s => s.evidence.some(e=>e.junction==='roundabout' || e.branches===3 || e.branches===4);
+export const placeName = s => s.evidence.find(e=>typeof e.place==='string' && e.place.trim())?.place.trim() || '';
+
+export function postPlaceName(post, suggestions) {
+  if (!coordinates(post)) return '';
+  let closestPlace = '', closestDistance = postMatchDistance;
+  for (const suggestion of suggestions) {
+    if (suggestion.editionId !== post.editionId || !['pending', 'accepted'].includes(suggestion.status)) continue;
+    const place = placeName(suggestion);
+    const sourceLocation = origin(suggestion);
+    if (!place || !coordinates(sourceLocation)) continue;
+    if (suggestion.postId === post.id && nearby(post, sourceLocation)) return place;
+    if (suggestion.postId || !post.courseIds?.some(id => suggestion.courseIds.includes(id))) continue;
+    const distance = distanceBetween(post, sourceLocation);
+    if (distance < closestDistance) {
+      closestPlace = place;
+      closestDistance = distance;
+    }
+  }
+  return closestPlace;
+}
+const searchText = text => normalize(text).replace(/[^a-z0-9]/g,'');
+export function matchesPlace(item,query) {
+  const km=query.trim().match(/^(?:km\s*)?(\d+)(?:[,.](\d{0,3}))?$/i);
+  if (km) {
+    const decimals=km[2]?.length || 0;
+    const value=Number(km[1]+(km[2] || ''));
+    // Recorded to the metre. Match the rounded value shown in the list.
+    return item.passages.some(p=>decimals ? Math.round(Math.round(p.km*1000)/10**(3-decimals))===value : Math.floor(p.km)===value);
+  }
+  return searchText([item.type,...item.evidence.map(e=>e.place)].join(' ')).includes(searchText(query));
+}
 
 // Older analyses treated turns and the ends of coincident lines as crossings.
 // Keep their history available, but don't offer unverified points for approval.
@@ -117,7 +150,7 @@ export function acceptSuggestions(state, editionId, selected) {
     if (reason) throw Error(reason);
     while (numbers.has(String(number))) number++;
     const first=s.slots[0],last=s.slots.at(-1);
-    const post={ id:uid(), editionId, number:String(number++), name:s.type, required:s.required, courseIds:s.courseIds,
+    const post={ id:uid(), editionId, number:String(number++), name:[s.type,placeName(s)].filter(Boolean).join(' · '), required:s.required, courseIds:s.courseIds,
       lat:s.lat,lng:s.lng,publicVisible:false,instructions:s.instructions || '',category:s.category,
       priority:s.priority==='Haute'?'critical':'normal',
       postType:isIntersection(s)?'Commissaire':s.category==='Sécurité'?'Surveillance':s.category };

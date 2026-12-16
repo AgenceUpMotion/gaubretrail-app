@@ -1,4 +1,5 @@
 import { normalize, uid } from '../../domain.js';
+import { acceptParticipation, legacyApplicationsFor, markLegacyApplicationReviewed } from '../../lib/participation.mjs';
 
 export const volunteerName = volunteer => `${volunteer.lastName || ''} ${volunteer.firstName || ''}`.trim();
 
@@ -8,25 +9,48 @@ export function editionIds(state, volunteer) {
   return assigned.length ? assigned : state.editions.map(edition => edition.id);
 }
 
+function hasUnscopedApplication(volunteer) {
+  return volunteer.applicationPending === true && !volunteer.application?.editionId
+    && !volunteer.applicationHistory?.some(application => application?.editionId);
+}
+
+export function isVolunteerPending(volunteer, editionId) {
+  return volunteer.participations?.[editionId]?.status === 'pending'
+    || legacyApplicationsFor(volunteer).some(application => application.editionId === editionId)
+    || (hasUnscopedApplication(volunteer) && !volunteer.applicationReviews?.[editionId]);
+}
+
+export function validateVolunteerParticipation(volunteer, editionId) {
+  const legacy = legacyApplicationsFor(volunteer).find(application => application.editionId === editionId);
+  const details = volunteer.participations?.[editionId] || legacy;
+  if (details) acceptParticipation(volunteer, editionId, details);
+  else volunteer.active = true;
+  if (legacy || hasUnscopedApplication(volunteer)) markLegacyApplicationReviewed(volunteer, editionId, 'accepted');
+}
+
 export function selectVolunteers(state, editionId, { query = '', status = '', postId = '', sort = 'asc', organizationOnly = false } = {}) {
   const rows = state.volunteers.filter(volunteer => Boolean(volunteer.organizationMember) === organizationOnly && (organizationOnly || editionIds(state, volunteer).includes(editionId))).map(volunteer => {
     const assignments = state.assignments.filter(a => a.editionId === editionId && a.volunteerId === volunteer.id);
     const posts = assignments.map(a => state.posts.find(post => post.id === a.postId)).filter(Boolean);
     const postText = posts.map(post => `${post.number} ${post.name}`).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })).join(' / ');
-    return { volunteer, assignments, posts, postText };
+    const pending = organizationOnly ? Boolean(volunteer.applicationPending) : isVolunteerPending(volunteer, editionId);
+    const rejected = !organizationOnly && volunteer.participations?.[editionId]?.status === 'rejected';
+    return { volunteer, assignments, posts, postText, pending, rejected };
   });
   const active = rows.filter(row => row.volunteer.active);
-  const items = rows.filter(({ volunteer, assignments, posts, postText }) => {
+  const items = rows.filter(({ volunteer, assignments, posts, postText, pending, rejected }) => {
     const search = normalize(`${volunteerName(volunteer)} ${volunteer.firstName} ${volunteer.lastName} ${volunteer.phone || ''} ${volunteer.email || ''} ${postText} ${posts.map(post=>post.postType||'').join(' ')} ${volunteer.organizationMember?'Organisation':'Bénévole'}`);
     return search.includes(normalize(query.trim()))
-      && (!status || ({active:volunteer.active,inactive:!volunteer.active,assigned:assignments.length>0,free:volunteer.active&&!volunteer.applicationPending&&!assignments.length,pending:volunteer.applicationPending===true})[status])
+      && (!status || ({active:volunteer.active,inactive:!volunteer.active,assigned:assignments.length>0,free:volunteer.active&&!pending&&!rejected&&!assignments.length,pending})[status])
       && (!postId || (postId === 'none' ? !assignments.length : assignments.some(a => a.postId === postId)));
   }).sort((a, b) => {
     const left = sort.startsWith('post') ? a.postText || '~~~~' : volunteerName(a.volunteer);
     const right = sort.startsWith('post') ? b.postText || '~~~~' : volunteerName(b.volunteer);
     return (left.localeCompare(right, 'fr', { numeric: true }) || volunteerName(a.volunteer).localeCompare(volunteerName(b.volunteer), 'fr')) * (sort.endsWith('desc') ? -1 : 1);
   });
-  return { items, records: rows.map(row => row.volunteer), total: rows.length, active: active.length, assigned: active.filter(row => row.assignments.length).length, available: active.filter(row=>!row.volunteer.applicationPending&&!row.assignments.length).length };
+  return { items, records: rows.map(row => row.volunteer), total: rows.length, active: active.length,
+    assigned: active.filter(row => row.assignments.length).length, available: active.filter(row => !row.pending && !row.rejected && !row.assignments.length).length,
+    pending: rows.filter(row => row.pending).length };
 }
 
 export function saveVolunteer(state, draft) {

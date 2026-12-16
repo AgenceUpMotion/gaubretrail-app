@@ -38,10 +38,8 @@
 #organization #personalMessageForm button { color: var(--gt-on-accent) !important; }
 .toggles label span:has(img) { display: flex; align-items: center; gap: 7px; }
 .toggles img { width: 18px; height: 22px; }
-.post-status-legend span i { display: inline-grid; place-items: center; width: 17px; height: 17px; border: 1px solid var(--gt-black); color: var(--gt-black); font: 800 12px/1 var(--gt-body); }
-.post-status-legend span .is-complete { background: var(--gt-mint); }
-.post-status-legend span .is-incomplete { background: var(--gt-warning); }
-.post-status-legend span .is-empty { background: var(--gt-pink); }
+.post-status-legend:empty { display: none; }
+.post-status-legend span img { width: 28px; height: auto; }
 .brand-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Public and individual spaces */

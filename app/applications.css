@@ -2,7 +2,6 @@
   --heading: var(--body);
   overflow-wrap: anywhere;
 }
-.kp-applications .kp-eyebrow { letter-spacing: .09em; margin-bottom: 7px; }
 .kp-applications .kp-page-title h1, .kp-applications .kp-app-section > header h2 { letter-spacing: -.045em; }
 .kp-applications .kp-app-metrics {
   display: grid;

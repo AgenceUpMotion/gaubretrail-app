@@ -76,8 +76,6 @@
   #organization .volunteer-table td:first-child::before { display: none; }
   #organization .volunteer-table .org-row-actions { gap: 6px; padding: 8px 12px !important; border-bottom: 0; }
   #organization .volunteer-table .org-row-actions button { margin: 0; }
-  #organization .assignment-group-table .assignment-volunteer-row, #organization .assignment-group-table .assignment-empty { width: 100%; margin-left: 0; }
-  .assignment-group-actions { grid-template-columns: 1fr 1fr; }
   .post-time-range { min-width: 0; gap: 7px; flex-wrap: wrap; }
   .field-tags > span:not(.org-muted) { max-width: 100%; width: fit-content; }
   .field-count { min-width: 28px; min-height: 28px; padding: 3px 6px; }
@@ -94,11 +92,6 @@
   .post-type-chip { font-size: 10px; padding: 4px 7px; }
   #organization .field-name-cell { display: flex !important; align-items: center; flex-wrap: wrap; gap: 8px; }
   .field-name-cell .org-link { flex: 1; min-height: 36px; font-size: 15px; }
-  #organization .assignment-group-table .assignment-volunteer-row { display: grid; grid-template-columns: 1fr 1fr; }
-  #organization .assignment-group-table .assignment-volunteer-row td { width: auto; }
-  #organization .assignment-group-table .assignment-volunteer-row td:first-child,
-  #organization .assignment-group-table .assignment-instructions,
-  #organization .assignment-group-table .org-row-actions { grid-column: 1 / -1; }
 
   /* The directory is a compact contact card, not seven labelled table rows. */
   #organization .volunteer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; padding: 0; margin-bottom: 10px; background: #fff; }

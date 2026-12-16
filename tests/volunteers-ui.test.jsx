@@ -6,6 +6,7 @@ import React, { StrictMode } from 'react';
 import VolunteersPage from '../features/volunteers/VolunteersPage.jsx';
 import { mountVolunteers } from '../features/volunteers/mount.jsx';
 import { createStateStore } from '../lib/state-store.mjs';
+import { participates } from '../lib/participation.mjs';
 import { validate } from '../domain.js';
 import { seedState } from './helpers.mjs';
 
@@ -37,6 +38,37 @@ test('React form edits and saves, keeps search/focus and preserves history', asy
   assert.deepEqual(props.saved.volunteers[0].history, [{ year: 2025, role: 'Accueil' }]);
   assert.equal(search.value, 'elodie');
   assert.ok(screen.getByRole('button', { name: 'Modifier Durand Élodie' }));
+});
+
+test('Volunteer profile edits availability and publication for the selected edition', async () => {
+  const props = fixture();
+  const { editionId } = props;
+  const next = structuredClone(props.repository.state);
+  const winter = next.editions[1].id;
+  next.volunteers[0].editionIds.push(winter);
+  next.volunteers[0].participations = { [winter]: { publicVisible: false, friend: { name: 'Camille' } } };
+  await props.repository.store.save(next);
+  render(<VolunteersPage {...props}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Modifier Martin Élodie' }));
+  const form = within(screen.getByRole('dialog', { name: 'Modifier · Élodie Martin' }));
+  const editionConsent = form.getByRole('checkbox', { name: /Accord de publication pour/ });
+  assert.equal(editionConsent.disabled, true);
+  fireEvent.click(form.getByRole('checkbox', { name: /autorise la publication/ }));
+  assert.equal(editionConsent.checked, false);
+  fireEvent.click(editionConsent);
+  fireEvent.click(form.getByRole('button', { name: '+ Ajouter un créneau' }));
+  fireEvent.change(form.getByLabelText('Date du créneau 1'), { target: { value: '2026-07-01' } });
+  fireEvent.change(form.getByLabelText('Début du créneau 1'), { target: { value: '07:30' } });
+  fireEvent.change(form.getByLabelText('Fin du créneau 1', { exact: true }), { target: { value: '10:00' } });
+  fireEvent.change(form.getByLabelText('Nom du binôme'), { target: { value: 'Morgan' } });
+  fireEvent.click(form.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => assert.ok(!screen.queryByRole('dialog')));
+  const saved = props.saved.volunteers[0];
+  assert.equal(saved.publicVisible, true);
+  assert.deepEqual(saved.participations[editionId], {
+    publicVisible: true, availabilitySlots: [{ date: '2026-07-01', start: '07:30', end: '10:00' }], friend: { name: 'Morgan' },
+  });
+  assert.deepEqual(saved.participations[winter], next.volunteers[0].participations[winter]);
 });
 
 test('React create, status filter, toggle and edition switch use the shared snapshot', async () => {
@@ -74,8 +106,8 @@ test('Organization team stays visible across editions and new members have no ed
   view.rerender(<VolunteersPage {...props} editionId={winter} organizationOnly/>);
   assert.ok(screen.getByRole('button', { name: 'Modifier Martin Élodie' }));
   assert.match(screen.getByText(/Équipe commune à toutes les éditions/).textContent, /Équipe commune/);
-  fireEvent.click(screen.getByRole('button', { name: '+ Ajouter' }));
-  const dialog = screen.getByRole('dialog');
+  fireEvent.click(screen.getByRole('button', { name: 'Ajouter un membre' }));
+  const dialog = screen.getByRole('dialog', { name: 'Ajouter un membre' });
   fireEvent.change(within(dialog).getByLabelText('Prénom *'), { target: { value: 'Paul' } });
   fireEvent.change(within(dialog).getByLabelText('Nom *'), { target: { value: 'Durand' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
@@ -114,6 +146,71 @@ test('Failed saves retain the open form and draft; linked volunteers cannot be d
   fireEvent.click(within(confirmation).getByRole('button', { name: 'Supprimer', exact: true }));
   await waitFor(() => assert.match(within(confirmation).getByRole('alert').textContent, /Relation introuvable/));
   assert.equal(props.repository.state.volunteers.length, 1);
+});
+
+test('Bulk validation accepts visible pending volunteers in the current edition in one save', async () => {
+  const props = fixture();
+  const { editionId } = props;
+  const next = structuredClone(props.repository.state);
+  const winter = next.editions[1].id;
+  next.volunteers.push(
+    { id: 'legacy', firstName: 'Paul', lastName: 'Bernard', active: false, editionIds: [editionId, winter],
+      applicationPending: true, applicationHistory: [{ editionId, availability: 'Dimanche' }], application: { editionId: winter } },
+    { id: 'scoped', firstName: 'Léa', lastName: 'Petit', active: true, editionIds: [editionId],
+      participations: { [editionId]: { status: 'pending', publicVisible: false, availability: 'Samedi' } } },
+    { id: 'winter', firstName: 'Luc', lastName: 'Hiver', active: false, editionIds: [editionId, winter],
+      applicationPending: true, application: { editionId: winter } },
+  );
+  await props.repository.store.save(next);
+  let saves = 0;
+  render(<VolunteersPage {...props} onSave={async state => { saves++; await props.onSave(state); }}/>);
+  const all = screen.getByRole('checkbox', { name: 'Sélectionner tous les bénévoles affichés' });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Martin Élodie' }));
+  assert.equal(all.indeterminate, true);
+  fireEvent.change(screen.getByLabelText('Filtrer par statut'), { target: { value: 'pending' } });
+  assert.equal(all.indeterminate, false);
+  assert.equal(screen.getAllByRole('checkbox').length, 3);
+  fireEvent.click(all);
+  fireEvent.click(screen.getByRole('button', { name: 'Valider (2)' }));
+  await waitFor(() => assert.ok(screen.getByText('2 inscriptions validées.')));
+  const [, legacy, scoped, winterOnly] = props.repository.state.volunteers;
+  assert.equal(saves, 1);
+  assert.equal(participates(legacy, editionId), true);
+  assert.equal(participates(legacy, winter), false);
+  assert.equal(legacy.applicationReviews[editionId], 'accepted');
+  assert.equal(legacy.participations[editionId].availability, 'Dimanche');
+  assert.deepEqual(scoped.participations[editionId], { status: 'accepted', publicVisible: false, availability: 'Samedi' });
+  assert.deepEqual(winterOnly, next.volunteers[3]);
+  assert.equal(all.disabled, true);
+});
+
+test('Bulk deletion requires confirmation and leaves every fiche intact when one is linked', async () => {
+  const props = fixture();
+  const next = structuredClone(props.repository.state);
+  next.volunteers.push(
+    { id: 'other', firstName: 'Paul', lastName: 'Bernard', active: true, editionIds: [props.editionId] },
+    { id: 'third', firstName: 'Léa', lastName: 'Petit', active: true, editionIds: [props.editionId] },
+  );
+  next.assignments.push({ id: 'a', editionId: props.editionId, volunteerId: 'v', postId: next.posts.find(p => p.editionId === props.editionId).id, date: '2026-07-01' });
+  await props.repository.store.save(next);
+  render(<VolunteersPage {...props}/>);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner tous les bénévoles affichés' }));
+  const remove = screen.getByRole('button', { name: 'Supprimer', exact: true });
+  fireEvent.click(remove);
+  const confirmation = screen.getByRole('dialog', { name: 'Supprimer 3 bénévoles' });
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Annuler' }));
+  assert.equal(props.repository.state.volunteers.length, 3);
+  fireEvent.click(remove);
+  const retry = screen.getByRole('dialog');
+  fireEvent.click(within(retry).getByRole('button', { name: 'Supprimer', exact: true }));
+  await waitFor(() => assert.match(within(retry).getByRole('alert').textContent, /Relation introuvable/));
+  assert.equal(props.repository.state.volunteers.length, 3);
+  fireEvent.click(within(retry).getByRole('button', { name: 'Annuler' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Sélectionner Martin Élodie' }));
+  fireEvent.click(remove);
+  const finalConfirmation = screen.getByRole('dialog', { name: 'Supprimer 2 bénévoles' });
+  fireEvent.click(within(finalConfirmation).getByRole('button', { name: 'Supprimer', exact: true }));
+  await waitFor(() => assert.deepEqual(props.repository.state.volunteers.map(person => person.id), ['v']));
 });
 
 test('Legacy adapter rerenders without resetting filters, then releases its DOM on navigation', async () => {

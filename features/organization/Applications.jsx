@@ -81,7 +81,7 @@ export function Applications({ repo, state, editionId, applications, onReload, o
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('');
-  const [tag, title, description] = organizationPages.applications;
+  const [, title, description] = organizationPages.applications;
   const records = resource.value?.applications || [];
   const pending = records.filter(item => item.status === 'pending');
   const history = records.filter(item => item.status !== 'pending' && (!filter || item.status === filter));
@@ -113,7 +113,6 @@ export function Applications({ repo, state, editionId, applications, onReload, o
   }
 
   return <section className="kp-applications" aria-label="Candidatures">
-    <div className="kp-eyebrow kp-muted">{tag}</div>
     <PageHeader {...{ title, description }}>
       <Button className="kp-primary" icon="external" onClick={() => setSelected({ join: true })}>Ouvrir le formulaire</Button>
     </PageHeader>

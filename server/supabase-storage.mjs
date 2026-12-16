@@ -163,6 +163,24 @@ export async function createSupabaseStorage({ url, secretKey, fetch: fetcher = g
       return validate(parsePayload(rows[0].payload));
     },
     async listAudit() { return (await request('/rest/v1/gaubretrail_audit?select=*&order=created_at.desc&limit=200')).map(row => ({ ...row, createdAt: Date.parse(row.created_at) })); },
+    async listVolunteerLinkStatuses(editionId) {
+      const query = new URLSearchParams({
+        select: 'volunteer_id,expires', edition_id: 'eq.' + editionId, expires: 'gt.' + now(),
+        order: 'expires.desc,token_hash.asc',
+      });
+      const links = new Map();
+      let offset = 0;
+      while (true) {
+        query.set('offset', String(offset));
+        const rows = await request('/rest/v1/gaubretrail_volunteer_links?' + query);
+        if (!rows.length) break;
+        for (const row of rows) {
+          if (!links.has(row.volunteer_id)) links.set(row.volunteer_id, Number(row.expires));
+        }
+        offset += rows.length;
+      }
+      return Array.from(links, ([volunteerId, expires]) => ({ volunteerId, expires }));
+    },
     async createVolunteerLink(volunteerId,editionId,actor){
       const token=randomBytes(32).toString('hex'),expires=now()+30*86400000;
       await rpc('manage_gaubretrail_link',{person:volunteerId,edition:editionId,digest_value:tokenHash(token),expires_at:expires,change_actor:actor});

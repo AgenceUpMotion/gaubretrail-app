@@ -149,6 +149,21 @@ test('CSV round-trip preserves accents, multiline notes, publication consent and
   assert.equal(update.added, 0); assert.equal(update.updated, 1);
 });
 
+test('Organization team contact imports create common members and leave volunteer records alone', () => {
+  const state = seedState();
+  const editionId = state.editions[0].id;
+  const volunteer = { id: 'existing', firstName: 'Élodie', lastName: 'Martin', active: true, editionIds: [editionId] };
+  state.volunteers = [volunteer];
+  const options = { organizationOnly: true };
+  const csv = 'Identifiant;Nom;Prénom\nnew;Dupont;Léa';
+  const { next } = prepareContactImport(csv, 'equipe.csv', 'volunteers', state, editionId, options);
+  const member = next.volunteers[1];
+  assert.deepEqual(next.volunteers[0], volunteer);
+  assert.equal(member.organizationMember, true);
+  assert.equal(member.editionIds, undefined);
+  assert.throws(() => prepareContactImport(csv.replace('new;', 'existing;'), 'equipe.csv', 'volunteers', state, editionId, options), /transférez d’abord/);
+});
+
 test('Local recovery prefers v3, leaves browser storage unchanged and never masks invalid JSON', () => {
   const values = new Map([['gaubretrail-organization-v3', '{"schemaVersion":3}'], ['gaubretrail-management-v1', '{"version":1}']]);
   const storage = { getItem: key => values.get(key) || null };

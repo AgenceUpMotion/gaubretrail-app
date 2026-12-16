@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import ActionIcon from '../../components/ui/ActionIcon';
 import Feedback from '../../components/ui/Feedback';
 import Modal from '../../components/ui/Modal';
@@ -18,7 +19,7 @@ function Slots({ slots }) { return slots.length ? slots.map((slot, index) => <sp
 function Empty({ title, children }) { return <div className="timeline-empty"><span className="reference-icon-tile"><ActionIcon name="clock"/></span><h3>{title}</h3><p>{children}</p></div>; }
 
 export default function Timeline(props) {
-  const { state, editionId } = props, action = useWrite(props), assets = useTraces(state, editionId);
+  const { state, editionId, headingActions } = props, action = useWrite(props), assets = useTraces(state, editionId);
   const [courseId, setCourseId] = useState('all'), [delay, setDelay] = useState(0), [date, setDate] = useState('');
   const [editing, setEditing] = useState(null), [formError, setFormError] = useState(''), [selectedPosts, setSelectedPosts] = useState([]);
   const basePlan = useMemo(() => timelinePlan(state, editionId, assets.traces, { courseId }), [state, editionId, assets.traces, courseId]);
@@ -72,9 +73,13 @@ export default function Timeline(props) {
     } catch (error) { setFormError(error.message); }
   }
   const feedback = <><Feedback message={formError || action.error} kind="error"/><Feedback message={action.busy ? 'Enregistrement…' : action.notice} kind={action.busy ? 'loading' : 'success'}/></>;
+  const pageActions = <div className="timeline-page-actions">
+    <Button icon="plus" onClick={() => openGate()} disabled={!plan.allCourses.length}>Barrière horaire</Button>
+    <Button icon="clock" primary onClick={preview} disabled={assets.loading}>Simuler les horaires</Button>
+  </div>;
 
   return <section className="kelpost-timeline" aria-label="Frise des horaires">
-    <div className="timeline-page-actions"><Button icon="plus" onClick={() => openGate()} disabled={!plan.allCourses.length}>Barrière horaire</Button><Button icon="clock" primary onClick={preview} disabled={assets.loading}>Simuler les horaires</Button></div>
+    {headingActions ? createPortal(pageActions, headingActions) : pageActions}
     {!editing && feedback}
     {assets.loading && <Feedback message="Chargement des parcours et calcul des estimations…" kind="loading"/>}
     <div className="timeline-layout">

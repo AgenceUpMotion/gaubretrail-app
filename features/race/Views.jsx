@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Feedback from '../../components/ui/Feedback';
 import {useWrite,useTraces} from './hooks';
 export {default as Timeline} from './Timeline';
@@ -46,7 +47,7 @@ export function RaceControl(props) {
     </div>
     <Messages action={action}/>
     <div className="org-kpis">{[[`${overview.present} / ${overview.active.length}`,'Affectations sur place'],[overview.confirmed,'Présences confirmées'],[overview.absent,'Absences signalées'],[overview.incidents.length,'Événements ouverts']].map(([value,title])=><article key={title}><span>{title}</span><b>{value}</b></article>)}</div>
-    {overview.replacements.length>0&&<section className="dashboard-card relief-alert"><h2>Remplacements à trouver</h2>{overview.replacements.map(({post,slot,missing})=><p key={post.id+slot.start}><strong>{post.number} · {post.name}</strong> · {slot.date} · {slot.start}–{slot.end} · {missing} à remplacer</p>)}<button onClick={()=>props.onNavigate('assignments')}>Ouvrir les affectations</button></section>}
+    {overview.replacements.length>0&&<section className="dashboard-card relief-alert"><h2>Remplacements à trouver</h2>{overview.replacements.map(({post,slot,missing})=><p key={post.id+slot.start}><strong>{post.number} · {post.name}</strong> · {slot.date} · {slot.start}–{slot.end} · {missing} à remplacer</p>)}<button onClick={()=>props.onNavigate('posts')}>Ouvrir les postes</button></section>}
     <form className="org-form dashboard-card" key={JSON.stringify(ops.pcContact)} onSubmit={async event=>{event.preventDefault();const values=new FormData(event.currentTarget);if(await change(ops=>{ops.pcContact={name:values.get('name'),phone:values.get('phone')};}))setDirty(false);}}><h2>Contact du PC</h2><div className="org-form-grid"><label>Nom du responsable<input name="name" maxLength={120} defaultValue={ops.pcContact.name||''}/></label><label>Téléphone<input name="phone" type="tel" maxLength={50} defaultValue={ops.pcContact.phone||''}/></label></div><button disabled={action.busy}>Enregistrer le contact</button></form>
     <section className="dashboard-card"><div className="race-section-heading"><h2>Main courante</h2><button className="primary-button" disabled={action.busy} onClick={()=>{setEditing({kind:'incident',severity:'warning'});setDirty(true);}}>+ Signaler un événement</button></div><label>Afficher<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="active">Événements ouverts</option><option value="all">Tous les événements</option></select></label>{ops.incidents.filter(i=>filter==='all'||i.status!=='closed').map(incident=><article className={`race-incident severity-${incident.severity}`} key={incident.id}><header><strong>{incident.title}</strong><span>{incident.createdAt?new Date(incident.createdAt).toLocaleString('fr-FR'):'En cours de synchronisation'} · {incident.createdBy||'Équipe'}</span></header><p>{incident.description}</p><p>{state.posts.find(p=>p.id===incident.postId)?.name||'Événement général'}{incident.bib?` · Dossard ${incident.bib}`:''} · Responsable : {incident.responsible||'À attribuer'}</p><div className="race-actions"><label>État<select disabled={action.busy} value={incident.status} onChange={event=>change(ops=>{ops.incidents.find(i=>i.id===incident.id).status=event.target.value;})}>{Object.entries(incidentLabels).map(([value,title])=><option value={value} key={value}>{title}</option>)}</select></label><button disabled={action.busy} onClick={()=>{setEditing(incident);setDirty(true);}}>Modifier</button><details><summary>Historique</summary>{incident.history?.map((entry,i)=><p key={i}>{new Date(entry.at).toLocaleString('fr-FR')} · {entry.by} · {incidentLabels[entry.status]}</p>)}</details></div></article>)}{!ops.incidents.length&&<p>Aucun événement signalé.</p>}</section>
     <section className="dashboard-card"><h2>Postes et présence des équipes</h2>{overview.posts.map(post=><article className="race-post" key={post.id}><header><h3>{post.number} · {post.name}</h3><label>État du poste<select disabled={action.busy} value={ops.posts[post.id]?.status||'planned'} onChange={event=>change(ops=>{ops.posts[post.id]={status:event.target.value};})}>{Object.entries(postStateLabels).map(([value,title])=><option value={value} key={value}>{title}</option>)}</select></label></header>{overview.assignments.filter(a=>a.postId===post.id).map(assignment=>{const volunteer=state.volunteers.find(v=>v.id===assignment.volunteerId),active=participates(volunteer,editionId);return <div className="race-attendance" key={assignment.id}><span>{label(volunteer)}<small>{assignment.start||'—'}–{assignment.end||'—'}{!active?' · bénévole inactif':''}</small></span><select aria-label={`Présence de ${label(volunteer)} à ${post.name}`} disabled={action.busy||!active} value={ops.attendance[assignment.id]?.status||'expected'} onChange={event=>change(ops=>{ops.attendance[assignment.id]={status:event.target.value};})}>{Object.entries(presenceLabels).map(([value,title])=><option value={value} key={value}>{title}</option>)}</select></div>;})}</article>)}</section>
@@ -68,19 +69,119 @@ export function Logistics(props) {
   return <section aria-label="Livraison et retour du matériel"><div className="race-feature-intro"><span className="eyebrow">LOGISTIQUE</span><h1>Livraisons et récupération</h1><p>Besoins de l’édition et stock global. Les arrêts sont présentés par date puis heure de fermeture ; l’accès routier et l’ordre de tournée restent à valider.</p></div><Messages action={action}/><div className="org-table-wrap"><table><thead><tr><th>Matériel</th><th>Besoin</th><th>Stock global</th><th>Manquant</th></tr></thead><tbody>{plan.materials.map(item=><tr key={item.type.id}><td>{item.type.name}</td><td>{item.needed}</td><td>{item.available??'À renseigner'}</td><td>{item.missing??'Inconnu'}</td></tr>)}</tbody></table></div>{plan.stops.map(stop=><form className="org-form dashboard-card" key={`${stop.post.id}:${JSON.stringify(stop.delivery)}`} onSubmit={async event=>{event.preventDefault();const data=new FormData(event.currentTarget);await action.write(updateRaceOperations(state,editionId,ops=>{ops.logistics[stop.post.id]={driver:data.get('driver'),notes:data.get('notes'),items:stop.items.map(item=>({typeId:item.typeId,delivered:Number(data.get(`delivered:${item.typeId}`)),returned:Number(data.get(`returned:${item.typeId}`))}))};}));}}><h2>{stop.post.number} · {stop.post.name}</h2><p>{stop.post.date||'Date à préciser'} · fermeture {stop.post.end||'À préciser'}</p><label>Responsable du transport<input name="driver" maxLength={120} defaultValue={stop.delivery.driver}/></label><div className="org-table-wrap"><table><thead><tr><th>Matériel</th><th>Prévu</th><th>Livré</th><th>Retourné</th><th>À récupérer</th></tr></thead><tbody>{stop.items.map(item=><tr key={item.typeId}><td>{item.name}</td><td>{item.planned}</td><td><input type="number" aria-label={`Livré : ${item.name}`} name={`delivered:${item.typeId}`} required min="0" step="1" defaultValue={item.delivered}/></td><td><input type="number" aria-label={`Retourné : ${item.name}`} name={`returned:${item.typeId}`} required min="0" step="1" defaultValue={item.returned}/></td><td>{item.delivered-item.returned}</td></tr>)}</tbody></table></div><label>Notes de transport<textarea name="notes" maxLength={2000} defaultValue={stop.delivery.notes}/></label><button disabled={action.busy}>Enregistrer la livraison / le retour</button></form>)}{!plan.stops.length&&<p>Ajoutez les besoins matériels sur les fiches de poste pour préparer les livraisons.</p>}</section>;
 }
 
+const taskColumns = [['todo', 'À faire', 'pink'], ['doing', 'En cours', 'yellow'], ['done', 'Fait', 'mint']];
+
+function TaskAction({ icon, label, disabled, onClick }) {
+  return <button type="button" className="icon-action" title={label} aria-label={label} disabled={disabled} onClick={onClick}>
+    <ActionIcon name={icon}/>
+  </button>;
+}
+
 export function Preparation(props) {
-  const {state,editionId}=props,action=useWrite(props),ops=raceOperations(state,editionId),[editing,setEditing]=useState(null);
-  const date=state.editions.find(e=>e.id===editionId)?.date;
-  const suggestions=preparationTasks(date,ops.tasks);
-  return <section aria-label="Échéancier de préparation"><div className="race-feature-intro"><span className="eyebrow">PRÉPARATION</span><h1>Échéancier et responsables</h1><p>Définissez vos tâches, contacts et échéances. Les dates des démarches administratives sont à vérifier auprès des interlocuteurs concernés.</p></div><Messages action={action}/>
-  {!date&&<p>Renseignez la date de l’édition pour obtenir un calendrier de préparation.</p>}
-  {suggestions.length>0&&<details className="dashboard-card"><summary>Calendrier proposé · {suggestions.length} tâches à ajouter</summary>
-    {suggestions.map(task=><p key={task.id}>{task.dueDate} · {task.title}</p>)}
-    <p>Ces dates sont indicatives. Les tâches existantes seront conservées.</p>
-    <button disabled={action.busy} onClick={()=>action.write(updateRaceOperations(state,editionId,ops=>ops.tasks.push(...suggestions)))}>Ajouter les tâches proposées</button>
-  </details>}
-  <div className="reference-metrics">{[['todo','À faire','pink'],['doing','En cours','yellow'],['done','Fait','mint']].map(([status,title,color])=><article key={status}><header><span>{title}</span><span className={`reference-icon-tile ${color}`}><ActionIcon name={status==='done'?'check':'calendar'}/></span></header><strong>{ops.tasks.filter(task=>task.status===status).length}</strong><small>Tâches</small></article>)}</div>
-  <div><button className="primary-button" onClick={()=>setEditing({status:'todo'})}><ActionIcon name="plus"/>Ajouter une tâche</button></div>
-  <div className="reference-board">{[['todo','À faire'],['doing','En cours'],['done','Fait']].map(([status,title])=><section className="reference-board-column" key={status}><h2>{title} <small>{ops.tasks.filter(task=>task.status===status).length}</small></h2>{ops.tasks.filter(task=>task.status===status).sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999')).map(task=><article className="reference-board-task" key={task.id}><b>{task.title}</b><small>{task.dueDate||'Échéance à définir'} · {task.responsible||'Responsable à attribuer'}</small>{task.notes&&<p>{task.notes}</p>}<div className="race-actions"><button onClick={()=>setEditing(task)}><ActionIcon name="edit"/>Modifier</button>{status!=='done'&&<button disabled={action.busy} onClick={()=>action.write(updateRaceOperations(state,editionId,ops=>{ops.tasks.find(t=>t.id===task.id).status=status==='todo'?'doing':'done';}))}><ActionIcon name="check"/>{status==='todo'?'Démarrer':'Terminer'}</button>}</div></article>)}{!ops.tasks.some(task=>task.status===status)&&<p className="reference-board-empty">Rien pour le moment.</p>}</section>)}</div>
-  {editing&&<Modal title="Tâche de préparation" onClose={()=>setEditing(null)} busy={action.busy}><form className="org-form" onSubmit={async event=>{event.preventDefault();const data=new FormData(event.currentTarget),task={...editing,id:editing.id||uid(),title:data.get('title'),responsible:data.get('responsible'),dueDate:data.get('dueDate'),notes:data.get('notes')};if(await action.write(updateRaceOperations(state,editionId,ops=>{const index=ops.tasks.findIndex(t=>t.id===task.id);if(index>=0)ops.tasks[index]=task;else ops.tasks.push(task);})))setEditing(null);}}><label>Tâche<input required name="title" maxLength={200} defaultValue={editing.title||''}/></label><label>Responsable<input name="responsible" maxLength={120} defaultValue={editing.responsible||''}/></label><label>Échéance<input name="dueDate" type="date" defaultValue={editing.dueDate||''}/></label><label>Documents et précisions<textarea name="notes" maxLength={2000} defaultValue={editing.notes||''}/></label><Messages action={action}/><button disabled={action.busy}>Enregistrer la tâche</button></form></Modal>}</section>;
+  const { state, editionId, headingActions } = props;
+  const action = useWrite(props);
+  const { tasks } = raceOperations(state, editionId);
+  const [dialog, setDialog] = useState(null);
+  const date = state.editions.find(edition => edition.id === editionId)?.date;
+  const suggestions = preparationTasks(date, tasks);
+  const columns = taskColumns.map(([status, title, color]) => ({
+    status, title, color,
+    tasks: tasks.filter(task => task.status === status).sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999')),
+  }));
+  const change = update => action.write(updateRaceOperations(state, editionId, update));
+  const closeDialog = () => setDialog(null);
+
+  function openDialog(type, task = { status: 'todo' }) {
+    action.setError('');
+    action.setNotice('');
+    setDialog({ type, task });
+  }
+
+  async function saveTask(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const title = data.get('title').trim();
+    if (!title) {
+      action.setError('Indiquez le titre de la tâche.');
+      return;
+    }
+    const id = dialog.task.id;
+    const fields = { title, responsible: data.get('responsible'), dueDate: data.get('dueDate'), status: data.get('status'), notes: data.get('notes') };
+    if (id && !tasks.some(task => task.id === id)) {
+      action.setError('Cette tâche a été supprimée.');
+      return;
+    }
+    const saved = await change(ops => {
+      if (id) ops.tasks = ops.tasks.map(task => task.id === id ? { ...task, ...fields } : task);
+      else ops.tasks.push({ id: uid(), ...fields });
+    });
+    if (saved) closeDialog();
+  }
+
+  async function deleteTask() {
+    const id = dialog.task.id;
+    if (await change(ops => { ops.tasks = ops.tasks.filter(task => task.id !== id); })) closeDialog();
+  }
+
+  const addButton = <button type="button" className="primary-button" disabled={action.busy} onClick={() => openDialog('edit')}><ActionIcon name="plus"/>Ajouter une tâche</button>;
+  return <section aria-label="Échéancier de préparation">
+    <div className="race-feature-intro">
+      <span className="eyebrow">PRÉPARATION</span>
+      <div className="race-section-heading"><h1>Échéancier et responsables</h1>{!headingActions && addButton}</div>
+      <p>Définissez vos tâches, contacts et échéances. Les dates des démarches administratives sont à vérifier auprès des interlocuteurs concernés.</p>
+    </div>
+    {headingActions && createPortal(addButton, headingActions)}
+    {!dialog && <Messages action={action}/>}
+    {!date && <p>Renseignez la date de l’édition pour obtenir un calendrier de préparation.</p>}
+    {suggestions.length > 0 && <details className="dashboard-card">
+      <summary>Calendrier proposé · {suggestions.length} tâches à ajouter</summary>
+      {suggestions.map(task => <p key={task.id}>{task.dueDate} · {task.title}</p>)}
+      <p>Ces dates sont indicatives. Les tâches existantes seront conservées.</p>
+      <button type="button" disabled={action.busy} onClick={() => change(ops => ops.tasks.push(...suggestions))}>Ajouter les tâches proposées</button>
+    </details>}
+    <div className="reference-metrics">{columns.map(({ status, title, color, tasks }) => <article key={status}>
+      <header><span>{title}</span><span className={`reference-icon-tile ${color}`}><ActionIcon name={status === 'done' ? 'check' : 'calendar'}/></span></header>
+      <strong>{tasks.length}</strong><small>Tâches</small>
+    </article>)}</div>
+    <div className="reference-board">{columns.map(({ status, title, tasks }) => <section className="reference-board-column" key={status}>
+      <h2>{title} <small>{tasks.length}</small></h2>
+      {tasks.map(task => <article className="reference-board-task" key={task.id}>
+        <b>{task.title}</b>
+        <small>{task.dueDate || 'Échéance à définir'} · {task.responsible || 'Responsable à attribuer'}</small>
+        {task.notes && <p>{task.notes}</p>}
+        <div className="race-actions">
+          <TaskAction icon="edit" label="Modifier" disabled={action.busy} onClick={() => openDialog('edit', task)}/>
+          {status !== 'done' && <TaskAction icon="check" label={status === 'todo' ? 'Démarrer' : 'Terminer'} disabled={action.busy} onClick={() => change(ops => {
+            ops.tasks.find(item => item.id === task.id).status = status === 'todo' ? 'doing' : 'done';
+          })}/>}
+          <TaskAction icon="delete" label="Supprimer" disabled={action.busy} onClick={() => openDialog('delete', task)}/>
+        </div>
+      </article>)}
+      {!tasks.length && <p className="reference-board-empty">Rien pour le moment.</p>}
+    </section>)}</div>
+    {dialog?.type === 'edit' && <Modal title={dialog.task.id ? 'Modifier la tâche' : 'Ajouter une tâche'} onClose={closeDialog} busy={action.busy}>
+      <form className="org-form" onSubmit={saveTask}>
+        <label>Tâche<input required name="title" maxLength={200} defaultValue={dialog.task.title || ''}/></label>
+        <label>Responsable<input name="responsible" maxLength={120} defaultValue={dialog.task.responsible || ''}/></label>
+        <label>Échéance<input name="dueDate" type="date" defaultValue={dialog.task.dueDate || ''}/></label>
+        <label>Statut<select name="status" defaultValue={dialog.task.status}>
+          {taskColumns.map(([status, title]) => <option key={status} value={status}>{title}</option>)}
+        </select></label>
+        <label>Documents et précisions<textarea name="notes" maxLength={2000} defaultValue={dialog.task.notes || ''}/></label>
+        <Messages action={action}/>
+        <div className="org-form-actions">
+          <button type="button" disabled={action.busy} onClick={closeDialog}>Annuler</button>
+          <button type="submit" disabled={action.busy}>Enregistrer la tâche</button>
+        </div>
+      </form>
+    </Modal>}
+    {dialog?.type === 'delete' && <Modal title="Supprimer la tâche" onClose={closeDialog} busy={action.busy}>
+      <p>Supprimer la tâche « {dialog.task.title} » ?</p>
+      <Messages action={action}/>
+      <div className="org-form-actions">
+        <button type="button" disabled={action.busy} onClick={closeDialog}>Annuler</button>
+        <button type="button" disabled={action.busy} onClick={deleteTask}>Supprimer</button>
+      </div>
+    </Modal>}
+  </section>;
 }

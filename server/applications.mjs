@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { signupMissionTypes } from '../domain.js';
-import { validAvailability } from '../lib/participation.mjs';
+import { acceptParticipation, legacyApplicationsFor, markLegacyApplicationReviewed, validAvailability } from '../lib/participation.mjs';
 import { HttpError } from './errors.mjs';
 
 const text = (data, key, limit, required = false) => {
@@ -32,12 +32,7 @@ export function applicationPayload(data, state) {
 }
 
 export function legacyApplications(state) {
-  return state.volunteers.flatMap(volunteer => {
-    if (!volunteer.applicationPending) return [];
-    const editions = new Map([...(volunteer.applicationHistory || []), volunteer.application].filter(Boolean).map(a => [a.editionId, a]));
-    return [...editions].filter(([id]) => !volunteer.applicationReviews?.[id]).map(([editionId, application]) => ({ ...application, id: `legacy:${volunteer.id}:${editionId}`, legacyVolunteerId: volunteer.id, editionId,
-      firstName: volunteer.firstName, lastName: volunteer.lastName, email: volunteer.email || '', phone: volunteer.phone || '', status: 'pending', publicVisible: volunteer.publicVisible === true }));
-  });
+  return state.volunteers.flatMap(legacyApplicationsFor);
 }
 
 export function reviewState(state, application, decision) {
@@ -47,15 +42,11 @@ export function reviewState(state, application, decision) {
     if (!volunteer) { volunteer = { id: randomUUID(), firstName: application.firstName, lastName: application.lastName, email: application.email, phone: application.phone, notes: '', editionIds: [], active: true, publicVisible: application.publicVisible === true }; next.volunteers.push(volunteer); }
     const previousEditions = Array.isArray(volunteer.editionIds) ? volunteer.editionIds : state.editions.map(e => e.id);
     volunteer.editionIds = [...new Set([...previousEditions, application.editionId])];
-    volunteer.active = true;
-    volunteer.participations ||= {};
-    volunteer.participations[application.editionId] = { ...application, publicVisible: volunteer.publicVisible === true && application.publicVisible === true, status: 'accepted' };
+    acceptParticipation(volunteer, application.editionId, application);
     // Existing contact details and publication choices are never overwritten by an anonymous submission.
   }
   if (application.legacyVolunteerId && volunteer) {
-    volunteer.applicationReviews ||= {};
-    volunteer.applicationReviews[application.editionId] = decision;
-    volunteer.applicationPending = legacyApplications(next).some(a => a.legacyVolunteerId === volunteer.id);
+    markLegacyApplicationReviewed(volunteer, application.editionId, decision);
     if (decision === 'rejected') {
       volunteer.participations ||= {};
       volunteer.participations[application.editionId] = { ...application, status: 'rejected' };

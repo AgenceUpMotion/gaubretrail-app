@@ -173,14 +173,15 @@ async function loadLandscape(){
   try{
     if(!data){
       data=await fetchLandscape(COURSE_BOUNDS,EVENT_CENTER);
-      try{localStorage.setItem('gaubretrail-landscape-v6',JSON.stringify({savedAt:Date.now(),data}));}catch(_error){}
+      if(data){
+        try{localStorage.setItem('gaubretrail-landscape-v6',JSON.stringify({savedAt:Date.now(),data}));}catch(_error){}
+      }
     }
   }catch(error){
     console.warn('Données paysagères OSM indisponibles, conservation du site cartographié localement.',error);
-    if(landscapeData?.vector)return;
-    data=fallbackLandscape();
   }
-  landscapeData=data;
+  if(!data&&landscapeData?.vector)return;
+  landscapeData=data||fallbackLandscape();
   if(window.__gaubretrailMap===map&&quality.value!=='eco')updateQuality();
 }
 

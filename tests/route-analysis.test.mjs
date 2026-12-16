@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { analyzeRoutes } from '../server/route-analysis.mjs';
 import { geography } from '../server/analysis-sources.mjs';
-import { acceptSuggestions, reconcile, mergeSuggestions, duplicate, previewBatch, reviewRows, isIntersection } from '../features/analysis/model.mjs';
+import { acceptSuggestions, reconcile, mergeSuggestions, duplicate, previewBatch, reviewRows, isIntersection, matchesPlace } from '../features/analysis/model.mjs';
 import { markerOffsets } from '../map/review-markers.mjs';
 import { publicData, validate } from '../domain.js';
 import { planAssignments } from '../features/planning/model.mjs';
@@ -37,6 +37,38 @@ test('Croisements routiers et hydrographiques, ouvrages et chemins parallèles',
     'Franchissement d’eau','Carrefour de chemins','Accueil à l’arrivée'].sort());
   const bridge={source:'pont',tags:{highway:'footway',bridge:'yes'},coords:[[.0048,45],[.0052,45]]};
   assert.equal((await analyze([bridge,road])).suggestions.length,1);
+});
+
+test('Un giratoire découpé en arcs donne un seul signaleur pour les deux courses, sans inventer de branches',async()=>{
+  const ring=[[.0046,45],[.005,45.00028],[.0054,45],[.005,44.99972],[.0046,45]];
+  const arcs=ring.slice(1).map((end,i)=>({source:'arc '+i,coords:[ring[i],end],tags:{junction:'roundabout',highway:'secondary',ref:'D 755'}}));
+  const {analyze,state}=scenario(straight,straight);
+  const {suggestions}=await analyze(arcs);
+  const crossings=suggestions.filter(isIntersection);
+  assert.equal(crossings.length,1);
+  const [s]=crossings;
+  assert.equal(s.type,'Rond-point');
+  assert.equal(s.passages.length,2);
+  assert.equal(s.category,'Sécurité');
+  assert.ok(matchesPlace(s,'D755'));
+  state.routeSuggestions=suggestions;
+  assert.equal(acceptSuggestions(state,editionId,[s.id]).posts[0].postType,'Commissaire');
+  assert.equal((await analyze(arcs.map(a=>({...a,tags:{...a.tags,layer:'1'}})))).suggestions.filter(isIntersection).length,0);
+  assert.equal((await scenario(straight).analyze([{source:'OSM',tags:{highway:'mini_roundabout'},coords:[[.004,45]]}])).suggestions[0].type,'Rond-point');
+});
+
+test('Une rue découpée au niveau du carrefour est reconnue malgré un léger décalage GPS',async()=>{
+  const route=[[.001,45],[.00498,45],[.00498,45.003]];
+  const street=[0,.005].map(x=>({source:'Rue '+x,tags:{highway:'residential',name:'Rue de l’Aubretière'},coords:[[x,45],[x+.005,45]]}));
+  const {suggestions}=await scenario(route).analyze(street);
+  assert.equal(suggestions.filter(isIntersection).length,1);
+  assert.ok(matchesPlace(suggestions[0],'aubretiere'));
+  assert.ok(matchesPlace(suggestions[0],'km 0,31'));
+  assert.ok(matchesPlace(suggestions[0],'0.31'));
+  assert.ok(!matchesPlace(suggestions[0],'km 0,38'));
+  assert.equal(suggestions[0].evidence[0].branches,3);
+  assert.equal((await scenario(straight).analyze(street)).suggestions.filter(isIntersection).length,0);
+  assert.equal((await scenario(route).analyze(street.map(w=>({...w,tags:{...w.tags,bridge:'yes'}})))).suggestions.filter(isIntersection).length,0);
 });
 
 test('Un virage, même partagé ou suivi en sens inverse, ne propose aucun signaleur',async()=>{
@@ -239,10 +271,36 @@ test('Overpass reçoit une emprise arrondie, sans trace, et partage le cache ent
   assert.equal(a.ways.length,1);
   assert.match(query,/bbox:45.1,1,45.15,1.05/);
   assert.doesNotMatch(query,/023456|123456|042345|104321/);
-  const fallback=await geography([{segments:[straight]}],true,{},request);
+  const fallback=await geography([{segments:[straight]}],true,{KELPOST_IGN_WFS:'0'},request);
   assert.ok(fallback.warnings.length);
   assert.equal((await geography(routes,false,{},request)).ways.length,0);
   assert.equal(calls,1);
+});
+
+test('Relais IGN · emprise arrondie, cache, attribution, respect du mode hors ligne',async()=>{
+  const routes=[{segments:[[[-1.064321,46.912345],[-1.013456,46.94321]]]}];
+  const urls=[];
+  const request=async url=>{
+    urls.push(url);
+    if (!url.startsWith('https://data.geopf.fr/wfs?')) throw new DOMException('timeout','TimeoutError');
+    return Response.json({numberMatched:1,features:[{type:'Feature',
+      properties:{cleabs:'id',nature:'Rond-point',cpx_numero:'D755',nom_voie_ban_gauche:'Place du test'},
+      geometry:{type:'LineString',coordinates:[[-1.06,46.91],[-1.05,46.91]]}}]});
+  };
+  await geography(routes,false,{},request);
+  await geography(routes,true,{KELPOST_OVERPASS:'0'},request);
+  assert.equal(urls.length,0);
+  const result=await geography(routes,'auto',{},request);
+  assert.deepEqual(result.sources,['IGN BD TOPO']);
+  assert.equal(result.ways[0].tags.junction,'roundabout');
+  assert.equal(result.ways[0].tags.name,'Place du test');
+  assert.equal(result.ways[0].tags.ref,'D755');
+  const url=new URL(urls.at(-1));
+  assert.equal(url.searchParams.get('BBOX'),'46.9,-1.1,46.95,-1,urn:ogc:def:crs:EPSG::4326');
+  assert.doesNotMatch(url.href,/064321|912345/);
+  const direct=await geography(routes,'ign',{},request);
+  assert.deepEqual(direct.sources,['IGN BD TOPO']);
+  assert.equal(urls.filter(u=>u.includes('geopf.fr')).length,1);
 });
 
 test('La simulation priorise les postes critiques et garde 15 min de trajet entre deux postes',()=>{

@@ -20,21 +20,31 @@ export function mountOrganizationView(container) {
   return { render(props) { const View = views[props.view]; root.render(<View key={`${props.view}:${props.editionId}`} {...props}/>); }, unmount() { root.unmount(); } };
 }
 
-function VolunteerDirectory({ repo, editionId, onSave, onReload, createRequest, notice }) {
+function VolunteerDirectory({ repo, editionId, onSave, onReload, createRequest, notice, organizationOnly }) {
   return <>
     {notice?.error && notice.message && <div className="kp-dashboard-notice" role="alert">
       {notice.message}<button type="button" className="kp-btn kp-icon kp-sm kp-ghost" aria-label="Fermer la notification" onClick={notice.dismiss}>×</button>
     </div>}
-    <VolunteersPage repository={repo} {...{ editionId, onSave, onReload, createRequest }}/>
+    <VolunteersPage repository={repo} {...{ editionId, onSave, onReload, createRequest, organizationOnly }}/>
   </>;
 }
+
+const overviewViews = {
+  dashboard: Dashboard,
+  volunteers: VolunteerDirectory,
+  organizationTeam: props => <VolunteerDirectory {...props} organizationOnly createRequest={0}/>,
+  applications: Applications,
+  matching: Matching,
+  analysis: Analysis,
+};
+export const overviewViewNames = Object.keys(overviewViews);
 
 function Organizer({ content, visible, view, repo, state, editionId, desktopCollapsed, ...props }) {
   const edition = state.editions.find(item => item.id === editionId);
   const applications = useResource(repo, visible && repo.capabilities.includes('applications')
     ? `applications?editionId=${encodeURIComponent(editionId)}` : null, view === 'applications');
   const pending = applications.value?.applications?.filter(item => item.status === 'pending').length || 0;
-  const View = { dashboard: Dashboard, volunteers: VolunteerDirectory, applications: Applications, matching: Matching, analysis: Analysis }[view];
+  const View = overviewViews[view];
 
   return <>
     <AppShell {...props} {...{ repo, state, edition, pending, visible, desktopCollapsed }} current={view}/>

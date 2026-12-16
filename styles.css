@@ -40,7 +40,7 @@ body.satellite-view .maplibregl-canvas{filter:saturate(1.05) contrast(1.02)}
 .org-marker-posts.is-incomplete{background:#e58a14}.org-marker-posts.is-incomplete::after{border-top-color:#e58a14}
 .org-marker-posts.is-empty{background:#cf3b32}.org-marker-posts.is-empty::after{border-top-color:#cf3b32}
 .org-marker-posts:hover,.org-marker-posts:focus-visible{z-index:5;transform:translateY(-2px) scale(1.06);box-shadow:0 8px 19px #12121266}
-.post-status-legend{display:flex;flex-wrap:wrap;gap:7px 11px;margin:-4px 0 2px;padding:9px 10px;border-radius:8px;background:#f5f7f3}.post-status-legend span{display:flex;align-items:center;gap:5px;color:#66776e;font-size:9px;font-weight:750}.post-status-legend i{width:9px;height:9px;border-radius:50%;background:#e58a14}.post-status-legend i.is-complete{background:#218b4d}.post-status-legend i.is-incomplete{background:#e58a14}.post-status-legend i.is-empty{background:#cf3b32}
+.post-status-legend{display:flex;flex-wrap:wrap;gap:7px 11px;margin:-4px 0 2px;padding:9px 10px;border-radius:8px;background:#f5f7f3}.post-status-legend span{display:flex;align-items:center;gap:5px;color:#66776e;font-size:9px;font-weight:750}
 .post-popup-shell .maplibregl-popup-content{overflow:hidden;padding:0;border:0;border-radius:16px;box-shadow:0 15px 42px #12121248}
 .post-popup-shell .maplibregl-popup-close-button{z-index:2;top:6px;right:6px;width:27px;height:27px;border-radius:50%;color:#fff;font-size:18px;line-height:26px}
 .post-popup-shell .maplibregl-popup-close-button:hover{background:#ffffff22}

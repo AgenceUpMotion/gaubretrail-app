@@ -20,11 +20,9 @@
 .volunteer-overview-compact { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
 .volunteer-toolbar { align-items: center; }
 .volunteer-toolbar #orgSearch { min-width: 220px; }
-.volunteer-toolbar #orgPostFilter { max-width: 280px; }
 .org-bulk-button { background: #121212 !important; color: white !important; }
 .org-bulk-button:disabled { cursor: default !important; opacity: .48; }
 .volunteer-table { min-width: 1180px; }
-.assignment-table { min-width: 1050px; }
 .post-table { min-width: 1320px; }
 .volunteer-table thead th { position: sticky; top: 0; z-index: 1; }
 .volunteer-table td:first-child { min-width: 165px; }
@@ -62,34 +60,14 @@
 #organization .volunteer-actions .icon-action:hover { border-color: #121212; background: #ffbe00; }
 #organization .volunteer-actions .active-action.is-enabled { background: #fff3c2; }
 #organization .volunteer-actions .delete-action:hover { border-color: #b42318; background: #fff0ed; color: #b42318; }
-.assignment-table .assignment-date { white-space: nowrap; }
-.assignment-table .assignment-instructions { min-width: 240px; max-width: 380px; white-space: pre-wrap; line-height: 1.45; }
-.assignment-table .visibility-toggle { display: inline-block; padding: 8px 12px; border: 1px solid; border-radius: 7px; text-align: center; }
 .assignment-conflict { display: block; width: max-content; margin-top: 6px; padding: 3px 7px; border-radius: 5px; background: #fff0ed; color: #a12a20; font-size: 10px; font-weight: 750; }
 .planning-conflict-alert { margin: 0 0 16px; padding: 15px 18px; border: 1px solid #e8a39a; border-left: 5px solid #c94738; border-radius: 10px; background: #fff4f1; color: #70271f; }
 .planning-conflict-alert strong { display: block; font-size: 15px; }
 .planning-conflict-alert p { margin: 5px 0 8px; font-size: 13px; }
 .planning-conflict-alert ul { margin: 0; padding-left: 18px; font-size: 13px; }
 .planning-conflict-alert li + li { margin-top: 4px; }
-.assignment-group + .assignment-group .assignment-group-header td { border-top: 14px solid #f4f6f1 !important; }
-#organization .assignment-group-header td { padding: 12px 14px; background: #121212; color: white; vertical-align: middle; }
-#organization .assignment-group-header:hover td { background: #121212; }
-.assignment-group-layout { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-.assignment-group-title { display: flex; align-items: center; flex-wrap: wrap; gap: 11px; min-width: 0; }
-.assignment-group-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
-#organization .assignment-group-title .org-link { color: white !important; font-size: 15px; }
-.assignment-coverage { padding: 4px 8px; border-radius: 20px; font-size: 10px; font-weight: 750; }
-.assignment-coverage.is-complete { background: #dff3e5; color: #126536; }
-.assignment-coverage.is-incomplete { background: #fff0ad; color: #5d4700; }
-.assignment-coverage.is-empty { background: #ffe4e0; color: #9f2118; }
 #organization .assignment-add-button { flex: 0 0 auto; border-color: #ffbe00; background: #ffbe00; color: #121212; font-size: 11px; font-weight: 750; }
 #organization .assignment-add-button:hover { background: #ffd45d; }
-#organization .assignment-map-button { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; border-color: #ffffff77; background: transparent; color: white; font-size: 11px; font-weight: 750; }
-#organization .assignment-map-button:hover { border-color: white; background: #ffffff18; }
-#organization .assignment-map-button:disabled { cursor: not-allowed; opacity: .38; }
-.assignment-map-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.assignment-volunteer-row td:first-child { padding-left: 38px !important; }
-#organization .assignment-empty td { padding: 18px 38px; color: #77847b; font-style: italic; background: #fafbf8; }
 .post-type-chip { display: inline-block; width: max-content; max-width: 170px; padding: 6px 9px; border-radius: 7px; background: #eeeae0; color: #39372f; font-size: 11px; font-weight: 750; line-height: 1.35; }
 .post-name-cell > * { display: block; margin-bottom: 7px; }
 .post-name-cell > *:last-child { margin-bottom: 0; }
@@ -194,9 +172,7 @@
   .volunteer-overview { grid-template-columns: 1fr 1fr; }
   .volunteer-toolbar > * { flex: 1 1 145px; }
   .volunteer-toolbar #orgSearch { flex-basis: 100%; }
-  .volunteer-toolbar #orgPostFilter { max-width: none; }
   .volunteer-table { min-width: 0; }
-  .assignment-table { min-width: 0; }
   .post-table { min-width: 0; }
   .field-table,
   .field-table-courses { min-width: 0; }
@@ -215,18 +191,6 @@
   .volunteer-table .volunteer-hours { display: grid !important; }
   .volunteer-table .org-row-actions { display: flex !important; flex-wrap: wrap; padding-left: 104px !important; }
   .volunteer-table .org-row-actions::before { display: none; }
-  .assignment-group-table .assignment-group-header { margin-bottom: 0; border-color: #121212; }
-  .assignment-group-table .assignment-group-header td { display: block !important; padding: 12px !important; }
-  .assignment-group-table .assignment-group-header td::before,
-  .assignment-group-table .assignment-empty td::before { display: none; }
-  .assignment-group-table .assignment-group-layout { align-items: center; flex-wrap: wrap; }
-  .assignment-group-table .assignment-group-actions { width: 100%; justify-content: flex-start; }
-  .assignment-group-table .assignment-group-title { align-items: center; }
-  .assignment-group-table .assignment-add-button { width: auto; }
-  .assignment-group-table .assignment-volunteer-row { margin-left: 12px; border-top-left-radius: 0; border-top-right-radius: 0; }
-  .assignment-group-table .assignment-volunteer-row td:first-child { padding-left: 12px !important; }
-  .assignment-group-table .assignment-empty { margin-left: 12px; border-top-left-radius: 0; border-top-right-radius: 0; }
-  #organization .assignment-group-table .assignment-empty td { display: block !important; padding: 15px !important; }
   .volunteer-overview-compact { grid-template-columns: 1fr 1fr; }
   .post-table .post-time-range { min-width: 0; }
   .post-table .post-text-cell { max-width: none; }

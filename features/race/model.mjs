@@ -1,8 +1,8 @@
 import { eventName } from '../../lib/event-name.mjs';
 import { coordinates, coverage, clockMinutes, durationMinutes, formatClock, estimatePresence, label, profile, routePosition } from '../../domain.js';
 import { postSlots } from '../planning/model.mjs';
-import { participates } from '../../lib/participation.mjs';
 import { raceOperations } from '../../lib/race-state.mjs';
+import { editionMissionAssignments, participates } from '../../lib/participation.mjs';
 
 export const presenceLabels = { expected:'À confirmer', confirmed:'Confirmé', present:'Sur place', absent:'Absent' };
 export const postStateLabels = { planned:'À préparer', ready:'Prêt', open:'Ouvert', closed:'Fermé' };
@@ -72,17 +72,37 @@ export function materialPlan(state,editionId) {
 }
 export const communicationTemplates = [
   {id:'call',title:'Appel à bénévoles',offset:-30,subject:'{edition} · Rejoignez notre équipe',body:'Bonjour {prenom},\n\nNous préparons {edition} le {date}. Merci de nous indiquer vos disponibilités.\n\n{signature}'},
-  {id:'briefing',title:'Convocation',offset:-7,subject:'{edition} · Vos missions',body:'Bonjour {prenom},\n\nVoici vos missions :\n{missions}\n\nVotre espace personnel : {lien}\nMerci de confirmer votre présence.\n\n{signature}'},
+  {id:'briefing',title:'Convocation',offset:-7,subject:'{edition} · Vos missions',body:'Bonjour {prenom},\n\nMerci de rejoindre l’équipe pour {edition} !\n{date}\n\nVos missions :\n{missions}\n\nRetrouvez vos consignes et confirmez votre présence dans votre espace personnel :\n{lien}\n\nÀ très vite,\n{signature}'},
   {id:'reminder',title:'Rappel avant la course',offset:-1,subject:'{edition} · Votre rendez-vous approche',body:'Bonjour {prenom},\n\nRetrouvez vos horaires et consignes :\n{missions}\n\nVotre espace personnel : {lien}\n\n{signature}'},
   {id:'thanks',title:'Remerciements',offset:1,subject:'{edition} · Merci pour votre aide',body:'Bonjour {prenom},\n\nMerci pour votre participation à {edition}. Vos retours nous aideront à préparer la prochaine édition.\n\n{signature}'}
 ];
-export function renderCommunication(template,state,editionId,volunteer,link='',signature='L’équipe de '+eventName(state.settings)) {
-  const edition=state.editions.find(e=>e.id===editionId);
-  const assignments=state.assignments.filter(a=>a.editionId===editionId&&a.volunteerId===volunteer.id);
-  const missions=assignments.map(a=>{const post=state.posts.find(p=>p.id===a.postId);return `${a.date} ${a.start||'Horaire à préciser'}–${a.end||'À préciser'} · ${post?.number||''} ${post?.name||'Poste à préciser'}${post?.publicContactPhone?` · Référent : ${post.publicContactPhone}`:''}`;}).join('\n')||'L’organisation vous communiquera vos missions.';
-  const values={prenom:volunteer.firstName,nom:volunteer.lastName,edition:edition.name,date:edition.date||'Date à préciser',missions,lien:link||'[lien personnel ajouté au moment de l’envoi]',signature};
-  const replace=text=>String(text).replace(/\{(prenom|nom|edition|date|missions|lien|signature)\}/g,(_,key)=>values[key]);
-  return {subject:replace(template.subject),text:replace(template.body)};
+export function communicationDateLabel(value) {
+  const date = new Date(`${value}T12:00:00Z`);
+  return Number.isNaN(date.getTime()) ? 'Date à préciser' : date.toLocaleDateString('fr-FR', { dateStyle: 'long', timeZone: 'UTC' });
+}
+
+export function renderCommunication(template, state, editionId, volunteer, link = '', signature = 'L’équipe de ' + eventName(state.settings)) {
+  const edition = state.editions.find(item => item.id === editionId);
+  const posts = new Map(state.posts.filter(post => post.editionId === editionId).map(post => [post.id, post]));
+  const assignments = editionMissionAssignments(state, editionId).filter(assignment => assignment.volunteerId === volunteer.id)
+    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.start || '').localeCompare(b.start || ''));
+  const missions = assignments.map(assignment => {
+    const post = posts.get(assignment.postId);
+    const title = [post.number && `Poste ${post.number}`, post.name].filter(Boolean).join(' – ');
+    const start = assignment.start?.replace(':', 'h') || 'Début à préciser';
+    const end = assignment.end?.replace(':', 'h') || 'Fin à préciser';
+    const day = assignment.date === edition.date ? '' : communicationDateLabel(assignment.date);
+    const nextDay = assignment.endDate && assignment.endDate !== assignment.date ? ` (fin le ${communicationDateLabel(assignment.endDate)})` : '';
+    const contact = post.publicContactPhone && `Référent : ${post.publicContactPhone}`;
+    const details = [day, `${start} – ${end}${nextDay}`, post.postType, contact].filter(Boolean).join(' · ');
+    return `• ${title}\n  ${details}`;
+  }).join('\n') || 'L’organisation vous communiquera vos missions.';
+  const values = {
+    prenom: volunteer.firstName || label(volunteer), nom: volunteer.lastName || '', edition: edition.name,
+    date: communicationDateLabel(edition.date), missions, lien: link || '[lien personnel]', signature,
+  };
+  const replace = text => String(text).replace(/\{(prenom|nom|edition|date|missions|lien|signature)\}/g, (_, key) => values[key]);
+  return { subject: replace(template.subject), text: replace(template.body) };
 }
 export function editionContacts(state,editionId) {
   const ids=new Set(state.assignments.filter(a=>a.editionId===editionId).map(a=>a.volunteerId));

@@ -1,5 +1,4 @@
 .kelpost-overview .kp-planning { --heading: var(--body); overflow-wrap: anywhere; }
-.kp-planning > .kp-eyebrow { letter-spacing: .09em; margin-bottom: 7px; }
 .kp-planning .kp-page-title h1, .kp-planning h2 { letter-spacing: -.045em; }
 .kp-plan-hero { border: 1.5px solid var(--ink); background: var(--pink); color: var(--ink); padding: 24px 26px; border-radius: 15px; box-shadow: 4px 4px 0 var(--ink); margin-bottom: 20px; }
 .kp-plan-hero.kp-mint { background: var(--mint); }
@@ -46,7 +45,17 @@
 .kp-review-switch button:hover { border-color: var(--line); }
 .kp-review-switch button[aria-pressed=true] { background: var(--mint); border-color: var(--ink); color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
 .kp-review-switch b { padding: 1px 6px; border: 1px solid currentColor; border-radius: 6px; font-size: 11px; }
-.kp-review-filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+.kp-review-filters { display: grid; grid-template-columns: minmax(0,1.3fr) repeat(4,minmax(0,1fr)); gap: 10px; }
+.kp-analysis .kp-road-warning { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.kp-analysis .kp-road-source { display: grid; grid-template-columns: minmax(0,1fr); }
+.kp-road-source label { display: grid; gap: 6px; font-weight: 700; }
+.kp-road-source select { width: min(390px,100%); }
+.kp-road-name { display: block; font-size: 13px; margin-top: 4px; font-weight: 600; }
+.kp-analysis .kp-review-filters input[type=search] { font-size: 13px; }
+@media (max-width: 1140px) {
+  .kp-review-controls .kp-review-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .kp-review-filters input { grid-column: 1/-1; }
+}
 .kp-review-controls .kp-review-filters select { font-size: 13px; padding: 8px 10px; cursor: pointer; }
 .kp-review-feedback, .kp-review-key, .kp-review-key span, .kp-review-key b { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .kp-review-feedback { font-weight: 700; }
@@ -121,7 +130,6 @@
 .kp-batch footer { justify-content: flex-end; flex-wrap: wrap; }
 @media (min-width: 861px) and (max-width: 1140px) {
   .kp-review-layout { grid-template-columns: minmax(0,1fr) 315px; }
-  .kp-review-controls .kp-review-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 760px) {
   .kp-review-controls { padding: 12px; }

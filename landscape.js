@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const MAX_TREES = 6500;
 const MAX_BUILDINGS = 2200;
+const OVERPASS_TIMEOUT_SECONDS = 25;
 
 function randomFactory(seed){
   let value=seed>>>0;
@@ -104,11 +105,11 @@ export async function fetchLandscape(bounds,focus){
   const [[west,south],[east,north]]=bounds;
   const [focusLon,focusLat]=focus||[(west+east)/2,(south+north)/2];
   const buildingBounds=[Math.max(south,focusLat-.016),Math.max(west,focusLon-.025),Math.min(north,focusLat+.016),Math.min(east,focusLon+.025)];
-  const query=`[out:json][timeout:25];(way[building](${buildingBounds.join(',')});node[natural=tree](around:250,${focusLat},${focusLon});way[natural=wood](${south},${west},${north},${east});way[landuse=forest](${south},${west},${north},${east}););out tags geom;`;
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),22000);
+  const query=`[out:json][timeout:${OVERPASS_TIMEOUT_SECONDS}];(way[building](${buildingBounds.join(',')});node[natural=tree](around:250,${focusLat},${focusLon});way[natural=wood](${south},${west},${north},${east});way[landuse=forest](${south},${west},${north},${east}););out tags geom;`;
+  // Allow extra time for the response to travel and for its body to arrive.
+  const signal=AbortSignal.timeout((OVERPASS_TIMEOUT_SECONDS+5)*1000);
   try{
-    const response=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query),{signal:controller.signal});
+    const response=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query),{signal});
     if(!response.ok)throw new Error(`Overpass ${response.status}`);
     const json=await response.json();
     const rand=randomFactory(85130),buildings=[],trees=[];
@@ -129,7 +130,10 @@ export async function fetchLandscape(bounds,focus){
     }
     if(!buildings.length&&!trees.length)throw new Error('Aucun élément paysager reçu');
     return {trees,buildings,approximateTrees:true};
-  }finally{clearTimeout(timeout);}
+  }catch(error){
+    if(signal.aborted)return null;
+    throw error;
+  }
 }
 
 export function fallbackLandscape(){

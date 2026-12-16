@@ -6,8 +6,8 @@
 .timeline-card-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .timeline-card h2 { margin: 0; font: 900 22px/1.13 var(--gt-display); letter-spacing: -.03em; }
 .timeline-card-heading p { margin: 5px 0 0; font: 400 12px/1.5 var(--gt-body); color: var(--gt-muted); }
-#organization #orgContent button.timeline-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 34px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
-#organization #orgContent .timeline-page-actions button.timeline-button { min-height: 44px; padding: 10px 15px; font-size: 13px; }
+#organization :is(#orgContent, #orgPageActions) button.timeline-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 34px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+#organization :is(#orgContent, #orgPageActions) .timeline-page-actions button.timeline-button { min-height: 44px; padding: 10px 15px; font-size: 13px; }
 .timeline-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 #organization #orgContent .timeline-field { display: grid; align-content: start; gap: 7px; min-width: 0; color: var(--gt-ink); font: 700 12px/1.4 var(--gt-body); text-transform: none; letter-spacing: normal; }
 .timeline-field > select { width: auto; max-width: 260px; }
@@ -59,6 +59,7 @@
   .timeline-gates { min-width: 0; }
 }
 @media (max-width: 640px) {
+  #orgPageActions { flex-basis: 100%; }
   .timeline-page-actions > button { flex: 1; }
   .timeline-card { padding: 17px; gap: 15px; }
   .timeline-controls > .timeline-field { flex-basis: 100%; }

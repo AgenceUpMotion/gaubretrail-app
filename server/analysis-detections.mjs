@@ -1,6 +1,7 @@
 import { normalize, routePosition } from '../domain.js';
 import { courseStops } from '../features/race/checkpoints.mjs';
 import { kilometerFeatures } from '../map/kilometers.mjs';
+import { detectJunctions, isRing, roadNetwork } from './analysis-junctions.mjs';
 import { branchCount, cosine, courseArms, diff, forWayEdges, intersection, point, sample, wayArms } from './analysis-geometry.mjs';
 
 const separated = t => Boolean((t.bridge && t.bridge!=='no') || (t.tunnel && t.tunnel!=='no') || Number(t.layer || 0) || ['underground','overground'].includes(t.location));
@@ -16,6 +17,8 @@ const roadName = t => {
 
 function detectWays(ways,index,add) {
   const structures = new Set(), hits = [], access = new Map(), technicalZones = new Map();
+  const network=roadNetwork(ways.filter(({tags:t})=>t.highway && !path(t) && !separated(t) && t.area!=='yes' &&
+    !['construction','proposed','abandoned','service'].includes(t.highway) && !['private','no'].includes(t.access)));
   for (const { tags,coords,source } of ways) {
     if (tags.tourism==='viewpoint' && coords[0] && index.visits(coords[0],15).length)
       add(coords[0],'Photographie','Point de vue','Basse','Moyenne','Point de vue cartographié près du tracé.','Vérifier le cadrage et le recul disponible.',source);
@@ -48,6 +51,10 @@ function detectWays(ways,index,add) {
       }
       const hit=intersection(part,edge);
       if (!hit) continue;
+      if (isRing(t)) {
+        network.rings.get(way)?.hits.push({part,coords:hit.coords});
+        continue;
+      }
       // Reject a bend touching the road and leaving on the same side.
       const km=part.km-part.line.offset+hit.t*part.span;
       const side = d => {
@@ -65,8 +72,10 @@ function detectWays(ways,index,add) {
   const onStructure = (part,coords) => structures.size>0 && index.nearby(coords,18).some(p=>
     p.line===part.line && Math.abs(p.km-part.km)<.04 && structures.has(p) && index.distance(p.mid,coords)<18);
   const roads = [];
+  const rings=detectJunctions(network,index,onStructure,add);
   for (const { tags:t, coords,source,direction,part,branches } of hits) {
     if (onStructure(part,coords)) continue;
+    if (t.highway && rings.some(h=>index.distance(h.coords,coords)<12)) continue;
     if (t.waterway) {
       add(coords,'Sécurité','Franchissement d’eau','Haute','Moyenne','Intersection avec un cours d’eau cartographié.',
         'Vérifier le niveau, la présence d’un ouvrage ou d’un gué et les conditions de passage.',source);
@@ -79,7 +88,8 @@ function detectWays(ways,index,add) {
       roads.push({source,coords,direction});
       add(coords,'Sécurité',junction?'Intersection routière':'Traversée de ' + kind,'Haute','Moyenne',
         'Intersection en plan avec une ' + kind + (t.ref?' '+t.ref:'') + (t.name?' · '+t.name:'') + '.',
-        'Confirmer le niveau de franchissement, la circulation et la visibilité sur place.',source,branches);
+        'Confirmer le niveau de franchissement, la circulation et la visibilité sur place.',source,branches,
+        {place:[t.ref,t.name].filter(Boolean).join(' · ')});
     }
   }
   return {access,onStructure};

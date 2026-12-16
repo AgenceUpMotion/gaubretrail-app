@@ -11,7 +11,6 @@ const navigationLabels = {
   volunteers: ['Bénévoles', 'users'],
   applications: ['Candidatures', 'checksquare'],
   posts: ['Postes & affectations', 'pin'],
-  assignments: ['Affectations', 'checksquare'],
   matching: ['Affectation intelligente', 'checksquare'],
   briefing: ['Convocations', 'mail'],
   organizationTeam: ['Équipe organisation', 'shield'],
@@ -46,7 +45,7 @@ const navigationLabels = {
 };
 
 const referenceOrder = {
-  Équipe: ['volunteers', 'applications', 'posts', 'matching', 'briefing', 'assignments'],
+  Équipe: ['volunteers', 'applications', 'posts', 'matching', 'briefing'],
   'Parcours et terrain': ['courses', 'analysis', 'map', 'terrain', 'aidStations', 'owners'],
   Logistique: ['equipmentTypes', 'logistics', 'providers'],
   Paramètres: ['clubs', 'users', 'editions', 'audit', 'customization'],

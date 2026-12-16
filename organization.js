@@ -3,17 +3,36 @@ import {iconSvg} from './lib/ui-icons.mjs';
 import {terrainOptions} from './lib/terrain-options.mjs';
 import {applyTerrainOptions} from './map/terrain-controls.mjs';
 import {organizationPages,OVERVIEW_LABEL} from './lib/organization-pages.mjs';
+import {participates} from './lib/participation.mjs';
 import { eventName } from './lib/event-name.mjs';
-import {mountOrganizer,mountOrganizationView,organizationViews} from './features/organization/mount';
+import {mountOrganizer,mountOrganizationView,organizationViews,overviewViewNames} from './features/organization/mount';
 import {fetchCourseTrace,supplyPlan} from './features/race/model.mjs';
-import {mountVolunteers} from './features/volunteers/mount';
 import {openRepository} from './repository.js';
 import {contactToolbar} from './admin-tools.js';
 import {uid,scoped,label,normalize,coordinates,coverage,conflicts,inventory,legacyState,acceptLegacy,profile,validate,estimatePresence,routePosition,clockMinutes,durationMinutes,formatClock,runnerPassageAt,runnerProgressAt,coordinateAtProgress} from './domain.js';
 import {applyBranding,applySeasonTheme,brandLogoUrl,DEFAULT_BRANDING,eventBranding,syncThemeControls,contrastText} from './theme.js';
 import {ensureOperationalLayers,operationalFeatureCollections,setOperationalData} from './map/operational-layers.js';
+import {POST_STATUS,postMarkerUrl,postStatus} from './map/post-markers.mjs';
+import {postPreviewTiles} from './map/post-preview.mjs';
+import {coursePreview} from './map/course-preview.mjs';
+import {postPlaceName,reviewRows} from './features/analysis/model.mjs';
 import {createLiveMarkerElement,liveRunnerPairAt,toggleLiveMarkerDetails} from './map/live-markers.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function renderPostPreview(post, status) {
+  const marker = `<img class="reference-post-map-pin" src="${postMarkerUrl(status)}" alt="">`;
+  if (!coordinates(post)) {
+    return `<div class="reference-post-map is-unpositioned">${marker}<span>Coordonnées à renseigner</span></div>`;
+  }
+  const tiles = postPreviewTiles(post).map(tile =>
+    `<img src="${tile.url}" alt="" loading="lazy" decoding="async" referrerpolicy="strict-origin-when-cross-origin" style="left:${tile.left}%;top:${tile.top}%">`).join('');
+  return `<div class="reference-post-map">
+    <button class="reference-post-map-open" type="button" data-post-map="${esc(post.id)}" aria-label="Agrandir la carte de ${esc(post.name)}" title="Agrandir la carte">
+      <span class="reference-post-map-tiles" aria-hidden="true">${tiles}</span>${marker}
+    </button>
+    <a class="reference-post-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+  </div>`;
+}
 const actionIcons={
   edit:iconSvg('edit'),
   upload:iconSvg('upload'),
@@ -37,7 +56,6 @@ const navIcons=Object.fromEntries(Object.entries({
   "volunteers": "users",
   "applications": "checksquare",
   "posts": "pin",
-  "assignments": "checksquare",
   "briefing": "mail",
   "organizationTeam": "users",
   "messages": "mail",
@@ -127,11 +145,13 @@ const publicDateLabel=value=>{if(!value)return'Date à préciser';const date=new
 async function fetchJsonRequired(url,label='fichier JSON'){const response=await fetch(url,{cache:'no-store'}),text=await response.text();if(!response.ok)throw Error(`${label} introuvable : ${url} (${response.status}).`);try{return JSON.parse(text);}catch{throw Error(`${label} invalide : ${url} renvoie du HTML au lieu de JSON.`);}}
 export async function initOrganization({map,maplibregl,initLegacy,onEditionChange,personalToken,onMapRequested=()=>{},repository}){
   const repo=repository||await openRepository(),forms=await fetchJsonRequired('./data/forms.json','configuration des formulaires');
+  byId('postStatusLegend').innerHTML = Object.entries(POST_STATUS).map(([status, { label }]) =>
+    `<span><img src="${postMarkerUrl(status)}" alt="">${label}</span>`).join('');
   const params=new URLSearchParams(location.search);
   let state=repo.state,editionId=state.editions.find(e=>e.id===(params.get('edition')||localStorage.getItem('gaubretrail-edition')))?.id||state.editions[0].id;
   for(const key of ['equipment','providers'])for(const record of state[key]||[])delete record.editionId;
-  let tab='dashboard',query='',filter='',postFilter='',sort='asc',zone='',typeFilter='',postTypeFilter='',postVisibilityFilter='',equipmentGroupFilter='',routeLayers=[],liveMarkers=[],legacy=null,editing=null,picking=null,parcelMode=false,profileMarker=null,liveTime=null,liveCourseId='';
-  const traces=new Map(),visibility=new Map(),scheduleEstimates=new Map(),scheduleLoads=new Map();let busy=false,renderGeneration=0,courseFocusGeneration=0;let volunteerView=null,organizationView=null,volunteerCreateRequest=0;
+  let tab='dashboard',query='',filter='',sort='asc',zone='',typeFilter='',postTypeFilter='',postVisibilityFilter='',equipmentGroupFilter='',routeLayers=[],liveMarkers=[],legacy=null,editing=null,picking=null,parcelMode=false,profileMarker=null,liveTime=null,liveCourseId='';
+  const traces=new Map(),visibility=new Map(),scheduleEstimates=new Map(),scheduleLoads=new Map();let busy=false,renderGeneration=0,courseFocusGeneration=0;let organizationView=null,volunteerCreateRequest=0;
   if(params.get('route'))for(const c of scoped(state,'courses',editionId))visibility.set(c.id,String(c.distance)===params.get('route'));
   const edition=()=>state.editions.find(e=>e.id===editionId),rows=key=>globalKeys.includes(key)?state[key]:scoped(state,key,editionId);
   const volunteerEditionIds=volunteer=>{if(Array.isArray(volunteer.editionIds))return volunteer.editionIds;const assigned=[...new Set(state.assignments.filter(a=>a.volunteerId===volunteer.id).map(a=>a.editionId))];return assigned.length?assigned:state.editions.map(e=>e.id);};
@@ -147,7 +167,26 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   // nor offered as a filter on the public volunteer map.
   if(!repo.admin){byId('ownersToggle').checked=false;byId('ownersToggleControl').hidden=true;}
   const root=document.createElement('section');root.id='organization';root.hidden=true;
-  root.innerHTML=`<div class="org-shell"><main class="org-main">${repo.admin&&!repo.remote?'<aside class="org-notice local-storage-notice">Mode local · Vos modifications restent dans ce navigateur. <button id="localBackup">Sauvegarder / publier</button></aside>':''}<header id="orgPageHeading" class="reference-page-heading"></header><div id="orgStatus" role="status"></div><div id="orgContent"></div></main></div>`;
+  root.innerHTML=`<div class="org-shell"><main class="org-main">${repo.admin&&!repo.remote?'<aside class="org-notice local-storage-notice">Mode local · Vos modifications restent dans ce navigateur. <button id="localBackup">Sauvegarder / publier</button></aside>':''}<header id="orgPageHeading" class="reference-page-heading"><div></div><div id="orgPageActions"></div></header><div id="orgStatus" role="status"></div><div id="orgContent"></div></main></div>`;
+  const heading=root.querySelector('#orgPageHeading');
+  const [headingText,headingActions]=heading.children;
+  const postHeadingActions = document.createElement('div');
+  postHeadingActions.className = 'post-page-actions';
+  postHeadingActions.innerHTML = `
+    ${repo.user?.role === 'viewer' ? '' : `<button type="button" class="post-matching-button">${iconSvg('checksquare')}Affectation intelligente</button>`}
+    <button type="button" data-post-open-map>${iconSvg('map')}Voir la carte</button>
+    <button type="button" class="primary-button">${iconSvg('plus')}Créer un poste</button>`;
+  postHeadingActions.querySelector('.post-matching-button')?.addEventListener('click', () => navigate('matching'));
+  postHeadingActions.querySelector('[data-post-open-map]').addEventListener('click', close);
+  postHeadingActions.querySelector('.primary-button').addEventListener('click', () => edit('posts'));
+  const courseHeadingActions = document.createElement('div');
+  courseHeadingActions.className = 'course-page-actions';
+  courseHeadingActions.innerHTML = `
+    ${repo.user?.role === 'viewer' ? '' : `
+      <button type="button" class="course-analysis-button">${iconSvg('search')}Analyser les parcours</button>
+      <button type="button" class="primary-button">${iconSvg('upload')}Importer un parcours</button>`}`;
+  courseHeadingActions.querySelector('.course-analysis-button')?.addEventListener('click', () => navigate('analysis'));
+  courseHeadingActions.querySelector('.primary-button')?.addEventListener('click', () => importTrace());
   document.body.append(root);
   const referenceHost=document.createElement('div');
   referenceHost.id='kelpost-overview';
@@ -166,8 +205,14 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   }
   const dialog=document.createElement('dialog');dialog.id='orgDialog';document.body.append(dialog);
   const publicDialog=document.createElement('dialog');publicDialog.id='missionDialog';document.body.append(publicDialog);
-  const closeDialogFromBackdrop=event=>{if(event.target===event.currentTarget)event.currentTarget.close();};
+  const closeDialogFromBackdrop=event=>{
+    if(event.target===event.currentTarget&&!event.currentTarget.querySelector('.course-edit-form'))event.currentTarget.close();
+  };
   dialog.addEventListener('click',closeDialogFromBackdrop);
+  dialog.addEventListener('cancel',event=>{
+    if(dialog.querySelector('.course-edit-form[aria-busy="true"]'))event.preventDefault();
+  });
+  dialog.addEventListener('close', () => dialog.removeAttribute('aria-labelledby'));
   publicDialog.addEventListener('click',closeDialogFromBackdrop);
   const profileBox=document.createElement('div');profileBox.id='interactiveProfile';profileBox.hidden=true;document.querySelector('.map-stage').append(profileBox);
   const mapTools=document.createElement('div');mapTools.className='org-map-tools';mapTools.innerHTML=`<button id="coursePicker" aria-haspopup="dialog">${iconSvg('mountain')}Parcours & profils</button>`+(repo.admin?'<button id="cadastreToggle">Afficher le cadastre</button><button id="parcelPick">Associer une parcelle</button>':'');document.querySelector('.map-stage').append(mapTools);
@@ -204,18 +249,26 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     render();
     if(changed){root.querySelector('.org-main').scrollTop=0;referenceHost.scrollTop=0;}
   }
-  function navigate(destination){
+  function navigate(destination,postId){
     if(['matching','analysis'].includes(destination)&&repo.user?.role==='viewer')return;
-    query='';filter='';postFilter='';postTypeFilter='';postVisibilityFilter='';equipmentGroupFilter='';
-    sort=destination==='assignments'?'post-asc':'asc';
+    query='';filter='';postTypeFilter='';postVisibilityFilter='';equipmentGroupFilter='';
+    sort='asc';
     if(destination==='map'){close();return;}
     open(destination);
+    if(destination==='posts'&&postId)focusPostAssignments(postId);
+  }
+  function focusPostAssignments(postId){
+    const details=byId(`post-assignments-${postId}`);
+    if(!details)return;
+    details.open=true;
+    details.querySelector('summary').focus();
+    details.scrollIntoView?.({block:'nearest'});
   }
   if(byId('localBackup'))byId('localBackup').onclick=()=>open('backup');
   byId('managerButton').textContent=repo.admin?'Administration':'Organisation';
   byId('managerButton').onclick=()=>{if(repo.admin)open();else location.href='/?admin=1';};
   function navigationGroups(){
-    const groups=[['Pilotage',[['dashboard',OVERVIEW_LABEL],['preparation','Échéancier'],['timeline','Frise des horaires']]],['Équipe',[['volunteers','Bénévoles'],...(repo.remote?[['applications','Candidatures']]:[]),['posts','Postes'],...(repo.user?.role!=='viewer'?[['matching','Affectation intelligente']]:[]),['assignments','Affectations'],['briefing','Convocations'],['organizationTeam','Équipe organisation'],...(repo.remote?[['messages',`Messages · ${rows('messages').filter(m=>m.status==='nouveau').length}`]]:[])]],['Parcours et terrain',[['courses','Parcours'],...(repo.user?.role!=='viewer'?[['analysis','Analyse des parcours']]:[]),['map','Carte interactive'],['aidStations','Ravitaillements'],['mapElements','Points sur la carte'],['terrain','Balisage / Débroussaillage'],['owners','Propriétaires'],['parcels','Parcelles']]],['Logistique',[['equipmentTypes','Matériel'],['equipment','Matériel placé sur la carte'],['inventory','Besoins matériels'],['supplies','Quantités ravitaillements'],['logistics','Livraisons et retours'],['providers','Prestataires']]],['Jour J',[['raceControl','PC course'],['live','Simulation des passages'],['roadbook','Roadbook']]],['Connecteurs',[['flows','Inscriptions Njuko']]],['Paramètres',[...(repo.capabilities.includes('clubs')?[['clubs','Associations']]:[]),['club','Mon événement'],['customization','Personnalisation'],['editions','Éditions'],['providerTypes','Types de prestataires'],...(repo.user?.role==='admin'?[['users','Utilisateurs']]:[]),['backup','Sauvegardes'],['audit','Journal des changements'],...(repo.remote?[['account','Mon compte']]:[])]]];
+    const groups=[['Pilotage',[['dashboard',OVERVIEW_LABEL],['preparation','Échéancier'],['timeline','Frise des horaires']]],['Équipe',[['volunteers','Bénévoles'],...(repo.remote?[['applications','Candidatures']]:[]),['posts','Postes'],...(repo.user?.role!=='viewer'?[['matching','Affectation intelligente']]:[]),['briefing','Convocations'],['organizationTeam','Équipe organisation'],...(repo.remote?[['messages',`Messages · ${rows('messages').filter(m=>m.status==='nouveau').length}`]]:[])]],['Parcours et terrain',[['courses','Parcours'],...(repo.user?.role!=='viewer'?[['analysis','Analyse des parcours']]:[]),['map','Carte interactive'],['aidStations','Ravitaillements'],['mapElements','Points sur la carte'],['terrain','Balisage / Débroussaillage'],['owners','Propriétaires'],['parcels','Parcelles']]],['Logistique',[['equipmentTypes','Matériel'],['equipment','Matériel placé sur la carte'],['inventory','Besoins matériels'],['supplies','Quantités ravitaillements'],['logistics','Livraisons et retours'],['providers','Prestataires']]],['Jour J',[['raceControl','PC course'],['live','Simulation des passages'],['roadbook','Roadbook']]],['Connecteurs',[['flows','Inscriptions Njuko']]],['Paramètres',[...(repo.capabilities.includes('clubs')?[['clubs','Associations']]:[]),['club','Mon événement'],['customization','Personnalisation'],['editions','Éditions'],['providerTypes','Types de prestataires'],...(repo.user?.role==='admin'?[['users','Utilisateurs']]:[]),['backup','Sauvegardes'],['audit','Journal des changements'],...(repo.remote?[['account','Mon compte']]:[])]]];
     const restricted={applications:'applications',messages:'conversations',account:'accounts',users:'accounts',audit:'audit',backup:'backups'};
     return groups.map(([title,items])=>[title,items.filter(([id])=>!restricted[id]||repo.capabilities.includes(restricted[id]))]).filter(([,items])=>items.length);
   }
@@ -242,7 +295,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   }
   function renderShell(){
     const visible=!root.hidden;
-    const showReference=visible&&(['dashboard','volunteers','applications','matching','analysis'].includes(tab));
+    const showReference=visible&&overviewViewNames.includes(tab);
     navigationHost.hidden=!visible;
     referenceHost.hidden=!showReference;
     root.classList.toggle('overview-open',showReference);
@@ -263,22 +316,26 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   function render(){
     applyTerrainOptions(state.settings?.terrainOptions,!repo.independent);
     if(!repo.admin)return;
-    if(tab!=='organizationTeam'&&volunteerView){volunteerView.unmount();volunteerView=null;}
     if(!organizationViews.includes(tab)&&organizationView){organizationView.unmount();organizationView=null;}
     ++renderGeneration;byId('orgContent').onsubmit=null;byId('orgContent').onclick=null;
     applyBranding(state.settings);
     root.dataset.view=tab;
     renderShell();
-    const page=organizationPages[tab],heading=byId('orgPageHeading');
+    const page=organizationPages[tab];
     heading.hidden=!page;
-    heading.innerHTML=page?`<div class="reference-page-tag">${esc(page[0])}</div><h1>${esc(page[1])}</h1><p>${esc(page[2])}</p>`:'';
-    if(['dashboard','volunteers','applications','matching','analysis'].includes(tab))return;
+    headingText.innerHTML=page?`<h1>${esc(page[1])}</h1><p>${esc(page[2])}</p>`:'';
+    if (tab !== 'posts') postHeadingActions.remove();
+    else if (!postHeadingActions.isConnected) headingActions.append(postHeadingActions);
+    if (tab !== 'courses') courseHeadingActions.remove();
+    else if (courseHeadingActions.childElementCount && !courseHeadingActions.isConnected) headingActions.append(courseHeadingActions);
+    if(overviewViewNames.includes(tab))return;
     if(organizationViews.includes(tab)){
       organizationView ||= mountOrganizationView(byId('orgContent'));
-      organizationView.render({view:tab,repo,state,editionId,onSave:commit,onNavigate:open,onMap:close,onReload:reloadOrganization,onCreate:createEntity});
+      organizationView.render({view:tab,repo,state,editionId,headingActions,onSave:commit,onNavigate:open,onMap:close,onReload:reloadOrganization,onCreate:createEntity});
       return;
     }
-    if(tab==='customization')return renderCustomization();if(tab==='terrain')return renderTerrainTable();if(tab==='live')return renderLive();if(tab==='inventory')return renderInventory();if(tab==='messages')return renderMessages();if(['courses','aidStations','mapElements'].includes(tab))return renderFieldTable();renderTable();
+    if(tab==='courses')return renderCoursesPage();
+    if(tab==='customization')return renderCustomization();if(tab==='terrain')return renderTerrainTable();if(tab==='live')return renderLive();if(tab==='inventory')return renderInventory();if(tab==='messages')return renderMessages();if(['aidStations','mapElements'].includes(tab))return renderFieldTable();renderTable();
   }
   function createEntity(key){
     if(key==='volunteers'){volunteerCreateRequest++;open(key);}
@@ -286,7 +343,6 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   }
   function summary(key,r){if(key==='volunteers')return `${r.active?'Actif':'Inactif'} · `+rows('assignments').filter(a=>a.volunteerId===r.id).map(a=>`${name('posts',a.postId)} ${a.start}–${a.end}`).join(' / ');
     if(key==='posts'){const c=coverage(state,r),assignments=rows('assignments').filter(a=>a.postId===r.id),hours=postHours(r)==='—'?[...new Set(assignments.map(assignmentHours))].join(' puis ')||'—':postHours(r),estimate=scheduleEstimates.get(r.id),estimated=estimate?`Temps de début estimatif calculé : ${clockLabel(estimate.start)} · Temps de fin estimatif calculé : ${clockLabel(estimate.end)}`:scheduleLoads.has(r.id)?'Estimation en cours…':coordinates(r)?'Données de parcours à compléter':'Coordonnées du poste à compléter';return `${c.status} · ${c.assigned}/${c.required} · ${estimated} · Horaire appliqué ${hours} · `+assignments.map(a=>`${name('volunteers',a.volunteerId)} (${assignmentHours(a)})`).join(', ');}
-    if(key==='assignments')return `${name('posts',r.postId)} · ${r.date} · ${assignmentHours(r)}${conflicts(state,r).length?' · ⚠ Chevauchement':''}`;
     if(key==='courses')return `${r.distance} km · départ ${r.departureTime||'—'} · premier ${r.firstDuration||'—'} · dernier ${r.lastDuration||'—'} · D+ ${r.gain??'—'} m · D− ${r.loss??'—'} m · ${r.geojson||r.source?'Trace disponible':'Trace à importer'}`;
     if(key==='equipment')return `${name('equipmentTypes',r.typeId)} × ${r.quantity} · ${r.zone||'Sans zone'} · ${r.tables||0} tables / ${r.chairs||0} chaises`;
     if(key==='equipmentTypes')return `${equipmentGroupOf(r)} · ${r.availableQuantity??0} disponible(s)${r.width&&r.depth&&r.height?` · ${r.width} × ${r.depth} × ${r.height} m`:''}`;
@@ -294,66 +350,170 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     if(key==='owners')return `${r.phone||''} · ${r.email||''} · ${state.parcels.filter(p=>p.ownerId===r.id).length} parcelle(s)`;
     if(key==='aidStations')return `RAV ${r.number} · km ${r.km??'—'} · ${r.start||'—'}–${r.end||'—'} · `+rows('assignments').filter(a=>a.postId===r.postId).map(a=>name('volunteers',a.volunteerId)).join(', ');
     return r.site||r.notes||r.use||r.phone||'';}
-  function rowName(key,r){return key==='assignments'?name('volunteers',r.volunteerId):key==='posts'?`Poste ${r.number} · ${r.name}`:key==='equipment'?(r.name||name('equipmentTypes',r.typeId)):label(r);}
+  function rowName(key,r){return key==='posts'?`Poste ${r.number} · ${r.name}`:key==='equipment'?(r.name||name('equipmentTypes',r.typeId)):label(r);}
   function filtered(){return rows(tab).filter(r=>!query||normalize(`${rowName(tab,r)} ${summary(tab,r)} ${r.email||''} ${r.phone||''}`).includes(normalize(query))).sort((a,b)=>rowName(tab,a).localeCompare(rowName(tab,b),'fr',{numeric:true})*(sort==='asc'?1:-1));}
   const volunteerSortName=volunteer=>`${volunteer.lastName||''} ${volunteer.firstName||''}`;
-  function renderOrganizationTeam(){
-    volunteerView ||= mountVolunteers(byId('orgContent'));
-    volunteerView.render({repository:repo,editionId,organizationOnly:true,onSave:commit,onReload:reloadOrganization});
+  function planningConflictPairs(assignments){
+    const pairs=[];
+    for(const assignment of assignments){
+      for(const other of conflicts(state,assignment)){
+        if(assignment.id<other.id||other.editionId!==editionId)pairs.push({assignment,other});
+      }
+    }
+    return pairs;
   }
-  function filteredAssignments(){const direction=sort.endsWith('desc')?-1:1;return rows('assignments').filter(assignment=>{const volunteer=ref('volunteers',assignment.volunteerId),post=ref('posts',assignment.postId),searchText=`${volunteer?.firstName||''} ${volunteer?.lastName||''} ${post?.number||''} ${post?.name||''} ${assignment.date||''} ${assignment.start||''} ${assignment.end||''} ${assignment.instructions||''} ${post?.instructions||''}`;return (!query||normalize(searchText).includes(normalize(query)))&&(!postFilter||assignment.postId===postFilter);}).sort((a,b)=>{const av=ref('volunteers',a.volunteerId),bv=ref('volunteers',b.volunteerId),ap=ref('posts',a.postId),bp=ref('posts',b.postId);let left,right;if(sort.startsWith('post')){left=`${ap?.number||''} ${ap?.name||''}`;right=`${bp?.number||''} ${bp?.name||''}`;}else if(sort.startsWith('time')){left=`${a.date||''} ${a.start||''}`;right=`${b.date||''} ${b.start||''}`;}else{left=volunteerSortName(av);right=volunteerSortName(bv);}return (left.localeCompare(right,'fr',{numeric:true})||volunteerSortName(av).localeCompare(volunteerSortName(bv),'fr'))*direction;});}
-  function planningConflictPairs(){const pairs=[];for(const assignment of rows('assignments'))for(const other of conflicts(state,assignment))if(assignment.id<other.id)pairs.push({assignment,other});return pairs;}
   function planningConflictAlert(pairs){if(!pairs.length)return '';return `<section class="planning-conflict-alert" role="alert"><strong>Conflit d’affectation · ${pairs.length}</strong><p>Un bénévole ne peut pas être présent à deux endroits sur le même créneau.</p><ul>${pairs.map(({assignment,other})=>`<li><b>${esc(label(ref('volunteers',assignment.volunteerId)))}</b> · ${esc(name('posts',assignment.postId))} (${esc(assignmentHours(assignment))}) et ${esc(name('posts',other.postId))} (${esc(assignmentHours(other))})</li>`).join('')}</ul></section>`;}
-  function renderAssignmentTable(){
-    const posts=[...rows('posts')].sort((a,b)=>String(a.number).localeCompare(String(b.number),'fr',{numeric:true}));
-    const matchingAssignments=filteredAssignments(),allAssignments=rows('assignments'),normalizedQuery=normalize(query);
-    const volunteerCount=new Set(allAssignments.map(a=>a.volunteerId)).size,postCount=new Set(allAssignments.map(a=>a.postId)).size,conflictPairs=planningConflictPairs(),conflictCount=conflictPairs.length;
-    const postMatches=post=>!normalizedQuery||normalize(`${post.number||''} ${post.name||''} ${post.instructions||''}`).includes(normalizedQuery);
-    const groupPosts=posts.filter(post=>(!postFilter||post.id===postFilter)&&(!normalizedQuery||postMatches(post)||matchingAssignments.some(assignment=>assignment.postId===post.id))).sort((a,b)=>String(a.number).localeCompare(String(b.number),'fr',{numeric:true})*(sort==='post-desc'?-1:1));
-    const assignmentsForPost=post=>{
-      const source=normalizedQuery&&!postMatches(post)?matchingAssignments:allAssignments;
-      return source.filter(assignment=>assignment.postId===post.id).sort((a,b)=>{
-        const av=ref('volunteers',a.volunteerId),bv=ref('volunteers',b.volunteerId);
-        const left=sort.startsWith('time')?`${a.date||''} ${a.start||''}`:volunteerSortName(av),right=sort.startsWith('time')?`${b.date||''} ${b.start||''}`:volunteerSortName(bv);
-        return (left.localeCompare(right,'fr',{numeric:true})||volunteerSortName(av).localeCompare(volunteerSortName(bv),'fr'))*(['desc','time-desc'].includes(sort)?-1:1);
-      });
-    };
-    const groups=groupPosts.map(post=>({post,assignments:assignmentsForPost(post)})),displayedAssignmentCount=groups.reduce((total,group)=>total+group.assignments.length,0);
-    const groupHtml=groups.map(({post,assignments})=>{const postCoverage=coverage(state,post),coverageClass=postCoverage.status==='Complet'?'is-complete':postCoverage.status==='Sans bénévole'?'is-empty':'is-incomplete';return `<tbody class="assignment-group"><tr class="assignment-group-header"><td colspan="6"><div class="assignment-group-layout"><div class="assignment-group-title"><span class="volunteer-post-number">${esc(post.number||'—')}</span><button class="org-link" data-assignment-post="${esc(post.id)}">${esc(post.name||'Poste sans nom')}</button><span class="assignment-coverage ${coverageClass}">${esc(postCoverage.status)} · ${postCoverage.assigned}/${postCoverage.required}</span></div><div class="assignment-group-actions"><button class="assignment-map-button" ${coordinates(post)?`data-assignment-map="${esc(post.id)}"`:'disabled'} title="${coordinates(post)?'Voir sur la carte':'Coordonnées à renseigner'}">${actionIcons.map}<span>Voir sur la carte</span></button><button class="assignment-add-button" data-add-to-post="${esc(post.id)}">+ Affecter un bénévole</button></div></div></td></tr>${assignments.map(assignment=>{const volunteer=ref('volunteers',assignment.volunteerId),person=volunteer?label(volunteer):'Bénévole introuvable',hasConflict=conflicts(state,assignment).length,information=assignment.instructions||post.instructions||'—';return `<tr class="assignment-volunteer-row"><td data-label="Bénévole"><button class="org-link" data-assignment-volunteer="${esc(volunteer?.id||'')}">${esc(person)}</button></td><td data-label="Date" class="assignment-date">${esc(assignment.date||'—')}</td><td data-label="Créneau" class="volunteer-hours"><span>${esc(assignmentHours(assignment))}</span></td><td data-label="Consignes" class="assignment-instructions">${esc(information)}</td><td data-label="Alertes">${hasConflict?'<small class="assignment-conflict">⚠ Chevauchement</small>':'<span class="org-muted">—</span>'}</td><td data-label="Actions" class="org-row-actions volunteer-actions"><button class="icon-action edit-action" data-edit-assignment="${esc(assignment.id)}" title="Modifier l’affectation" aria-label="Modifier l’affectation de ${esc(person)}">${actionIcons.edit}</button><button class="icon-action delete-action" data-delete-assignment="${esc(assignment.id)}" title="Supprimer l’affectation" aria-label="Supprimer l’affectation de ${esc(person)}">${actionIcons.delete}</button></td></tr>`;}).join('')||'<tr class="assignment-empty"><td colspan="6"><span>Aucun bénévole affecté à ce poste.</span></td></tr>'}</tbody>`;}).join('');
-    byId('orgContent').innerHTML=`<p class="edition-scope-note"><strong>Planning · ${esc(edition().name)}</strong> · Les bénévoles sont regroupés sous leur poste. Les coordonnées et le statut sont gérés dans Bénévoles ; la visibilité est gérée dans Besoins / Postes.</p><div class="volunteer-overview assignment-overview"><article><b>${allAssignments.length}</b><span>affectations</span></article><article><b>${volunteerCount}</b><span>bénévoles affectés</span></article><article><b>${postCount}</b><span>postes couverts</span></article><article><b>${conflictCount}</b><span>chevauchements</span></article></div><div class="org-toolbar volunteer-toolbar"><input id="orgSearch" type="search" placeholder="Poste, bénévole, horaire ou consigne…" value="${esc(query)}" aria-label="Rechercher une affectation"><select id="orgPostFilter" aria-label="Filtrer par poste"><option value="">Tous les postes</option>${posts.map(post=>`<option value="${esc(post.id)}" ${postFilter===post.id?'selected':''}>${esc(post.number)} · ${esc(post.name)}</option>`).join('')}</select><select id="orgSort" aria-label="Trier les affectations"><option value="post-asc" ${sort==='post-asc'?'selected':''}>Postes croissants</option><option value="post-desc" ${sort==='post-desc'?'selected':''}>Postes décroissants</option><option value="asc" ${sort==='asc'?'selected':''}>Bénévoles A → Z par poste</option><option value="desc" ${sort==='desc'?'selected':''}>Bénévoles Z → A par poste</option><option value="time-asc" ${sort==='time-asc'?'selected':''}>Horaires croissants par poste</option><option value="time-desc" ${sort==='time-desc'?'selected':''}>Horaires décroissants par poste</option></select><button id="orgAdd">+ Ajouter une affectation</button><button id="autoAssign">Attribuer automatiquement</button></div><p class="org-result-count">${groupPosts.length} poste(s) · ${displayedAssignmentCount} affectation(s)</p><div class="org-table-wrap"><table class="volunteer-table assignment-table assignment-group-table"><thead><tr><th>Bénévole</th><th>Date</th><th>Créneau</th><th>Consignes</th><th>Alertes</th><th>Actions</th></tr></thead>${groupHtml||'<tbody><tr><td colspan="6">Aucun poste ne correspond à ces filtres.</td></tr></tbody>'}</table></div>`;
-    if(conflictPairs.length)byId('orgContent').insertAdjacentHTML('afterbegin',planningConflictAlert(conflictPairs));
-    byId('orgSearch').oninput=e=>{const cursor=e.target.selectionStart;query=e.target.value;renderAssignmentTable();const input=byId('orgSearch');input.focus();input.setSelectionRange(cursor,cursor);};
-    byId('orgPostFilter').onchange=e=>{postFilter=e.target.value;renderAssignmentTable();};
-    byId('orgSort').onchange=e=>{sort=e.target.value;renderAssignmentTable();};
-    byId('orgAdd').onclick=()=>edit('assignments');byId('autoAssign').onclick=()=>navigate('matching');
-    byId('orgContent').onclick=async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.assignmentMap){const post=ref('posts',button.dataset.assignmentMap);if(post){close();showPoint(post,'posts');}return;}if(button.dataset.assignmentVolunteer){const volunteer=ref('volunteers',button.dataset.assignmentVolunteer);if(volunteer)edit('volunteers',volunteer);return;}if(button.dataset.assignmentPost){const post=ref('posts',button.dataset.assignmentPost);if(post)edit('posts',post);return;}if(button.dataset.addToPost){edit('assignments',{postId:button.dataset.addToPost});return;}if(button.dataset.editAssignment){edit('assignments',ref('assignments',button.dataset.editAssignment));return;}if(button.dataset.deleteAssignment){if(!confirm('Supprimer cette affectation ? La fiche du bénévole sera conservée.'))return;try{await mutate(s=>s.assignments=s.assignments.filter(a=>a.id!==button.dataset.deleteAssignment));}catch(error){status(error.message,true);}}};
-  }
   function renderPostTable(){
-    const allPosts=rows('posts'),direction=sort==='desc'?-1:1;
-    const posts=allPosts.filter(post=>{const searchText=`${post.number||''} ${post.name||''} ${post.postType||inferPostType(post)} ${postEquipmentText(post)} ${post.instructions||''}`;return (!query||normalize(searchText).includes(normalize(query)))&&(!postTypeFilter||(post.postType||inferPostType(post))===postTypeFilter)&&(!filter||coverage(state,post).status===filter)&&(!postVisibilityFilter||(postVisibilityFilter==='visible'?post.publicVisible:!post.publicVisible));}).sort((a,b)=>`${a.number||''} ${a.name||''}`.localeCompare(`${b.number||''} ${b.name||''}`,'fr',{numeric:true})*direction);
+    const direction = sort === 'desc' ? -1 : 1;
+    const suggestions = reviewRows(state.routeSuggestions || [], editionId);
+    const assignments = rows('assignments');
+    const conflictPairs = planningConflictPairs(assignments);
+    const conflictingIds = new Set(conflictPairs.flatMap(({ assignment, other }) => [assignment.id, other.id]));
+    const assignmentsByPost = new Map();
+    for (const assignment of assignments) {
+      if (!assignmentsByPost.has(assignment.postId)) assignmentsByPost.set(assignment.postId, []);
+      assignmentsByPost.get(assignment.postId).push(assignment);
+    }
+    const content = byId('orgContent');
+    const expanded = new Set([...content.querySelectorAll('details[data-post-assignments][open]')].map(details => details.dataset.postAssignments));
+    const allPosts = rows('posts').map(post => {
+      const current = coverage(state, post);
+      return { post, current, status: postStatus(post, current), place: postPlaceName(post, suggestions), assignments: assignmentsByPost.get(post.id) || [] };
+    });
+    const search = normalize(query);
+    const posts = allPosts.filter(({ post, status, place, assignments }) => {
+      const type = post.postType || inferPostType(post);
+      const searchText = `${post.number || ''} ${post.name || ''} ${place} ${type} ${postEquipmentText(post)} ${post.instructions || ''}`;
+      const matchesAssignment = assignment => normalize(`${name('volunteers', assignment.volunteerId)} ${assignment.date} ${assignmentHours(assignment)} ${assignment.instructions || ''}`).includes(search);
+      return (!search || normalize(searchText).includes(search) || assignments.some(matchesAssignment)) && (!postTypeFilter || type === postTypeFilter) &&
+        (!filter || status === filter) && (!postVisibilityFilter || Boolean(post.publicVisible) === (postVisibilityFilter === 'visible'));
+    }).sort(({ post: a }, { post: b }) => `${a.number || ''} ${a.name || ''}`.localeCompare(`${b.number || ''} ${b.name || ''}`, 'fr', { numeric: true }) * direction);
     const hasSummerPost=post=>state.posts.some(existing=>existing.id===post.id||(existing.editionId===post.editionId&&String(existing.number)===String(post.number))),summerMissing=editionId==='summer-2026'&&summer2026PostTemplate.some(post=>!hasSummerPost(post));
-    const totalRequired=allPosts.reduce((total,post)=>total+(post.required||0),0),covered=allPosts.filter(post=>coverage(state,post).status==='Complet').length,visible=allPosts.filter(post=>post.publicVisible).length;
-    const rowsHtml=posts.map(post=>{const estimate=scheduleEstimates.get(post.id),start=estimate?clockLabel(estimate.start):(post.timeSlots?.[0]?.[0]||post.start||'—'),end=estimate?clockLabel(estimate.end):(post.timeSlots?.at(-1)?.[1]||post.end||'—'),postCoverage=coverage(state,post),coverageClass=postCoverage.status==='Complet'?'is-complete':postCoverage.status==='Sans bénévole'?'is-empty':'is-incomplete',postType=post.postType||inferPostType(post);return `<tr><td data-label="Type de poste"><span class="post-type-chip">${esc(postType)}</span></td><td data-label="Poste" class="post-name-cell"><span class="volunteer-post-number">${esc(post.number||'—')}</span><button class="org-link" data-edit-post="${esc(post.id)}">${esc(post.name||'Poste sans nom')}</button><small class="post-coverage-dot ${coverageClass}">${esc(postCoverage.assigned)}/${esc(postCoverage.required)} bénévole(s)</small></td><td data-label="Horaires estimés"><div class="post-time-range"><span><small>Début estimé</small><strong>${esc(start)}</strong></span><i>→</i><span><small>Fin estimée</small><strong>${esc(end)}</strong></span></div></td><td data-label="Matériel nécessaire" class="post-text-cell">${esc(postEquipmentText(post))}</td><td data-label="Consigne" class="post-text-cell">${esc(post.instructions||'—')}</td><td data-label="Actions" class="org-row-actions volunteer-actions post-actions"><button class="icon-action map-action" ${coordinates(post)?`data-post-map="${esc(post.id)}"`:'disabled'} title="${coordinates(post)?'Voir sur la carte':'Coordonnées à renseigner'}" aria-label="Voir ${esc(post.name)} sur la carte">${actionIcons.map}</button><button class="icon-action edit-action" data-edit-post="${esc(post.id)}" title="Modifier" aria-label="Modifier ${esc(post.name)}">${actionIcons.edit}</button><button class="icon-action delete-action" data-delete-post="${esc(post.id)}" title="Supprimer" aria-label="Supprimer ${esc(post.name)}">${actionIcons.delete}</button><button class="icon-action post-visibility-action ${post.publicVisible?'is-visible':'is-hidden'}" data-toggle-post-visible="${esc(post.id)}" title="${post.publicVisible?'Rendre non visible':'Rendre visible'}" aria-label="${post.publicVisible?'Rendre non visible':'Rendre visible'} ${esc(post.name)}">${post.publicVisible?actionIcons.visible:actionIcons.hidden}</button></td></tr>`;}).join('');
-    byId('orgContent').innerHTML=`<p class="edition-scope-note"><strong>Besoins / Postes · ${esc(edition().name)}</strong> · La visibilité publique et les informations de la popup se règlent ici.</p><div class="volunteer-overview post-overview"><article><b>${allPosts.length}</b><span>postes</span></article><article><b>${totalRequired}</b><span>personnes nécessaires</span></article><article><b>${covered}</b><span>équipes complètes</span></article><article><b>${visible}</b><span>visibles publiquement</span></article></div><div class="org-toolbar volunteer-toolbar post-toolbar"><input id="orgSearch" type="search" placeholder="N° de poste, nom, matériel ou consigne…" value="${esc(query)}" aria-label="Rechercher un poste"><select id="orgPostTypeFilter" aria-label="Filtrer par type de poste"><option value="">Tous les types</option>${postTypes.map(type=>`<option ${postTypeFilter===type?'selected':''}>${esc(type)}</option>`).join('')}</select><select id="orgFilter" aria-label="Filtrer par couverture"><option value="">Toutes les équipes</option><option value="Complet" ${filter==='Complet'?'selected':''}>Équipes complètes</option><option value="Incomplet" ${filter==='Incomplet'?'selected':''}>À renforcer</option><option value="Sans bénévole" ${filter==='Sans bénévole'?'selected':''}>À affecter</option></select><select id="orgPostVisibilityFilter" aria-label="Filtrer par visibilité"><option value="">Toute visibilité</option><option value="visible" ${postVisibilityFilter==='visible'?'selected':''}>Visibles</option><option value="hidden" ${postVisibilityFilter==='hidden'?'selected':''}>Non visibles</option></select><select id="orgSort" aria-label="Trier les postes"><option value="asc">N° croissant</option><option value="desc" ${sort==='desc'?'selected':''}>N° décroissant</option></select><button id="orgAdd">+ Ajouter un poste</button><button id="applyEstimatedSchedules">Appliquer les horaires estimés</button>${summerMissing?'<button id="loadSummerPosts">Charger les 32 besoins Été 2026</button>':''}</div><p class="org-result-count">${posts.length} poste(s)</p><div class="org-table-wrap"><table class="volunteer-table post-table"><thead><tr><th>Type de poste</th><th>Nom du poste</th><th>Horaires estimés</th><th>Matériel nécessaire</th><th>Consigne</th><th>Actions</th></tr></thead><tbody>${rowsHtml||'<tr><td colspan="6">Aucun poste ne correspond à ces filtres.</td></tr>'}</tbody></table></div>`;
-    renderPostCards(posts,allPosts);
-    byId('orgSearch').oninput=event=>{const cursor=event.target.selectionStart;query=event.target.value;renderPostTable();const input=byId('orgSearch');input.focus();input.setSelectionRange(cursor,cursor);};byId('orgPostTypeFilter').onchange=event=>{postTypeFilter=event.target.value;renderPostTable();};byId('orgFilter').onchange=event=>{filter=event.target.value;renderPostTable();};byId('orgPostVisibilityFilter').onchange=event=>{postVisibilityFilter=event.target.value;renderPostTable();};byId('orgSort').onchange=event=>{sort=event.target.value;renderPostTable();};byId('orgAdd').onclick=()=>edit('posts');byId('applyEstimatedSchedules').onclick=applyEstimatedSchedules;
+    const filterOptions = Object.entries(POST_STATUS).map(([key, { label }]) =>
+      `<option value="${key}" ${filter === key ? 'selected' : ''}>${label}</option>`).join('');
+    content.innerHTML = `
+      ${planningConflictAlert(conflictPairs)}
+      ${renderPostCoverage(allPosts)}
+      <div class="org-toolbar volunteer-toolbar post-toolbar">
+        <input id="orgSearch" type="search" placeholder="Poste, lieu ou bénévole…" value="${esc(query)}" aria-label="Rechercher un poste">
+        <select id="orgPostTypeFilter" aria-label="Filtrer par type de poste"><option value="">Tous les types</option>${postTypes.map(type => `<option ${postTypeFilter === type ? 'selected' : ''}>${esc(type)}</option>`).join('')}</select>
+        <select id="orgFilter" aria-label="Filtrer par état du poste"><option value="">Tous les états</option>${filterOptions}</select>
+        <select id="orgPostVisibilityFilter" aria-label="Filtrer par visibilité"><option value="">Toute visibilité</option><option value="visible" ${postVisibilityFilter === 'visible' ? 'selected' : ''}>Visibles</option><option value="hidden" ${postVisibilityFilter === 'hidden' ? 'selected' : ''}>Non visibles</option></select>
+        <select id="orgSort" aria-label="Trier les postes"><option value="asc">N° croissant</option><option value="desc" ${sort === 'desc' ? 'selected' : ''}>N° décroissant</option></select>
+        <button id="applyEstimatedSchedules">Appliquer les horaires estimés</button>
+        ${summerMissing ? '<button id="loadSummerPosts">Charger les 32 besoins Été 2026</button>' : ''}
+      </div>
+      <p class="org-result-count">${posts.length} poste(s)</p>
+      <div class="reference-post-grid">${renderPostCards(posts, expanded, conflictingIds)}</div>`;
+    byId('orgSearch').oninput=event=>{const cursor=event.target.selectionStart;query=event.target.value;renderPostTable();const input=byId('orgSearch');input.focus();input.setSelectionRange(cursor,cursor);};byId('orgPostTypeFilter').onchange=event=>{postTypeFilter=event.target.value;renderPostTable();};byId('orgFilter').onchange=event=>{filter=event.target.value;renderPostTable();};byId('orgPostVisibilityFilter').onchange=event=>{postVisibilityFilter=event.target.value;renderPostTable();};byId('orgSort').onchange=event=>{sort=event.target.value;renderPostTable();};byId('applyEstimatedSchedules').onclick=applyEstimatedSchedules;
     if(byId('loadSummerPosts'))byId('loadSummerPosts').onclick=async()=>{const missing=summer2026PostTemplate.filter(post=>!hasSummerPost(post));try{await mutate(s=>s.posts.push(...structuredClone(missing)));status(`${missing.length} besoins Été 2026 ajoutés.`);}catch(error){status(error.message,true);}};
-    byId('orgContent').onclick=async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.editPost){edit('posts',ref('posts',button.dataset.editPost));return;}if(button.dataset.postMap){const post=ref('posts',button.dataset.postMap);if(post){close();showPoint(post,'posts');}return;}if(button.dataset.togglePostVisible){try{await mutate(s=>{const post=s.posts.find(item=>item.id===button.dataset.togglePostVisible);post.publicVisible=!post.publicVisible;});}catch(error){status(error.message,true);}return;}if(button.dataset.deletePost){if(rows('assignments').some(assignment=>assignment.postId===button.dataset.deletePost)){status('Supprimez d’abord les affectations liées à ce poste.',true);return;}if(!confirm('Supprimer définitivement ce poste ?'))return;try{await mutate(s=>s.posts=s.posts.filter(post=>post.id!==button.dataset.deletePost));}catch(error){status(error.message,true);}}};
+    content.onclick=async event=>{
+      const button=event.target.closest('button');
+      if(!button)return;
+      const {addToPost,editAssignment,deleteAssignment,editPost,postMap,togglePostVisible,deletePost}=button.dataset;
+      if(addToPost){
+        const post=ref('posts',addToPost);
+        if(post)edit('assignments',{postId:post.id,date:post.date||edition().date||'',start:post.start,endDate:post.endDate,end:post.end});
+        return;
+      }
+      if(editAssignment){
+        const assignment=ref('assignments',editAssignment);
+        if(assignment)edit('assignments',assignment);
+        return;
+      }
+      if(editPost){edit('posts',ref('posts',editPost));return;}
+      if(postMap){await close();const post=ref('posts',postMap);if(root.hidden&&post)showPoint(post,'posts',16);return;}
+      try{
+        if(deleteAssignment&&confirm('Supprimer cette affectation ? La fiche du bénévole sera conservée.')){
+          await mutate(s=>s.assignments=s.assignments.filter(assignment=>assignment.id!==deleteAssignment));
+        }
+        if(togglePostVisible){
+          await mutate(s=>{const post=s.posts.find(item=>item.id===togglePostVisible);post.publicVisible=!post.publicVisible;});
+        }
+        if(deletePost){
+          if(rows('assignments').some(assignment=>assignment.postId===deletePost)){
+            status('Supprimez d’abord les affectations liées à ce poste.',true);
+            return;
+          }
+          if(confirm('Supprimer définitivement ce poste ?'))await mutate(s=>s.posts=s.posts.filter(post=>post.id!==deletePost));
+        }
+      }catch(error){status(error.message,true);}
+    };
     refreshPostEstimates();
   }
-  function renderPostCards(posts,allPosts){
-    const coverageRows=allPosts.map(post=>coverage(state,post));
-    const assigned=coverageRows.reduce((total,row)=>total+row.assigned,0),required=coverageRows.reduce((total,row)=>total+row.required,0);
-    const overview=byId('orgContent').querySelector('.post-overview');
-    overview.className='reference-post-coverage';
-    overview.innerHTML=`<div><h2>${assigned} sur ${required} places couvertes</h2><p>${coverageRows.filter(row=>row.status!=='Complet').length} postes demandent une affectation ou un renfort.</p></div><div><progress value="${assigned}" max="${required||1}" aria-label="Couverture des postes"></progress><b>${required?Math.round(assigned/required*100):0} %</b></div>`;
-    const grid=document.createElement('div');grid.className='reference-post-grid';
-    grid.innerHTML=posts.map(post=>{
-      const current=coverage(state,post),assignments=rows('assignments').filter(assignment=>assignment.postId===post.id),estimate=scheduleEstimates.get(post.id);
-      const start=estimate?clockLabel(estimate.start):post.start||'À préciser',end=estimate?clockLabel(estimate.end):post.end||'À préciser';
-      return `<article class="reference-post-card"><header><div><span class="reference-page-tag">POSTE ${esc(post.number||'—')}</span><h2>${esc(post.name)}</h2><p>${esc(post.postType||inferPostType(post))}</p></div><span class="reference-chip ${current.status==='Complet'?'mint':current.status==='Sans bénévole'?'pink':'yellow'}">${esc(current.status)}</span></header><div class="reference-post-meta"><span>${iconSvg('route')}${esc((post.courseIds||[]).map(id=>name('courses',id)).join(' · ')||'Parcours à préciser')}</span><span>${iconSvg('clock')}${esc(start)} – ${esc(end)}</span></div><div class="reference-post-team"><span>Équipe affectée</span><strong>${current.assigned}/${current.required}</strong></div><div class="reference-post-people">${assignments.slice(0,4).map(assignment=>{const volunteer=ref('volunteers',assignment.volunteerId);return `<span class="reference-avatar" title="${esc(label(volunteer))}">${esc([volunteer?.firstName,volunteer?.lastName].filter(Boolean).map(part=>part[0]).join(''))}</span>`;}).join('')||'<small>Aucun bénévole affecté</small>'}</div><details><summary>Consignes & matériel</summary><p>${esc(post.instructions||'Aucune consigne renseignée.')}</p><small>${esc(postEquipmentText(post))}</small></details><footer><button data-edit-post="${esc(post.id)}">${iconSvg('edit')}Modifier</button><button class="icon-action" ${coordinates(post)?`data-post-map="${esc(post.id)}"`:'disabled'} aria-label="Voir ${esc(post.name)} sur la carte" title="Voir sur la carte">${iconSvg('map')}</button><button class="icon-action ${post.publicVisible?'is-visible':'is-hidden'}" data-toggle-post-visible="${esc(post.id)}" aria-label="${post.publicVisible?'Masquer':'Afficher'} ${esc(post.name)}" title="${post.publicVisible?'Masquer':'Afficher'}">${iconSvg('eye')}</button><button class="icon-action" data-delete-post="${esc(post.id)}" aria-label="Supprimer ${esc(post.name)}" title="Supprimer">${actionIcons.delete}</button></footer></article>`;
-    }).join('')||'<article class="reference-empty"><h2>Aucun poste</h2><p>Aucun poste ne correspond à ces filtres.</p></article>';
-    byId('orgContent').querySelector('.org-table-wrap').replaceWith(grid);
+  function renderPostCoverage(posts) {
+    const assigned = posts.reduce((total, { current }) => total + current.assigned, 0);
+    const required = posts.reduce((total, { current }) => total + current.required, 0);
+    const toComplete = posts.filter(({ status }) => status !== 'complete').length;
+    return `<section class="reference-post-coverage">
+      <div><h2>${assigned} sur ${required} places couvertes</h2><p>${toComplete} poste(s) à compléter ou à vérifier.</p></div>
+      <div><progress value="${assigned}" max="${required || 1}" aria-label="Couverture des postes"></progress><b>${required ? Math.round(assigned / required * 100) : 0} %</b></div>
+    </section>`;
+  }
+  function renderPostCards(posts, expanded, conflictingIds) {
+    return posts.map(({ post, current, status, place, assignments }) => {
+      const estimate = scheduleEstimates.get(post.id);
+      const start = estimate ? clockLabel(estimate.start) : post.timeSlots?.[0]?.[0] || post.start || 'À préciser';
+      const end = estimate ? clockLabel(estimate.end) : post.timeSlots?.at(-1)?.[1] || post.end || 'À préciser';
+      const team = assignments.slice(0, 4).map(assignment => {
+        const volunteer = ref('volunteers', assignment.volunteerId);
+        const initials = [volunteer?.firstName, volunteer?.lastName].filter(Boolean).map(part => part[0]).join('');
+        return `<span class="reference-avatar" title="${esc(label(volunteer))}">${esc(initials)}</span>`;
+      }).join('');
+      const { label: statusLabel, color } = POST_STATUS[status];
+      const statusHint = current.status === 'Horaires à préciser' ? ' title="Horaires à préciser"' : '';
+      const postName = esc(post.name);
+      const id = esc(post.id);
+      return `<article class="reference-post-card">
+        <header>
+          <div><span class="reference-page-tag">POSTE ${esc(post.number || '—')}</span><h2>${postName}</h2><p>${esc(post.postType || inferPostType(post))}</p></div>
+          <span class="reference-chip" style="background:${color}"${statusHint}>${statusLabel}</span>
+        </header>
+        ${renderPostPreview(post, status)}
+        <div class="reference-post-meta">
+          ${place ? `<span class="kp-road-name" title="Lieu issu de l’analyse du parcours">${iconSvg('pin')}${esc(place)}</span>` : ''}
+          <span>${iconSvg('route')}${esc((post.courseIds || []).map(id => name('courses', id)).join(' · ') || 'Parcours à préciser')}</span>
+          <span>${iconSvg('clock')}${esc(start)} – ${esc(end)}</span>
+        </div>
+        <div class="reference-post-team"><span>Équipe affectée</span><strong>${current.assigned}/${current.required}</strong></div>
+        <div class="reference-post-people">${team || '<small>Aucun bénévole affecté</small>'}</div>
+        ${renderPostAssignments(post, assignments, expanded.has(post.id), conflictingIds)}
+        <details><summary>Consignes & matériel</summary><p>${esc(post.instructions || 'Aucune consigne renseignée.')}</p><small>${esc(postEquipmentText(post))}</small></details>
+        <footer>
+          <button data-edit-post="${id}">${iconSvg('edit')}Modifier</button>
+          <button class="icon-action" ${coordinates(post) ? `data-post-map="${id}"` : 'disabled'} aria-label="Voir ${postName} sur la carte" title="Voir sur la carte">${iconSvg('map')}</button>
+          <button class="icon-action ${post.publicVisible ? 'is-visible' : 'is-hidden'}" data-toggle-post-visible="${id}" aria-label="${post.publicVisible ? 'Masquer' : 'Afficher'} ${postName}" title="${post.publicVisible ? 'Masquer' : 'Afficher'}">${iconSvg('eye')}</button>
+          <button class="icon-action" data-delete-post="${id}" aria-label="Supprimer ${postName}" title="Supprimer">${actionIcons.delete}</button>
+        </footer>
+      </article>`;
+    }).join('') || '<article class="reference-empty"><h2>Aucun poste</h2><p>Aucun poste ne correspond à ces filtres.</p></article>';
+  }
+  function renderPostAssignments(post, assignments, expanded, conflictingIds) {
+    const editable = repo.user?.role !== 'viewer';
+    const sorted = [...assignments].sort((a,b) => `${a.date} ${a.start || ''}`.localeCompare(`${b.date} ${b.start || ''}`));
+    const entries = sorted.map(assignment => {
+      const volunteer = ref('volunteers', assignment.volunteerId);
+      const person = esc(label(volunteer));
+      const endDate = assignment.endDate && assignment.endDate !== assignment.date ? ` · Fin le ${assignment.endDate}` : '';
+      return `<li>
+        <div>
+          <strong>${person}</strong>
+          <small>${esc(`${assignment.date} · ${assignmentHours(assignment)}${endDate}`)}</small>
+          ${assignment.instructions ? `<small>${esc(assignment.instructions)}</small>` : ''}
+          ${conflictingIds.has(assignment.id) ? '<span class="assignment-conflict">Chevauchement</span>' : ''}
+          ${!participates(volunteer, editionId) ? '<span class="assignment-conflict">Bénévole à remplacer</span>' : ''}
+        </div>
+        ${editable ? `<div class="org-row-actions">
+          <button type="button" class="icon-action edit-action" data-edit-assignment="${esc(assignment.id)}" title="Modifier l’affectation" aria-label="Modifier l’affectation de ${person}">${actionIcons.edit}</button>
+          <button type="button" class="icon-action delete-action" data-delete-assignment="${esc(assignment.id)}" title="Supprimer l’affectation" aria-label="Supprimer l’affectation de ${person}">${actionIcons.delete}</button>
+        </div>` : ''}
+      </li>`;
+    }).join('');
+    return `<details id="post-assignments-${esc(post.id)}" data-post-assignments="${esc(post.id)}" ${expanded ? 'open' : ''}>
+      <summary>Affectations (${assignments.length})</summary>
+      ${entries ? `<ul class="reference-post-assignments">${entries}</ul>` : ''}
+      ${editable ? `<button type="button" class="assignment-add-button" data-add-to-post="${esc(post.id)}">Affecter un bénévole</button>` : ''}
+    </details>`;
   }
   function renderFieldTable(){
     const allItems=rows(tab),direction=sort==='desc'?-1:1;
@@ -362,19 +522,13 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
       if(!filter)return true;
       if(filter==='visible')return item.visible!==false;
       if(filter==='hidden')return item.visible===false;
-      if(filter==='ready')return Boolean(item.geojson||item.source);
-      if(filter==='missing')return !item.geojson&&!item.source;
       if(filter==='unlinked')return !(item.courseIds||[]).length;
       if(filter==='unpositioned')return !coordinates(item);
       return true;
     };
     const items=allItems.filter(item=>{const searchText=`${rowName(tab,item)} ${summary(tab,item)} ${item.kind||''} ${item.notes||''} ${courseLabels(item).join(' ')}`;return (!query||normalize(searchText).includes(normalize(query)))&&matchesFilter(item);}).sort((a,b)=>rowName(tab,a).localeCompare(rowName(tab,b),'fr',{numeric:true})*direction);
     let note='',cards=[],filterOptions='',placeholder='',addLabel='',head='',body='';
-    if(tab==='courses'){
-      const ready=allItems.filter(item=>item.geojson||item.source).length,visible=allItems.filter(isVisible).length,linked=allItems.reduce((total,item)=>total+['posts','aidStations','mapElements'].reduce((count,key)=>count+rows(key).filter(point=>point.courseIds?.includes(item.id)).length,0),0);
-      note='Gérez les traces, leur visibilité et les horaires utilisés pour estimer les besoins terrain.';cards=[[allItems.length,'parcours'],[ready,'traces disponibles'],[visible,'affichés sur la carte'],[linked,'liaisons terrain']];filterOptions=`<option value="">Tous les parcours</option><option value="visible" ${filter==='visible'?'selected':''}>Affichés</option><option value="hidden" ${filter==='hidden'?'selected':''}>Masqués</option><option value="ready" ${filter==='ready'?'selected':''}>Trace disponible</option><option value="missing" ${filter==='missing'?'selected':''}>Trace à importer</option>`;placeholder='Nom, distance, horaire ou trace…';addLabel='+ Ajouter un parcours';head='<th>Parcours</th><th>Distance & relief</th><th>Planning</th><th>Points liés</th><th>Trace</th><th>Actions</th>';
-      body=items.map(item=>{const links=['posts','aidStations','mapElements'].reduce((total,key)=>total+rows(key).filter(point=>point.courseIds?.includes(item.id)).length,0),ready=item.geojson||item.source;return `<tr><td data-label="Parcours" class="field-name-cell"><i class="course-color" style="--course-color:${esc(item.color||'#315c4c')}"></i><button class="org-link" data-field-edit="${esc(item.id)}">${esc(item.name)}</button><small>${isVisible(item)?'Visible sur la carte':'Masqué'}</small></td><td data-label="Distance & relief"><strong>${Number(item.distance||0).toLocaleString('fr-FR')} km</strong><small>D+ ${item.gain??'—'} m · D− ${item.loss??'—'} m</small></td><td data-label="Planning" class="field-stack"><span>Départ <strong>${esc(item.departureTime||'—')}</strong></span><small>1er ${esc(item.firstDuration||'—')} · dernier ${esc(item.lastDuration||'—')}</small></td><td data-label="Points liés"><span class="field-count">${links}</span></td><td data-label="Trace"><span class="field-status ${ready?'is-complete':'is-empty'}">${ready?'Disponible':'À importer'}</span></td><td data-label="Actions" class="org-row-actions volunteer-actions field-actions"><button class="icon-action map-action" data-field-map="${esc(item.id)}" ${ready?'':'disabled'} title="Afficher sur la carte" aria-label="Afficher ${esc(item.name)} sur la carte">${actionIcons.map}</button><button class="icon-action edit-action" data-field-edit="${esc(item.id)}" title="Modifier" aria-label="Modifier ${esc(item.name)}">${actionIcons.edit}</button><button class="icon-action trace-action" data-field-trace="${esc(item.id)}" title="Importer une trace GPX / KML" aria-label="Importer une trace GPX / KML">${actionIcons.upload}</button><button class="icon-action profile-action" data-field-profile="${esc(item.id)}" title="Voir le profil" aria-label="Voir le profil">${actionIcons.profile}</button><button class="icon-action post-visibility-action ${isVisible(item)?'is-visible':'is-hidden'}" data-field-visible="${esc(item.id)}" title="${isVisible(item)?'Masquer':'Afficher'}">${isVisible(item)?actionIcons.visible:actionIcons.hidden}</button><button class="icon-action delete-action" data-field-delete="${esc(item.id)}" title="Supprimer" aria-label="Supprimer ${esc(item.name)}">${actionIcons.delete}</button></td></tr>`;}).join('');
-    }else if(tab==='aidStations'){
+    if(tab==='aidStations'){
       const visible=allItems.filter(item=>item.visible!==false).length,positioned=allItems.filter(coordinates).length,staffed=allItems.filter(item=>item.postId&&rows('assignments').some(assignment=>assignment.postId===item.postId)).length;
       note='Centralisez ici les ravitaillements, leurs horaires, leurs parcours et les équipes associées.';cards=[[allItems.length,'ravitaillements'],[visible,'visibles publiquement'],[positioned,'positionnés'],[staffed,'avec une équipe']];filterOptions=`<option value="">Tous les ravitaillements</option><option value="visible" ${filter==='visible'?'selected':''}>Visibles</option><option value="hidden" ${filter==='hidden'?'selected':''}>Masqués</option><option value="unlinked" ${filter==='unlinked'?'selected':''}>Sans parcours</option><option value="unpositioned" ${filter==='unpositioned'?'selected':''}>Sans position</option>`;placeholder='Numéro, nom, parcours ou information…';addLabel='+ Ajouter un ravitaillement';head='<th>Ravitaillement</th><th>Parcours</th><th>Horaires</th><th>Équipe</th><th>Informations</th><th>Actions</th>';
       body=items.map(item=>{const people=rows('assignments').filter(a=>a.postId===item.postId).map(a=>name('volunteers',a.volunteerId));return `<tr><td data-label="Ravitaillement" class="field-name-cell"><span class="volunteer-post-number">${esc(item.number||'—')}</span><button class="org-link" data-field-edit="${esc(item.id)}">${esc(item.name)}</button><small>km ${item.km??'—'}</small></td><td data-label="Parcours" class="field-tags">${courseLabels(item).map(text=>`<span>${esc(text)}</span>`).join('')||'<span class="org-muted">Aucun parcours</span>'}</td><td data-label="Horaires"><div class="post-time-range"><span><small>Ouverture</small><strong>${esc(item.start||'—')}</strong></span><i>→</i><span><small>Fermeture</small><strong>${esc(item.end||'—')}</strong></span></div></td><td data-label="Équipe" class="field-stack">${people.map(person=>`<span>${esc(person)}</span>`).join('')||'<span class="org-muted">Aucune affectation</span>'}</td><td data-label="Informations" class="post-text-cell">${esc(item.information||'—')}</td><td data-label="Actions" class="org-row-actions volunteer-actions field-actions"><button class="icon-action map-action" data-field-map="${esc(item.id)}" ${coordinates(item)?'':'disabled'} title="Voir sur la carte">${actionIcons.map}</button><button class="icon-action edit-action" data-field-edit="${esc(item.id)}" title="Modifier">${actionIcons.edit}</button><button class="icon-action post-visibility-action ${item.visible!==false?'is-visible':'is-hidden'}" data-field-visible="${esc(item.id)}" title="${item.visible!==false?'Masquer':'Afficher'}">${item.visible!==false?actionIcons.visible:actionIcons.hidden}</button><button class="icon-action delete-action" data-field-delete="${esc(item.id)}" title="Supprimer">${actionIcons.delete}</button></td></tr>`;}).join('');
@@ -384,10 +538,9 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
       body=items.map(item=>`<tr><td data-label="Type"><span class="post-type-chip">${esc(item.kind||'Point')}</span></td><td data-label="Point" class="field-name-cell"><button class="org-link" data-field-edit="${esc(item.id)}">${esc(item.name)}</button><small>${item.visible!==false?'Visible publiquement':'Masqué'}</small></td><td data-label="Parcours" class="field-tags">${courseLabels(item).map(text=>`<span>${esc(text)}</span>`).join('')||'<span class="org-muted">Tous / non lié</span>'}</td><td data-label="Position" class="field-coordinates">${coordinates(item)?`${Number(item.lat).toFixed(5)}<br>${Number(item.lng).toFixed(5)}`:'<span class="org-muted">À positionner</span>'}</td><td data-label="Commentaire" class="post-text-cell">${esc(item.notes||'—')}</td><td data-label="Actions" class="org-row-actions volunteer-actions field-actions"><button class="icon-action map-action" data-field-map="${esc(item.id)}" ${coordinates(item)?'':'disabled'} title="Voir sur la carte">${actionIcons.map}</button><button class="icon-action edit-action" data-field-edit="${esc(item.id)}" title="Modifier">${actionIcons.edit}</button><button class="icon-action post-visibility-action ${item.visible!==false?'is-visible':'is-hidden'}" data-field-visible="${esc(item.id)}" title="${item.visible!==false?'Masquer':'Afficher'}">${item.visible!==false?actionIcons.visible:actionIcons.hidden}</button><button class="icon-action delete-action" data-field-delete="${esc(item.id)}" title="Supprimer">${actionIcons.delete}</button></td></tr>`).join('');
     }
     byId('orgContent').innerHTML=`<p class="edition-scope-note"><strong>${esc(forms[tab].title)} · ${esc(edition().name)}</strong> · ${note}</p><div class="volunteer-overview field-overview">${cards.map(([value,label])=>`<article><b>${value}</b><span>${label}</span></article>`).join('')}</div><div class="org-toolbar volunteer-toolbar field-toolbar"><input id="orgSearch" type="search" value="${esc(query)}" placeholder="${placeholder}" aria-label="Rechercher"><select id="orgFilter" aria-label="Filtrer">${filterOptions}</select><select id="orgSort" aria-label="Trier"><option value="asc">Nom A → Z</option><option value="desc" ${sort==='desc'?'selected':''}>Nom Z → A</option></select><button id="orgAdd">${addLabel}</button>${tab==='courses'?'<button id="applyEstimatedSchedules">Appliquer les horaires estimés</button>':''}</div><p class="org-result-count">${items.length} résultat(s)</p><div class="org-table-wrap"><table class="volunteer-table field-table field-table-${tab}"><thead><tr>${head}</tr></thead><tbody>${body||`<tr><td colspan="6">Aucun élément ne correspond à ces filtres.</td></tr>`}</tbody></table></div>`;
-    if(tab==='courses')renderCourseCards(items);
     if(tab==='aidStations')renderAidCards(items);
-    byId('orgSearch').oninput=event=>{const cursor=event.target.selectionStart;query=event.target.value;renderFieldTable();const input=byId('orgSearch');input.focus();input.setSelectionRange(cursor,cursor);};byId('orgFilter').onchange=event=>{filter=event.target.value;renderFieldTable();};byId('orgSort').onchange=event=>{sort=event.target.value;renderFieldTable();};byId('orgAdd').onclick=()=>edit(tab);if(byId('applyEstimatedSchedules'))byId('applyEstimatedSchedules').onclick=applyEstimatedSchedules;
-    byId('orgContent').onclick=async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.destination){open(button.dataset.destination);return;}const id=button.dataset.fieldEdit||button.dataset.fieldMap||button.dataset.fieldTrace||button.dataset.fieldProfile||button.dataset.fieldVisible||button.dataset.fieldDelete;if(!id)return;const item=ref(tab,id);if(!item)return;try{if(button.dataset.fieldEdit)edit(tab,item);else if(button.dataset.fieldMap){close();if(tab==='courses')await focusCourse(item);else showPoint(item,tab);}else if(button.dataset.fieldTrace)importTrace(item);else if(button.dataset.fieldProfile){close();await showProfile(item);}else if(button.dataset.fieldVisible)await mutate(s=>{const target=s[tab].find(value=>value.id===id);target.visible=target.visible===false;visibility.delete(id);});else if(button.dataset.fieldDelete){if(tab==='courses'&&['posts','aidStations','mapElements'].some(key=>state[key].some(point=>point.courseIds?.includes(id)))){status('Retirez d’abord ce parcours des postes et points qui lui sont liés.',true);return;}if(!confirm(`Supprimer définitivement « ${item.name} » ?`))return;await mutate(s=>s[tab]=s[tab].filter(value=>value.id!==id));}}catch(error){status(error.message,true);}};
+    byId('orgSearch').oninput=event=>{const cursor=event.target.selectionStart;query=event.target.value;renderFieldTable();const input=byId('orgSearch');input.focus();input.setSelectionRange(cursor,cursor);};byId('orgFilter').onchange=event=>{filter=event.target.value;renderFieldTable();};byId('orgSort').onchange=event=>{sort=event.target.value;renderFieldTable();};byId('orgAdd').onclick=()=>edit(tab);
+    byId('orgContent').onclick=event=>handleFieldAction(event,tab);
   }
   function renderAidCards(items){
     byId('orgContent').querySelector('.field-overview')?.remove();
@@ -399,26 +552,198 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     }).join('')||'<article class="reference-empty"><h2>Aucun ravitaillement</h2><p>Ajoutez un point et renseignez ses besoins.</p></article>';
     byId('orgContent').querySelector('.org-table-wrap').replaceWith(grid);
   }
-  function renderCourseCards(items){
-    byId('orgContent').querySelector('.field-overview')?.remove();
-    const table=byId('orgContent').querySelector('.org-table-wrap');
-    const grid=document.createElement('div');grid.className='reference-course-grid';
-    grid.innerHTML=items.map(course=>`<article class="reference-course-card"><div class="reference-course-visual" data-course-preview="${esc(course.id)}"><span class="course-preview-message">${course.geojson||course.source?'Chargement du tracé…':'Trace à importer'}</span><b class="reference-course-distance">${Number(course.distance||0).toLocaleString('fr-FR')} km</b></div><div class="reference-course-body"><header><div><h2>${esc(course.name)}</h2><p>${esc(course.source||'Tracé enregistré dans l’édition')}</p></div><span class="reference-chip">${isVisible(course)?'Visible':'Masqué'}</span></header><div class="reference-course-facts"><div><small>Dénivelé positif</small><strong>${esc(course.gain??'—')} m D+</strong></div><div><small>Départ prévu</small><strong>${esc(course.departureTime||'À définir')}</strong></div></div><div class="reference-chip-row"><span class="reference-chip">Premier · ${esc(course.firstDuration||'À préciser')}</span><span class="reference-chip">Dernier · ${esc(course.lastDuration||'À préciser')}</span><span class="reference-chip mint">${course.participants??'—'} inscrits</span></div><footer><button class="primary-button" data-field-edit="${esc(course.id)}">${iconSvg('edit')}Modifier les horaires</button><button class="icon-action" data-field-trace="${esc(course.id)}" aria-label="Importer une trace GPX / KML" title="Importer une trace GPX / KML">${iconSvg('upload')}</button><button class="icon-action" data-field-profile="${esc(course.id)}" aria-label="Voir le profil" title="Voir le profil">${iconSvg('mountain')}</button><button class="icon-action" data-field-map="${esc(course.id)}" aria-label="Afficher ${esc(course.name)} sur la carte" title="Afficher sur la carte" ${course.geojson||course.source?'':'disabled'}>${iconSvg('map')}</button><button class="icon-action ${isVisible(course)?'is-visible':'is-hidden'}" data-field-visible="${esc(course.id)}" aria-label="${isVisible(course)?'Masquer':'Afficher'} ${esc(course.name)}" title="${isVisible(course)?'Masquer':'Afficher'}">${iconSvg('eye')}</button><button class="icon-action" data-field-delete="${esc(course.id)}" aria-label="Supprimer ${esc(course.name)}" title="Supprimer">${actionIcons.delete}</button></footer></div></article>`).join('')||'<article class="reference-empty"><h2>Aucun parcours</h2><p>Ajoutez un parcours pour préparer votre édition.</p></article>';
-    table.replaceWith(grid);
-    for(const course of items.filter(item=>item.geojson||item.source)){
-      const preview=[...grid.querySelectorAll('[data-course-preview]')].find(element=>element.dataset.coursePreview===course.id);
-      getTrace(course).then(trace=>{
-        if(!preview?.isConnected)return;
-        const coords=traceCoords(trace).filter(point=>Number.isFinite(point[0])&&Number.isFinite(point[1]));
-        if(coords.length<2)throw Error('Trace absente');
-        const [minX,maxX,minY,maxY]=coords.reduce(([left,right,bottom,top],[x,y])=>[Math.min(left,x),Math.max(right,x),Math.min(bottom,y),Math.max(top,y)],[Infinity,-Infinity,Infinity,-Infinity]);
-        const scale=Math.min(300/Math.max(maxX-minX,.000001),135/Math.max(maxY-minY,.000001));
-        const step=Math.max(1,Math.floor(coords.length/400));
-        const points=coords.filter((_,index)=>index%step===0||index===coords.length-1).map(([x,y])=>`${(30+(x-minX)*scale).toFixed(2)},${(25+(maxY-y)*scale).toFixed(2)}`).join(' ');
-        preview.querySelector('.course-preview-message').outerHTML=`<svg viewBox="0 0 360 185" role="img" aria-label="Tracé de ${esc(course.name)}"><polyline points="${points}" fill="none" stroke="${esc(course.color||'#151515')}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-      }).catch(()=>{if(preview?.isConnected)preview.querySelector('.course-preview-message').textContent='Aperçu indisponible';});
+  function renderCoursesPage() {
+    const content = byId('orgContent');
+    const canEdit = repo.user?.role !== 'viewer';
+    const allCourses = rows('courses');
+    content.innerHTML = `
+      <div class="reference-course-grid"></div>
+      <p class="course-page-note">${iconSvg('lock')}<span>Les tracés importés sont enregistrés dans l’édition active et utilisés pour l’analyse des parcours.</span></p>
+      <details class="course-page-options" ${query || filter || sort === 'desc' ? 'open' : ''}>
+        <summary>Options des parcours</summary>
+        <div class="course-page-tools">
+          <input id="orgSearch" type="search" value="${esc(query)}" placeholder="Nom, distance, horaire ou trace…" aria-label="Rechercher un parcours">
+          <select id="orgFilter" aria-label="Filtrer les parcours">
+            ${[['', 'Tous les parcours'], ['visible', 'Affichés'], ['hidden', 'Masqués'], ['ready', 'Trace disponible'], ['missing', 'Trace à importer']]
+              .map(([value, name]) => `<option value="${value}" ${filter === value ? 'selected' : ''}>${name}</option>`).join('')}
+          </select>
+          <select id="orgSort" aria-label="Trier les parcours">
+            <option value="asc">Nom A → Z</option><option value="desc" ${sort === 'desc' ? 'selected' : ''}>Nom Z → A</option>
+          </select>
+          ${canEdit ? '<button id="orgAdd" type="button">Créer sans fichier</button><button id="applyEstimatedSchedules" type="button">Appliquer les horaires estimés</button>' : ''}
+        </div>
+      </details>`;
+    const grid = content.querySelector('.reference-course-grid');
+    const renderGrid = () => {
+      const direction = sort === 'desc' ? -1 : 1;
+      const search = normalize(query);
+      const items = allCourses.filter(course => {
+        const ready = Boolean(course.geojson || course.source);
+        const matchesFilter = !filter || { visible: isVisible(course), hidden: !isVisible(course), ready, missing: !ready }[filter];
+        const text = `${rowName('courses', course)} ${summary('courses', course)} ${course.traceFile || course.source || ''}`;
+        return matchesFilter && (!search || normalize(text).includes(search));
+      }).sort((a, b) => direction * rowName('courses', a).localeCompare(rowName('courses', b), 'fr', { numeric: true }));
+      grid.innerHTML = items.map(course => `
+        <article class="reference-course-card">
+          ${courseVisual(course)}
+          <div class="reference-course-body">
+            <header><div><h2>${esc(course.name)}</h2><p>${esc(courseTraceLabel(course))}</p></div>
+              <span class="reference-chip">${isVisible(course) ? 'Visible' : 'Masqué'}</span>
+            </header>
+            ${courseFacts(course)}
+            <footer>
+              ${canEdit ? `<button type="button" class="primary-button" data-field-edit="${esc(course.id)}">${iconSvg('edit')}Modifier les horaires</button>` : ''}
+              <button type="button" data-course-sheet="${esc(course.id)}" aria-label="Fiche de ${esc(course.name)}">${iconSvg('file')}Fiche</button>
+            </footer>
+          </div>
+        </article>`).join('') || `<article class="reference-empty"><h2>${allCourses.length ? 'Aucun résultat' : 'Aucun parcours'}</h2><p>${allCourses.length ? 'Modifiez la recherche ou le filtre.' : 'Cette édition ne contient aucun parcours.'}</p></article>`;
+      if (canEdit) grid.insertAdjacentHTML('beforeend', `
+        <article class="reference-course-card course-import-card">
+          <h2>Nouveau parcours</h2>
+          <div class="course-import-body">
+            <span class="reference-icon-tile yellow">${iconSvg('info')}</span>
+            <h3>GPX ou KML</h3>
+            <p>Importez un tracé pour calculer sa distance et son dénivelé.</p>
+            <button type="button" class="primary-button" data-course-import>${iconSvg('upload')}Importer</button>
+          </div>
+        </article>`);
+      grid.querySelectorAll('[data-course-preview]').forEach(preview => loadCoursePreview(preview, ref('courses', preview.dataset.coursePreview)));
+    };
+    byId('orgSearch').oninput = event => { query = event.target.value; renderGrid(); };
+    byId('orgFilter').onchange = event => { filter = event.target.value; renderGrid(); };
+    byId('orgSort').onchange = event => { sort = event.target.value; renderGrid(); };
+    if (canEdit) {
+      byId('orgAdd').onclick = () => edit('courses');
+      byId('applyEstimatedSchedules').onclick = applyEstimatedSchedules;
+    }
+    content.onclick = event => {
+      const button = event.target.closest('button');
+      if (button?.hasAttribute('data-course-import')) return importTrace();
+      if (button?.dataset.courseSheet) return openCourseSheet(ref('courses', button.dataset.courseSheet), canEdit);
+      return handleFieldAction(event, 'courses');
+    };
+    renderGrid();
+  }
+
+  function courseTraceLabel(course) {
+    return course.traceFile || (course.geojson || course.source ? 'Tracé de l’édition' : 'Trace à importer');
+  }
+
+  function courseVisual(course) {
+    return `<div class="reference-course-visual" data-course-preview="${esc(course.id)}">
+      <span class="course-preview-message">${course.geojson || course.source ? 'Chargement du tracé…' : 'Trace à importer'}</span>
+      <b class="reference-course-distance">${Number(course.distance || 0).toLocaleString('fr-FR')} km</b>
+    </div>`;
+  }
+
+  function courseFacts(course) {
+    const duration = value => {
+      const minutes = durationMinutes(value);
+      return Number.isFinite(minutes) ? `${minutes} min` : 'À préciser';
+    };
+    return `<div class="reference-course-facts">
+        <div><small>Dénivelé positif</small><strong>${course.gain == null ? '—' : `${esc(course.gain)} m D+`}</strong></div>
+        <div><small>Départ prévu</small><strong>${esc(course.departureTime || 'À définir')}</strong></div>
+      </div>
+      <div class="reference-chip-row">
+        <span class="reference-chip">Premier : ${duration(course.firstDuration)}</span>
+        <span class="reference-chip">Dernier : ${duration(course.lastDuration)}</span>
+        <span class="reference-chip mint">${course.participants == null ? 'Effectif à préciser' : `${esc(course.participants)} inscrit${course.participants > 1 ? 's' : ''}`}</span>
+      </div>`;
+  }
+
+  async function loadCoursePreview(element, course) {
+    if (!course.geojson && !course.source) return;
+    const message = element.querySelector('.course-preview-message');
+    try {
+      const preview = coursePreview(await getTrace(course));
+      if (!element.isConnected) return;
+      if (!preview) throw Error('Trace absente');
+      const tiles = preview.tiles.map(tile => `<img src="${tile.url}" alt="" loading="lazy" decoding="async" referrerpolicy="strict-origin-when-cross-origin" style="left:${tile.left}%;top:${tile.top}%;width:${tile.width}%;height:${tile.height}%">`).join('');
+      const lines = preview.paths.map(points => `<polyline points="${points}" vector-effect="non-scaling-stroke"/>`).join('');
+      const color = esc(courseColor(course));
+      message.outerHTML = `<div class="course-preview-tiles" aria-hidden="true">${tiles}</div>
+        <svg viewBox="0 0 ${preview.width} ${preview.height}" preserveAspectRatio="none" role="img" aria-label="Tracé de ${esc(course.name)}">
+          <g fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">${lines}</g>
+          <g fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${lines}</g>
+        </svg>
+        <a class="reference-course-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>`;
+    } catch {
+      message.textContent = 'Aperçu indisponible';
     }
   }
+
+  function openCourseSheet(course, canEdit) {
+    dialog.setAttribute('aria-labelledby', 'courseSheetTitle');
+    dialog.innerHTML = `
+      <header class="modal-header">
+        <div><div class="reference-page-tag">Fiche parcours</div><h2 id="courseSheetTitle">${esc(course.name)}</h2></div>
+        <button type="button" class="modal-close" aria-label="Fermer">×</button>
+      </header>
+      <div class="course-sheet" data-course-details="${esc(course.id)}">
+        ${courseVisual(course)}
+        <p>${esc(courseTraceLabel(course))} · ${isVisible(course) ? 'Visible sur la carte' : 'Masqué sur la carte'}</p>
+        ${courseFacts(course)}
+        <div class="course-sheet-actions">
+          <button type="button" data-field-map="${esc(course.id)}" ${course.geojson || course.source ? '' : 'disabled'}>${iconSvg('map')}Voir sur la carte</button>
+          <button type="button" data-field-profile="${esc(course.id)}">${iconSvg('mountain')}Voir le profil</button>
+          ${canEdit ? `
+            <button type="button" data-field-trace="${esc(course.id)}">${iconSvg('upload')}${course.geojson || course.source ? 'Remplacer la trace' : 'Importer une trace'}</button>
+            <button type="button" data-field-visible="${esc(course.id)}">${iconSvg('eye')}${isVisible(course) ? 'Masquer' : 'Afficher'} sur la carte</button>
+            <button type="button" data-field-delete="${esc(course.id)}">${actionIcons.delete}Supprimer le parcours</button>` : ''}
+        </div>
+      </div>`;
+    const sheet = dialog.querySelector('.course-sheet');
+    sheet.onclick = event => handleFieldAction(event, 'courses', true);
+    dialog.querySelector('.modal-close').onclick = () => dialog.close();
+    dialog.showModal();
+    loadCoursePreview(sheet.querySelector('[data-course-preview]'), course);
+  }
+
+  async function handleFieldAction(event, key, fromSheet = false) {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.destination) return open(button.dataset.destination);
+    const { fieldEdit, fieldMap, fieldTrace, fieldProfile, fieldVisible, fieldDelete } = button.dataset;
+    const id = fieldEdit || fieldMap || fieldTrace || fieldProfile || fieldVisible || fieldDelete;
+    const item = id && ref(key, id);
+    if (!item) return;
+    try {
+      if (fieldEdit) edit(key, item);
+      else if (fieldMap || fieldProfile) {
+        if (fromSheet) dialog.close();
+        await close();
+        if (fieldProfile) await showProfile(item);
+        else if (key === 'courses') await focusCourse(item);
+        else showPoint(item, key);
+      } else if (fieldTrace) importTrace(item);
+      else if (fieldVisible) {
+        const nextVisibility = key === 'courses' ? !isVisible(item) : item.visible === false;
+        const previousVisibility = visibility.get(id);
+        if (key === 'courses') visibility.delete(id);
+        try {
+          await mutate(next => { next[key].find(value => value.id === id).visible = nextVisibility; });
+        } catch (error) {
+          if (key === 'courses' && previousVisibility !== undefined) visibility.set(id, previousVisibility);
+          throw error;
+        }
+        if (fromSheet) dialog.close();
+      } else if (fieldDelete) {
+        if (key === 'courses' && ['posts', 'aidStations', 'mapElements'].some(collection => state[collection].some(point => point.courseIds?.includes(id)))) {
+          if (fromSheet) dialog.close();
+          status('Retirez d’abord ce parcours des postes et points qui lui sont liés.', true);
+          return;
+        }
+        if (!confirm(`Supprimer définitivement « ${item.name} » ?`)) return;
+        await mutate(next => { next[key] = next[key].filter(value => value.id !== id); });
+        if (fromSheet) dialog.close();
+      }
+    } catch (error) {
+      if (fromSheet) dialog.close();
+      status(error.message, true);
+    }
+  }
+
   function renderTerrainTable(){
     const operations=legacy?.getState()?.editions?.[edition().season]||{signs:[],brushZones:[],markingSections:[]},statusLabels={to_mark:'À baliser',marked:'Balisé',to_unmark:'À débaliser',unmarked:'Débalisé'};
     const items=[...operations.signs.map(item=>({kind:'sign',item})),...operations.brushZones.map(item=>({kind:'brush',item})),...operations.markingSections.map(item=>({kind:'marking',item}))];
@@ -462,7 +787,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     byId('orgAdd').onclick=()=>edit('editions');if(byId('importEditionVolunteers'))byId('importEditionVolunteers').onclick=async()=>{const sourceId=byId('editionVolunteerSource').value;try{await mutate(s=>{for(const volunteer of s.volunteers.filter(v=>!v.organizationMember&&(Array.isArray(v.editionIds)?v.editionIds.includes(sourceId):s.assignments.some(a=>a.volunteerId===v.id&&a.editionId===sourceId)))){volunteer.editionIds=[...new Set([...(volunteer.editionIds||[]),editionId])];}});status('Bénévoles de l’édition précédente ajoutés sans affectation.');}catch(error){status(error.message,true);}};
     byId('orgContent').onclick=event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.editionEdit)edit('editions',ref('editions',button.dataset.editionEdit));if(button.dataset.editionDuplicate){const source=ref('editions',button.dataset.editionDuplicate);if(!source)return;mutate(s=>{const newId=uid(),courseIds=new Map(),postIds=new Map(),copy=item=>({...structuredClone(item),id:uid(),editionId:newId});const duplicate={...structuredClone(source),id:newId,name:`${source.name} – copie`,date:'',year:Number(source.year||0)+1};s.editions.push(duplicate);const courses=s.courses.filter(item=>item.editionId===source.id).map(item=>{const next=copy(item);courseIds.set(item.id,next.id);return next;});const posts=s.posts.filter(item=>item.editionId===source.id).map(item=>{const next=copy(item);postIds.set(item.id,next.id);next.courseIds=(next.courseIds||[]).map(id=>courseIds.get(id)||id);return next;});s.courses.push(...courses);s.posts.push(...posts);for(const key of ['aidStations','parcels','mapElements'])s[key].push(...s[key].filter(item=>item.editionId===source.id).map(item=>{const next=copy(item);next.courseIds=(next.courseIds||[]).map(id=>courseIds.get(id)||id);if(next.postId)next.postId=postIds.get(next.postId)||next.postId;return next;}));if(s.operations?.[source.id]){s.operations||={};s.operations[newId]=structuredClone(s.operations[source.id]);}}).then(()=>status(`Édition « ${source.name} » dupliquée : parcours, postes et configuration repris sans affectation.`)).catch(error=>status(error.message,true));}};
   }
-  function renderTable(){if(tab==='organizationTeam')return renderOrganizationTeam();if(tab==='assignments')return renderAssignmentTable();if(tab==='posts')return renderPostTable();if(tab==='equipmentTypes')return renderEquipmentCatalog();if(tab==='providers')return renderProviderTable();if(tab==='editions')return renderEditionTable();const filters=[],globalNote=tab==='equipment'?'<p class="edition-scope-note"><strong>Matériel placé</strong> · Ces emplacements sont communs à toutes les éditions.</p>':'';
+  function renderTable(){if(tab==='posts')return renderPostTable();if(tab==='equipmentTypes')return renderEquipmentCatalog();if(tab==='providers')return renderProviderTable();if(tab==='editions')return renderEditionTable();const filters=[],globalNote=tab==='equipment'?'<p class="edition-scope-note"><strong>Matériel placé</strong> · Ces emplacements sont communs à toutes les éditions.</p>':'';
     const summerMissing=false;
     byId('orgContent').innerHTML=`${globalNote}<div class="org-toolbar"><input id="orgSearch" type="search" placeholder="Rechercher…" value="${esc(query)}" aria-label="Rechercher"><select id="orgFilter" aria-label="Filtrer"><option value="">Tous</option>${filters.map(f=>`<option value="${esc(f)}" ${filter===f?'selected':''}>${esc(({active:'Actifs',inactive:'Inactifs',hidden:'Masqués'})[f]||f)}</option>`).join('')}</select><select id="orgSort" aria-label="Trier"><option value="asc">Nom A → Z</option><option value="desc" ${sort==='desc'?'selected':''}>Nom Z → A</option></select><button id="orgAdd">+ Ajouter</button>${tab==='courses'?'<button id="applyEstimatedSchedules">Appliquer les horaires estimés</button>':''}${summerMissing?'<button id="loadSummerPosts">Charger les 32 besoins Été 2026</button>':''}</div>${tab==='courses'?'<p>Après avoir renseigné les heures et temps de course, appliquez ici les estimations aux postes et aux bénévoles.</p>':''}${tab==='parcels'?'<p>Activez « Associer une parcelle », puis cliquez sur le cadastre ou dessinez une emprise.</p><button id="drawParcel">Dessiner une parcelle</button>':''}<div id="orgRows"></div>`;
     byId('orgSearch').oninput=e=>{query=e.target.value;renderRows();};byId('orgFilter').onchange=e=>{filter=e.target.value;renderRows();};byId('orgSort').onchange=e=>{sort=e.target.value;renderRows();};byId('orgAdd').onclick=()=>tab==='parcels'?drawParcel():edit(tab);if(byId('applyEstimatedSchedules'))byId('applyEstimatedSchedules').onclick=applyEstimatedSchedules;if(byId('drawParcel'))byId('drawParcel').onclick=drawParcel;if(byId('loadSummerPosts'))byId('loadSummerPosts').onclick=async()=>{const missing=summer2026PostTemplate.filter(post=>!hasSummerPost(post));try{await mutate(s=>s.posts.push(...structuredClone(missing)));status(`${missing.length} besoins Été 2026 ajoutés.`);}catch(error){status(error.message,true);}};if(['volunteers','owners'].includes(tab))byId('orgContent').insertBefore(contactToolbar({key:tab,records:rows(tab),state,dialog,commit,status}),byId('orgRows'));renderRows();}
@@ -470,12 +795,12 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     byId('orgRows').onchange=async e=>{const select=e.target.closest('[data-owner-field]');if(!select)return;select.disabled=true;try{await mutate(s=>{const owner=s.owners.find(r=>r.id===select.dataset.ownerId);if(!owner)throw Error('Propriétaire introuvable.');owner[select.dataset.ownerField]=select.value;});}catch(error){status(error.message,true);renderRows();}};
     byId('orgRows').onclick=async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.edit)edit(tab,ref(tab,b.dataset.edit));if(b.dataset.map){close();showPoint(ref(tab,b.dataset.map),tab);}if(b.dataset.delete){if(!confirm('Supprimer cet élément ? Les relations existantes empêcheront une suppression incohérente.'))return;await mutate(s=>s[tab]=s[tab].filter(r=>r.id!==b.dataset.delete));}if(b.dataset.visible){const id=b.dataset.visible;await mutate(s=>{const c=s.courses.find(c=>c.id===id);c.visible=!isVisible(c);visibility.delete(id);});}if(b.dataset.trace)importTrace(ref('courses',b.dataset.trace));if(b.dataset.profile){close();await showProfile(ref('courses',b.dataset.profile));}}catch(e){status(e.message,true);}};
   }
-  function fieldHtml([key,title,type,required],r){if(type==='editions')return `<fieldset class="edition-checkboxes"><legend>${esc(title)}${required?' *':''}</legend>${state.editions.map(item=>`<label><input name="${key}" type="checkbox" value="${esc(item.id)}" ${(r[key]||[]).includes(item.id)?'checked':''}> ${esc(item.name)}</label>`).join('')}</fieldset>`;if(type==='intermediateTimes'){const checkpoints=r.intermediateTimes||[];return `<fieldset class="course-checkpoints"><legend>${esc(title)} · 2 maximum</legend><p>Temps écoulés depuis le départ, au kilomètre indiqué. Laissez une ligne vide si vous n’avez pas ce point de passage.</p>${[0,1].map(index=>{const point=checkpoints[index]||{};return `<div class="course-checkpoint" data-course-checkpoint><strong>Point ${index+1}</strong><label>Kilomètre<input name="intermediateKm" type="number" min="0" step="any" inputmode="decimal" placeholder="Ex. 12,5" value="${esc(point.km??'')}"></label><label>1er · temps écoulé<input name="intermediateFirst" type="text" inputmode="numeric" pattern="[0-9]{1,3}:[0-5][0-9]" placeholder="01:15" value="${esc(point.firstDuration||'')}"></label><label>Dernier · temps écoulé<input name="intermediateLast" type="text" inputmode="numeric" pattern="[0-9]{1,3}:[0-5][0-9]" placeholder="02:05" value="${esc(point.lastDuration||'')}"></label></div>`;}).join('')}</fieldset>`;}if(type==='equipmentNeeds'){const selected=new Map((r[key]||[]).map(need=>[need.typeId,need.quantity])),groups=equipmentGroups.filter(group=>group==='Commissaire'||state.equipmentTypes.some(item=>selected.has(item.id)&&equipmentGroupOf(item)===group)).map(group=>{const items=state.equipmentTypes.filter(item=>equipmentGroupOf(item)===group&&(group==='Commissaire'||selected.has(item.id))).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr',{numeric:true}));if(!items.length)return '';const heading=group==='Commissaire'?'Commissaire · lié au poste':`${group} · déjà lié`;return `<section class="equipment-needs-group"><h4>${esc(heading)}</h4>${items.map(item=>`<label><input data-equipment-check type="checkbox" name="${key}" value="${esc(item.id)}" ${selected.has(item.id)?'checked':''}><span>${esc(item.name)}<small>${item.availableQuantity??0} disponible(s)</small></span><input data-equipment-quantity="${esc(item.id)}" name="${key}Quantity:${esc(item.id)}" type="number" min="1" step="1" value="${selected.get(item.id)||1}" ${selected.has(item.id)?'':'disabled'} aria-label="Quantité nécessaire de ${esc(item.name)}"></label>`).join('')}</section>`;}).join('');return `<fieldset class="equipment-needs"><legend>${esc(title)}</legend><p>Sélectionnez le matériel du groupe Commissaire enregistré dans Logistique → Matériel et indiquez la quantité nécessaire.</p>${groups||'<p class="org-muted">Aucun matériel Commissaire enregistré. Ajoutez-le depuis Logistique → Matériel.</p>'}${r.equipmentNeeded?`<small class="legacy-equipment">Ancienne saisie : ${esc(r.equipmentNeeded)}</small>`:''}</fieldset>`;}const value=r[key]??(type==='color'?'#16875f':'');let input;
+  function fieldHtml([key,title,type,required],r){if(type==='editions')return `<fieldset class="edition-checkboxes"><legend>${esc(title)}${required?' *':''}</legend>${state.editions.map(item=>`<label><input name="${key}" type="checkbox" value="${esc(item.id)}" ${(r[key]||[]).includes(item.id)?'checked':''}> ${esc(item.name)}</label>`).join('')}</fieldset>`;if(type==='equipmentNeeds'){const selected=new Map((r[key]||[]).map(need=>[need.typeId,need.quantity])),groups=equipmentGroups.filter(group=>group==='Commissaire'||state.equipmentTypes.some(item=>selected.has(item.id)&&equipmentGroupOf(item)===group)).map(group=>{const items=state.equipmentTypes.filter(item=>equipmentGroupOf(item)===group&&(group==='Commissaire'||selected.has(item.id))).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr',{numeric:true}));if(!items.length)return '';const heading=group==='Commissaire'?'Commissaire · lié au poste':`${group} · déjà lié`;return `<section class="equipment-needs-group"><h4>${esc(heading)}</h4>${items.map(item=>`<label><input data-equipment-check type="checkbox" name="${key}" value="${esc(item.id)}" ${selected.has(item.id)?'checked':''}><span>${esc(item.name)}<small>${item.availableQuantity??0} disponible(s)</small></span><input data-equipment-quantity="${esc(item.id)}" name="${key}Quantity:${esc(item.id)}" type="number" min="1" step="1" value="${selected.get(item.id)||1}" ${selected.has(item.id)?'':'disabled'} aria-label="Quantité nécessaire de ${esc(item.name)}"></label>`).join('')}</section>`;}).join('');return `<fieldset class="equipment-needs"><legend>${esc(title)}</legend><p>Sélectionnez le matériel du groupe Commissaire enregistré dans Logistique → Matériel et indiquez la quantité nécessaire.</p>${groups||'<p class="org-muted">Aucun matériel Commissaire enregistré. Ajoutez-le depuis Logistique → Matériel.</p>'}${r.equipmentNeeded?`<small class="legacy-equipment">Ancienne saisie : ${esc(r.equipmentNeeded)}</small>`:''}</fieldset>`;}const value=r[key]??(type==='color'?'#16875f':'');let input;
     if(type==='checkbox')input=`<input name="${key}" type="checkbox" ${value?'checked':''}>`;
     else if(type==='postType')input=`<select name="${key}" ${required?'required':''}>${postTypes.map(option=>`<option ${value===option?'selected':''}>${esc(option)}</option>`).join('')}</select>`;
     else if(type==='equipmentGroup')input=`<select name="${key}" ${required?'required':''}>${equipmentGroups.map(option=>`<option ${value===option?'selected':''}>${esc(option)}</option>`).join('')}</select>`;
     else if(type==='textarea')input=`<textarea name="${key}" rows="3">${esc(value)}</textarea>`;
-    else if(type==='duration')input=`<input name="${key}" type="text" inputmode="numeric" pattern="[0-9]{1,3}:[0-5][0-9]" placeholder="03:45" value="${esc(value)}" ${required?'required':''}>`;
+    else if(type==='duration')input=`<input name="${key}" type="text" pattern="[0-9]{1,3}:[0-5][0-9]" placeholder="0:45" value="${esc(value)}" ${required?'required':''}>`;
     else if(type==='courses')input=`<select name="${key}" multiple>${rows('courses').map(c=>`<option value="${esc(c.id)}" ${(r[key]||[]).includes(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`;
     else if(type==='ref:organizationMembers')input=`<select name="${key}"><option value="">Non attribué</option>${state.volunteers.filter(v=>(v.active&&v.organizationMember)||v.id===value).sort((a,b)=>label(a).localeCompare(label(b),'fr')).map(v=>`<option value="${esc(v.id)}" ${value===v.id?'selected':''}>${esc(label(v))}</option>`).join('')}</select>`;
     else if(type.startsWith('ref:')){const collection=type.slice(4),records=collection==='volunteers'?[...editionVolunteers(),...state.volunteers.filter(v=>v.organizationMember)]:rows(collection);input=`<select name="${key}" ${required?'required':''}><option value="">Choisir…</option>${records.filter(v=>collection!=='volunteers'||v.active||v.id===value).map(v=>`<option value="${esc(v.id)}" ${value===v.id?'selected':''}>${esc(collection==='posts'?`Poste ${v.number} · ${v.name}`:label(v))}</option>`).join('')}</select>`;}
@@ -486,36 +811,202 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     else input=`<input name="${key}" type="${type==='integer'?'number':type}" ${type==='number'?'step="any"':type==='integer'?'step="1" min="0"':''} ${key==='lat'?'min="-90" max="90"':key==='lng'?'min="-180" max="180"':''} value="${esc(value)}" ${required?'required':''}>`;
     return `<label class="${type==='checkbox'?'org-check':''}">${esc(title)}${required?' *':''}${input}</label>`;
   }
+  function courseCheckpointHtml(number, point = {}) {
+    return `<div class="course-edit-checkpoint" role="group" aria-label="Point ${number}" data-course-checkpoint>
+      <header>
+        <strong>Point ${number}</strong>
+        <button type="button" class="course-edit-icon-button" data-remove-checkpoint aria-label="Retirer le point ${number}" title="Retirer ce point">${iconSvg('x')}</button>
+      </header>
+      <div class="course-edit-checkpoint-fields">
+        <label>Kilomètre<input name="intermediateKm" type="number" min="0" step="any" inputmode="decimal" placeholder="Ex. 5,5" value="${esc(point.km ?? '')}"></label>
+        <label>Premier coureur<input name="intermediateFirst" type="text" pattern="[0-9]{1,3}:[0-5][0-9]" placeholder="0:25" value="${esc(point.firstDuration || '')}"></label>
+        <label>Dernier coureur<input name="intermediateLast" type="text" pattern="[0-9]{1,3}:[0-5][0-9]" placeholder="1:10" value="${esc(point.lastDuration || '')}"></label>
+      </div>
+    </div>`;
+  }
+
+  function courseEditHtml(course) {
+    const activeEdition = edition();
+    const fields = new Map(forms.courses.fields.map(field => [field[0], field]));
+    const field = (name, title) => {
+      const [, label, type, required] = fields.get(name);
+      return fieldHtml([name, title ?? label, type, required], course);
+    };
+    const points = course.intermediateTimes || [];
+    const linked = course.id ? ['posts', 'aidStations', 'mapElements'].flatMap(key => state[key]
+      .filter(point => point.courseIds?.includes(course.id))
+      .map(point => `${forms[key].title} · ${point.name}`)) : [];
+    return `<form id="entityForm" class="org-form course-edit-form">
+      <header class="course-edit-header">
+        <div>
+          <span class="course-edit-edition">${iconSvg('calendar')}${esc(activeEdition.name)}</span>
+          <h2 id="courseEditTitle" tabindex="-1">${course.id ? 'Modifier le parcours' : 'Créer un parcours'}</h2>
+          ${course.id ? `<p>${esc(course.name)}</p>` : ''}
+        </div>
+        <button type="button" class="course-edit-icon-button" data-course-edit-close aria-label="Fermer">${iconSvg('x')}</button>
+      </header>
+      <div class="course-edit-body">
+        <section class="course-edit-card" aria-labelledby="courseEditSchedule">
+          <h3 id="courseEditSchedule"><span class="reference-icon-tile mint">${iconSvg('clock')}</span>Horaires de course</h3>
+          <div class="course-edit-fields">${field('date', 'Date de départ')}${field('departureTime')}</div>
+          ${activeEdition.date ? `<p class="course-edit-hint">Date de l’édition · ${esc(publicDateLabel(activeEdition.date))}</p>` : ''}
+          <fieldset class="course-edit-durations" aria-describedby="courseEditTimeHint">
+            <legend>Temps à l’arrivée</legend>
+            <p id="courseEditTimeHint" class="course-edit-hint">Temps écoulé depuis le départ, au format h:mm.</p>
+            <div class="course-edit-fields">${field('firstDuration', 'Premier coureur')}${field('lastDuration', 'Dernier coureur')}</div>
+          </fieldset>
+          <div class="course-edit-arrival" data-course-arrival hidden>
+            <span>Arrivées estimées</span><strong><output aria-label="Heures d’arrivée estimées"></output></strong>
+          </div>
+        </section>
+        <section class="course-edit-card" aria-labelledby="courseEditCheckpoints">
+          <header class="course-edit-section-heading">
+            <h3 id="courseEditCheckpoints"><span class="reference-icon-tile yellow">${iconSvg('pin')}</span>Temps intermédiaires</h3>
+            <span data-checkpoint-count class="course-edit-count"></span>
+          </header>
+          <p class="course-edit-hint">Indiquez le kilomètre du point et les temps écoulés depuis le départ.</p>
+          <div class="course-edit-checkpoints">${points.map((point, index) => courseCheckpointHtml(index + 1, point)).join('')}</div>
+          <button type="button" class="course-edit-add" data-add-checkpoint>${iconSvg('plus')}Ajouter un point</button>
+        </section>
+        <section class="course-edit-card" aria-labelledby="courseEditDetails">
+          <h3 id="courseEditDetails"><span class="reference-icon-tile pink">${iconSvg('route')}</span>Caractéristiques du parcours</h3>
+          <div class="course-edit-metrics">
+            <div class="course-edit-name">${field('name', 'Nom du parcours')}</div>
+            ${field('participants', 'Coureurs prévus')}
+            ${field('distance')}${field('gain')}${field('loss')}
+          </div>
+        </section>
+        <details class="course-edit-settings">
+          <summary>${iconSvg('settings')}Présence bénévole et affichage</summary>
+          <div class="course-edit-settings-body">
+            <div class="course-edit-fields">
+              ${field('volunteerLeadMinutes', 'Avant le premier passage (min)')}
+              ${field('volunteerTailMinutes', 'Après le dernier passage (min)')}
+            </div>
+            <div class="course-edit-display">${field('color', 'Couleur du tracé')}${field('visible')}</div>
+            ${field('notes', 'Notes sur le parcours')}
+          </div>
+        </details>
+        ${linked.length ? `<details class="course-edit-settings">
+          <summary>${iconSvg('pin')}Points liés au parcours <span class="course-edit-count">${linked.length}</span></summary>
+          <ul>${linked.map(point => `<li>${esc(point)}</li>`).join('')}</ul>
+        </details>` : ''}
+      </div>
+      <footer class="course-edit-footer">
+        <p id="entityError" role="alert" tabindex="-1"></p>
+        <div>
+          <button type="button" id="entityCancel">Annuler</button>
+          <button type="submit">${iconSvg('check')}<span>Enregistrer</span></button>
+        </div>
+      </footer>
+    </form>`;
+  }
+
+  function bindCourseEditor(form) {
+    const editor = form.querySelector('.course-edit-body');
+    const list = form.querySelector('.course-edit-checkpoints');
+    const add = form.querySelector('[data-add-checkpoint]');
+    const count = form.querySelector('[data-checkpoint-count]');
+    const arrival = form.querySelector('[data-course-arrival]');
+    const { departureTime, firstDuration, lastDuration } = form.elements;
+
+    function updateArrival() {
+      const departure = clockMinutes(departureTime.value);
+      const first = durationMinutes(firstDuration.value);
+      const last = durationMinutes(lastDuration.value);
+      arrival.hidden = !Number.isFinite(departure) || !(first > 0) || !(last >= first);
+      const label = duration => {
+        const { time, dayOffset } = formatClock(departure + duration);
+        return dayOffset ? `${time} (+${dayOffset} j)` : time;
+      };
+      arrival.querySelector('output').value = arrival.hidden ? '' : `${label(first)} – ${label(last)}`;
+    }
+
+    function updateCheckpoints() {
+      count.textContent = `${list.children.length} / 2`;
+      add.hidden = list.children.length >= 2;
+      [...list.children].forEach((row, index) => {
+        row.setAttribute('aria-label', `Point ${index + 1}`);
+        row.querySelector('strong').textContent = `Point ${index + 1}`;
+        row.querySelector('button').setAttribute('aria-label', `Retirer le point ${index + 1}`);
+        const inputs = [...row.querySelectorAll('input')];
+        const required = inputs.some(input => input.value.trim() || input.validity.badInput);
+        for (const input of inputs) input.required = required;
+      });
+    }
+
+    form.querySelector('[data-course-edit-close]').onclick = () => dialog.close();
+    editor.addEventListener('invalid', event => {
+      const details = event.target.closest('details');
+      if (details) details.open = true;
+    }, true);
+    for (const input of [departureTime, firstDuration, lastDuration]) input.addEventListener('input', updateArrival);
+    list.addEventListener('input', updateCheckpoints);
+    add.onclick = () => {
+      if (list.children.length >= 2) return;
+      list.insertAdjacentHTML('beforeend', courseCheckpointHtml(list.children.length + 1));
+      updateCheckpoints();
+      list.lastElementChild.querySelector('input').focus();
+    };
+    list.onclick = event => {
+      const button = event.target.closest('[data-remove-checkpoint]');
+      if (!button) return;
+      const row = button.closest('[data-course-checkpoint]');
+      const neighbor = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      updateCheckpoints();
+      (neighbor?.querySelector('[data-remove-checkpoint]') || add).focus();
+    };
+    updateArrival();
+    updateCheckpoints();
+    return saving => {
+      form.setAttribute('aria-busy', String(saving));
+      editor.inert = saving;
+      for (const button of form.querySelectorAll('.course-edit-footer button, [data-course-edit-close]')) button.disabled = saving;
+      form.querySelector('button[type="submit"] span').textContent = saving ? 'Enregistrement…' : 'Enregistrer';
+    };
+  }
+
   function edit(key,record={}){editing={key,record:structuredClone(record),editionId};const r={active:true,publicVisible:false,visible:true,quantity:1,availableQuantity:0,required:1,tables:0,chairs:0,orientation:0,color:'#16875f',volunteerLeadMinutes:15,volunteerTailMinutes:15,date:edition().date||'',...(key==='volunteers'?{editionIds:record.id?volunteerEditionIds(record):[editionId]}:{}),...(key==='posts'?{postType:record.postType||inferPostType(record)}:{}),...(key==='equipmentTypes'?{equipmentGroup:record.equipmentGroup||inferEquipmentGroup(record)}:{}),...record};
-    dialog.innerHTML=`<form id="entityForm" class="org-form"><h2>${record.id?'Modifier':'Ajouter'} · ${esc(forms[key].title)}</h2><p>${key==='volunteers'?`Annuaire commun · participation à ${esc(edition().name)} sélectionnée par défaut`:globalKeys.includes(key)?'Fiche commune aux éditions':esc(edition().name)}</p><div class="org-form-grid">${forms[key].fields.map(f=>fieldHtml(f,r)).join('')}</div>${forms[key].fields.some(f=>f[0]==='lat')?'<button id="pickCoordinates" type="button">Choisir sur la carte</button>':''}<div id="entityExtra"></div><p id="entityError" class="org-error" role="alert"></p><div class="org-form-actions"><button type="button" id="entityCancel">Annuler</button><button type="submit">Enregistrer</button></div></form>`;
+    const isCourse = key === 'courses';
+    if (isCourse) dialog.setAttribute('aria-labelledby', 'courseEditTitle');
+    else dialog.removeAttribute('aria-labelledby');
+    dialog.innerHTML=isCourse ? courseEditHtml(r) : `<form id="entityForm" class="org-form"><h2>${record.id?'Modifier':'Ajouter'} · ${esc(forms[key].title)}</h2><p>${key==='volunteers'?`Annuaire commun · participation à ${esc(edition().name)} sélectionnée par défaut`:globalKeys.includes(key)?'Fiche commune aux éditions':esc(edition().name)}</p><div class="org-form-grid">${forms[key].fields.map(f=>fieldHtml(f,r)).join('')}</div>${forms[key].fields.some(f=>f[0]==='lat')?'<button id="pickCoordinates" type="button">Choisir sur la carte</button>':''}<div id="entityExtra"></div><p id="entityError" class="org-error" role="alert"></p><div class="org-form-actions"><button type="button" id="entityCancel">Annuler</button><button type="submit">Enregistrer</button></div></form>`;
     byId('entityCancel').onclick=()=>dialog.close();if(byId('pickCoordinates'))byId('pickCoordinates').onclick=()=>pickCoordinates();if(key==='posts')for(const checkbox of dialog.querySelectorAll('[data-equipment-check]'))checkbox.onchange=()=>{const quantity=dialog.querySelector(`[data-equipment-quantity="${CSS.escape(checkbox.value)}"]`);quantity.disabled=!checkbox.checked;if(checkbox.checked)quantity.focus();};
     if(key==='volunteers'&&!r.id){const extra=byId('entityExtra'),form=byId('entityForm'),inputs=['firstName','lastName','email','phone'].map(name=>form.elements[name]);extra.innerHTML='<section class="volunteer-suggestions"><h3>Vérification de l’annuaire</h3><p>Tapez au moins deux lettres : les fiches déjà connues apparaîtront ici.</p><div id="volunteerSuggestionList"></div></section>';const updateSuggestions=()=>{const terms=inputs.map(input=>normalize(input.value.trim())).filter(Boolean),list=byId('volunteerSuggestionList');if(!terms.some(term=>term.length>=2)){list.innerHTML='';return;}const matches=state.volunteers.filter(volunteer=>{const haystack=normalize(`${volunteer.firstName} ${volunteer.lastName} ${volunteer.email||''} ${volunteer.phone||''}`);return terms.every(term=>haystack.includes(term));}).sort((a,b)=>volunteerSortName(a).localeCompare(volunteerSortName(b),'fr')).slice(0,6);list.innerHTML=matches.map(volunteer=>{const editions=volunteerEditionIds(volunteer).map(id=>name('editions',id)).join(' · '),included=volunteerInEdition(volunteer);return `<button type="button" data-existing-volunteer="${esc(volunteer.id)}"><span><strong>${esc(label(volunteer))}</strong><small>${esc([volunteer.email,volunteer.phone].filter(Boolean).join(' · ')||'Coordonnées non renseignées')}</small><small>${esc(editions)}</small></span><b>${included?'Modifier la fiche':`Ajouter à ${esc(edition().name)}`}</b></button>`;}).join('')||'<p class="org-muted">Aucune fiche existante correspondante.</p>';};for(const input of inputs)input.addEventListener('input',updateSuggestions);extra.onclick=async event=>{const button=event.target.closest('[data-existing-volunteer]');if(!button)return;const existing=ref('volunteers',button.dataset.existingVolunteer);if(!existing)return;if(volunteerInEdition(existing)){edit('volunteers',existing);return;}try{await mutate(s=>{const target=s.volunteers.find(v=>v.id===existing.id),ids=new Set(volunteerEditionIds(existing));ids.add(editionId);target.editionIds=[...ids];});dialog.close();status(`${label(existing)} a été ajouté à ${edition().name}.`);}catch(error){byId('entityError').textContent=error.message;}};}
     if(key==='volunteers'&&r.id){const history=state.assignments.filter(a=>a.volunteerId===r.id).sort((a,b)=>b.date.localeCompare(a.date));byId('entityExtra').innerHTML=`<h3>Participations et postes</h3><ul>${history.map(a=>`<li>${esc(name('editions',a.editionId))} · ${esc(a.date)} ${esc(a.start)}–${esc(a.end)} → ${esc(name('posts',a.postId))}</li>`).join('')||'<li>Aucune affectation.</li>'}${(r.history||[]).map(h=>`<li>${esc(h.year)} · ${esc(h.role)} · ${esc(h.location)} (historique importé)</li>`).join('')}</ul>${repo.remote?'<button type="button" id="invitationButton">Créer / renouveler le lien personnel de messagerie</button><p id="invitationLink"></p>':'<p>La messagerie partagée sera disponible avec le serveur.</p>'}`;if(byId('invitationButton'))byId('invitationButton').onclick=async()=>{try{const {token}=await repo.invitation(r.id,editionId);const url=new URL(location.href);url.search='';url.hash=`message=${token}`;byId('invitationLink').textContent=url.href;}catch(e){byId('entityError').textContent=e.message;}};}
     if(key==='volunteers'&&r.id&&!repo.capabilities.includes('conversations')){byId('invitationButton')?.remove();if(byId('invitationLink'))byId('invitationLink').textContent='La messagerie partagée sera ajoutée dans une prochaine étape.';}
     if(key==='owners'&&r.id)byId('entityExtra').innerHTML=`<h3>Parcelles associées</h3><ul>${state.parcels.filter(p=>p.ownerId===r.id).map(p=>`<li>${esc(p.name)} · ${esc(name('editions',p.editionId))}</li>`).join('')||'<li>Aucune parcelle.</li>'}</ul>`;
     if(key==='providers'){const currentDetails=providerEditionDetails(r),history=Object.entries(r.editionDetails||{}).map(([id,details])=>`<li>${esc(name('editions',id))} · ${Number.isFinite(details?.cost)?esc(Number(details.cost).toLocaleString('fr-FR',{style:'currency',currency:'EUR'})):'Coût non renseigné'} · ${details?.validated?'Validé':'À valider'}</li>`).join('')||'<li>Aucun historique d’édition.</li>',points=providerPoints(r),pointRow=point=>`<article class="provider-map-point" data-provider-map-point><input type="hidden" name="providerPointId" value="${esc(point.id||uid())}"><header><span class="provider-point-title"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-12a7 7 0 1 0-14 0c0 6 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg></i><strong>Emplacement</strong></span><button class="provider-point-remove" type="button" data-remove-provider-point aria-label="Retirer ce point" title="Retirer ce point">×</button></header><div class="provider-point-fields"><label class="provider-point-name"><span>Nom du point</span><input name="providerPointLabel" value="${esc(point.label||'')}" placeholder="Ex. Arrivée, km 12…"></label><label><span>Latitude</span><input name="providerPointLat" type="number" step="any" value="${esc(point.lat)}" required></label><label><span>Longitude</span><input name="providerPointLng" type="number" step="any" value="${esc(point.lng)}" required></label></div></article>`;byId('entityExtra').innerHTML=`<section class="provider-edition-details"><h3>${esc(edition().name)} · engagement</h3><label>Coût TTC (€)<input name="providerEditionCost" type="number" min="0" step="0.01" value="${esc(currentDetails.cost??'')}"></label><label>Statut<select name="providerEditionValidated"><option value="pending" ${currentDetails.validated?'':'selected'}>À valider</option><option value="validated" ${currentDetails.validated?'selected':''}>Validé</option></select></label><div class="provider-points-heading"><div><span class="eyebrow">CARTE</span><h3>Points attribués</h3><p>Ajoutez tous les endroits où ce photographe doit intervenir.</p></div><button type="button" id="addProviderMapPoint"><b>+</b> Ajouter un emplacement</button></div><div id="providerMapPoints" class="provider-map-points">${points.map(pointRow).join('')}</div><h3>Historique des éditions</h3><ul>${history}</ul></section>`;byId('addProviderMapPoint').onclick=()=>{byId('providerMapPoints').insertAdjacentHTML('beforeend',pointRow({}));byId('providerMapPoints').lastElementChild?.querySelector('[name="providerPointLabel"]')?.focus();};byId('providerMapPoints').onclick=event=>{const button=event.target.closest('[data-remove-provider-point]');if(button)button.closest('[data-provider-map-point]').remove();};}
-    if(key==='courses'){
-      if(r.id)byId('entityExtra').innerHTML=`<h3>Points liés au parcours</h3><ul>${['posts','aidStations','mapElements'].flatMap(k=>state[k].filter(p=>p.courseIds?.includes(r.id)).map(p=>`<li>${esc(forms[k].title)} · ${esc(p.name)}</li>`)).join('')||'<li>Aucun point associé.</li>'}</ul>`;
-      for(const row of dialog.querySelectorAll('[data-course-checkpoint]')){
-        const inputs=[...row.querySelectorAll('input')],update=()=>{const filled=inputs.some(input=>input.value.trim());for(const input of inputs)input.required=filled;};
-        for(const input of inputs)input.addEventListener('input',update);
-        update();
-      }
-    }
+    const form = byId('entityForm');
+    const setCourseSaving = isCourse ? bindCourseEditor(form) : null;
     if(key==='assignments')byId('entityForm').elements.postId.onchange=async e=>{const p=ref('posts',e.target.value),f=byId('entityForm');if(!p)return;const estimate=await estimatePostSchedule(p),values=estimate?estimatedValues(p,estimate):p;for(const k of ['date','start','endDate','end'])f.elements[k].value=values[k]||'';};
-    byId('entityForm').onsubmit=async e=>{e.preventDefault();const f=e.target,data=new FormData(f),next={...editing.record,id:editing.record.id||uid()};
+    form.onsubmit=async e=>{e.preventDefault();if(form.getAttribute('aria-busy')==='true')return;const f=e.target,data=new FormData(f),next={...editing.record,id:editing.record.id||uid()};
+      const error = form.querySelector('#entityError');
       for(const [name,,type] of forms[key].fields){if(type==='intermediateTimes')continue;if(type==='checkbox')next[name]=data.has(name);else if(['courses','editions'].includes(type))next[name]=data.getAll(name);else if(type==='equipmentNeeds')next[name]=data.getAll(name).map(typeId=>({typeId,quantity:Math.max(1,Number(data.get(`${name}Quantity:${typeId}`))||1)}));else if(['number','integer'].includes(type)){const v=data.get(name);if(v==='')delete next[name];else next[name]=Number(v);}else next[name]=String(data.get(name)||'').trim();}
       if(key==='providers'){const points=[...dialog.querySelectorAll('[data-provider-map-point]')].map(row=>({id:row.querySelector('[name="providerPointId"]').value,label:row.querySelector('[name="providerPointLabel"]').value.trim(),lat:Number(row.querySelector('[name="providerPointLat"]').value),lng:Number(row.querySelector('[name="providerPointLng"]').value)})).filter(coordinates);if(points.length){next.mapPoints=points;next.lat=points[0].lat;next.lng=points[0].lng;}else delete next.mapPoints;const details={...(next.editionDetails||{})},cost=String(data.get('providerEditionCost')||'').trim(),current={...(details[editing.editionId]||{})};if(cost)current.cost=Number(cost);else delete current.cost;current.validated=data.get('providerEditionValidated')==='validated';details[editing.editionId]=current;next.editionDetails=details;}
       if(!globalKeys.includes(key))next.editionId=editing.editionId;else delete next.editionId;
       if(key==='posts'&&next.equipmentNeeds?.length)delete next.equipmentNeeded;
       if(key==='posts'&&next.timeSlots&&(next.start!==next.timeSlots[0][0]||next.end!==next.timeSlots.at(-1)[1]))delete next.timeSlots;
       try{if(key==='courses'){
-          const checkpoints=[...dialog.querySelectorAll('[data-course-checkpoint]')].map(row=>{const [km,firstDuration,lastDuration]=[...row.querySelectorAll('input')].map(input=>input.value.trim());return km||firstDuration||lastDuration?{km:Number(km),firstDuration,lastDuration}:null;}).filter(Boolean);
+          const checkpoints=[...form.querySelectorAll('[data-course-checkpoint]')].map(row=>{const [km,firstDuration,lastDuration]=[...row.querySelectorAll('input')].map(input=>input.value.trim());return km||firstDuration||lastDuration?{km:Number(km),firstDuration,lastDuration}:null;}).filter(Boolean);
           if(checkpoints.length)next.intermediateTimes=checkpoints;else delete next.intermediateTimes;
         }
         if(key==='assignments'&&conflicts(state,next).length&&!confirm('Ce bénévole a déjà une mission sur ce créneau. Enregistrer malgré le chevauchement ?'))return;
-        await mutate(s=>{const i=s[key].findIndex(v=>v.id===next.id),previousDate=key==='editions'&&i>=0?s.editions[i].date:'';if(key==='editions'&&i>=0&&s.editions[i].season!==next.season&&s.courses.some(c=>c.editionId===next.id))throw Error('Créez une nouvelle édition pour changer de saison sans mélanger les parcours.');if(i<0){if(key==='editions')next.registration='draft';s[key].push(next);if(key==='editions')s.courses.push(...repo.courseTemplates(next.season).map(c=>({id:uid(),editionId:next.id,name:c.name,distance:c.distance,color:c.color,visible:c.visible})));}else s[key][i]=next;if(key==='editions'&&next.date)for(const post of s.posts.filter(post=>post.editionId===next.id&&(!post.date||post.date===previousDate)))post.date=next.date;});dialog.close();if(key==='editions'){updateEditionOptions();selectEdition(editionId);}}catch(e){byId('entityError').textContent=e.message;}};
+        error.textContent = '';
+        setCourseSaving?.(true);
+        await mutate(s=>{const i=s[key].findIndex(v=>v.id===next.id),previousDate=key==='editions'&&i>=0?s.editions[i].date:'';if(key==='editions'&&i>=0&&s.editions[i].season!==next.season&&s.courses.some(c=>c.editionId===next.id))throw Error('Créez une nouvelle édition pour changer de saison sans mélanger les parcours.');if(i<0){if(key==='editions')next.registration='draft';s[key].push(next);if(key==='editions')s.courses.push(...repo.courseTemplates(next.season).map(c=>({id:uid(),editionId:next.id,name:c.name,distance:c.distance,color:c.color,visible:c.visible})));}else s[key][i]=next;if(key==='editions'&&next.date)for(const post of s.posts.filter(post=>post.editionId===next.id&&(!post.date||post.date===previousDate)))post.date=next.date;});
+        if (form.isConnected) dialog.close();
+        if(key==='editions'){updateEditionOptions();selectEdition(editionId);}
+      } catch (failure) {
+        error.textContent = failure.message;
+        if(isCourse)error.focus();
+      } finally {
+        setCourseSaving?.(false);
+      }
+    };
     if(!dialog.open)dialog.showModal();
+    if(isCourse)form.querySelector('#courseEditTitle').focus();
   }
   function pickCoordinates(){dialog.close();close();status('Cliquez sur la carte pour choisir la position.');picking={kind:'point'};mapTools.classList.add('is-picking');map.getCanvas().style.cursor='crosshair';mapTools.insertAdjacentHTML('beforeend','<button id="cancelOrgPick">Annuler le placement</button>');byId('cancelOrgPick').onclick=()=>{cancelPick();open();dialog.showModal();};}
   function cancelPick(){picking=null;mapTools.classList.remove('is-picking');map.getCanvas().style.cursor='';byId('cancelOrgPick')?.remove();byId('finishParcel')?.remove();map.doubleClickZoom.enable();map.getSource('org-draft')?.setData({type:'FeatureCollection',features:[]});}
@@ -554,9 +1045,9 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     for(const child of [...mapDetail.children])if(!child.matches('.map-detail-close,.map-detail-actions'))detailContent.append(child);
     mapDetail.insertBefore(detailContent,mapDetail.querySelector('.map-detail-actions'));
     mapDetail.hidden=false;document.querySelector('.map-stage').classList.add('has-map-detail');mapDetail.querySelector('.map-detail-close').onclick=()=>{mapDetail.hidden=true;document.querySelector('.map-stage').classList.remove('has-map-detail');};
-    mapDetail.onclick=event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.mapEdit){mapDetail.hidden=true;document.querySelector('.map-stage').classList.remove('has-map-detail');open('posts');edit('posts',ref('posts',button.dataset.mapEdit));}if(button.dataset.mapAssignments){mapDetail.hidden=true;document.querySelector('.map-stage').classList.remove('has-map-detail');open('assignments');}};
+    mapDetail.onclick=event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.mapEdit){mapDetail.hidden=true;document.querySelector('.map-stage').classList.remove('has-map-detail');open('posts');edit('posts',ref('posts',button.dataset.mapEdit));}if(button.dataset.mapAssignments){mapDetail.hidden=true;document.querySelector('.map-stage').classList.remove('has-map-detail');navigate('posts',button.dataset.mapAssignments);}};
   }
-  function showPoint(p,key){
+  function showPoint(p,key,zoom=15.2){
     if(!coordinates(p))return;
     const compact=window.matchMedia('(max-width: 800px)').matches;
     map.stop();
@@ -564,7 +1055,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     openMapDetail(p,key);
     requestAnimationFrame(()=>map.easeTo({
       center:[Number(p.lng),Number(p.lat)],
-      zoom:15.2,
+      zoom,
       pitch:compact?16:22,
       offset:compact?[0,-90]:[-170,0],
       duration:850,
@@ -690,11 +1181,58 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   async function focusCourse(course){const geo=await getTrace(course),coords=traceCoords(geo);if(coords.length<2)return;const bounds=coords.reduce((box,coord)=>box.extend(coord.slice(0,2)),new maplibregl.LngLatBounds(coords[0].slice(0,2),coords[0].slice(0,2)));map.fitBounds(bounds,{padding:{top:85,bottom:Math.min(Math.round(map.getContainer().clientHeight*.32),225),left:innerWidth>800?70:55,right:55},pitch:54,bearing:-18,duration:900,maxZoom:15});}
   async function focusVisibleCourses(){const generation=++courseFocusGeneration,courses=rows('courses').filter(isVisible),traces=await Promise.all(courses.map(async course=>{try{return traceCoords(await getTrace(course));}catch{return [];}})),coords=traces.flat();if(generation!==courseFocusGeneration||coords.length<2)return;if(map.getContainer()?.dataset.courseBoard){document.dispatchEvent(new window.Event('board-fit'));return;}const bounds=coords.reduce((box,coord)=>box.extend(coord.slice(0,2)),new maplibregl.LngLatBounds(coords[0].slice(0,2),coords[0].slice(0,2)));map.fitBounds(bounds,{padding:{top:85,bottom:Math.min(Math.round(map.getContainer().clientHeight*.32),225),left:innerWidth>800?70:55,right:55},pitch:54,bearing:-18,duration:900,maxZoom:15});}
   let badges=[],starts=[],flightStops=[],boardLines=[];
-  async function importTrace(course){const input=document.createElement('input');input.type='file';input.accept='.gpx,.kml';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{const xml=new DOMParser().parseFromString(await file.text(),'application/xml');if(xml.querySelector('parsererror'))throw Error('Fichier XML invalide.');let coords=[];
-      if(/\.kml$/i.test(file.name)){const segments=[...xml.getElementsByTagNameNS('*','LineString')];if(segments.length!==1)throw Error('Importez un KML contenant une seule trace continue.');coords=segments[0].getElementsByTagNameNS('*','coordinates')[0]?.textContent.trim().split(/\s+/).map(v=>v.split(',').map(Number))||[];}
-      else {if(xml.getElementsByTagNameNS('*','trkseg').length>1)throw Error('Ce GPX contient plusieurs segments. Exportez une trace continue pour éviter des liaisons artificielles.');let pts=[...xml.getElementsByTagNameNS('*','trkpt')];if(!pts.length)pts=[...xml.getElementsByTagNameNS('*','rtept')];coords=pts.map(p=>{const ele=p.getElementsByTagNameNS('*','ele')[0]?.textContent;return [p.hasAttribute('lon')?Number(p.getAttribute('lon')):NaN,p.hasAttribute('lat')?Number(p.getAttribute('lat')):NaN,...(ele?.trim()?[Number(ele)]:[])];});}
-      if(coords.length<2||coords.some(c=>!coordinates({lng:c[0],lat:c[1]})||c.some(n=>!Number.isFinite(n))))throw Error('Trace vide ou coordonnées invalides.');const stats=profile(coords),geojson={type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:coords}}]};await mutate(s=>Object.assign(s.courses.find(c=>c.id===course.id),{geojson,source:undefined,distance:Number(stats.distance.toFixed(2)),gain:stats.gain,loss:stats.loss,traceFile:file.name}));status(`Trace ${file.name} importée dans ${course.name}.`);
-    }catch(e){status(e.message,true);}};input.click();}
+  function importTrace(course) {
+    const targetEdition = course?.editionId || editionId;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.gpx,.kml';
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        const xml = new DOMParser().parseFromString(await file.text(), 'application/xml');
+        if (xml.querySelector('parsererror')) throw Error('Fichier XML invalide.');
+        const elements = tag => [...xml.getElementsByTagNameNS('*', tag)];
+        let coords;
+        if (/\.kml$/i.test(file.name)) {
+          const segments = elements('LineString');
+          if (segments.length !== 1) throw Error('Importez un KML contenant une seule trace continue.');
+          const text = segments[0].getElementsByTagNameNS('*', 'coordinates')[0]?.textContent.trim();
+          coords = text ? text.split(/\s+/).map(value => value.split(',').map(part => part.trim() ? Number(part) : NaN)) : [];
+        } else {
+          if (elements('trkseg').length > 1) throw Error('Ce GPX contient plusieurs segments. Exportez une trace continue pour ?viter des liaisons artificielles.');
+          const trackPoints = elements('trkpt');
+          coords = (trackPoints.length ? trackPoints : elements('rtept')).map(point => {
+            const ele = point.getElementsByTagNameNS('*', 'ele')[0]?.textContent.trim();
+            const coordinate = attr => point.getAttribute(attr)?.trim() ? Number(point.getAttribute(attr)) : NaN;
+            return [coordinate('lon'), coordinate('lat'), ...(ele ? [Number(ele)] : [])];
+          });
+        }
+        if (coords.length < 2 || coords.some(([lng, lat, ...extra]) => !coordinates({ lng, lat }) || extra.some(value => !Number.isFinite(value)))) {
+          throw Error('Trace vide ou coordonn?es invalides.');
+        }
+        const stats = profile(coords);
+        const geojson = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } }] };
+        const trace = { geojson, source: undefined, distance: Number(stats.distance.toFixed(2)), gain: stats.gain, loss: stats.loss, traceFile: file.name };
+        const name = course?.name || file.name.replace(/\.(gpx|kml)$/i, '').trim() || 'Nouveau parcours';
+        await mutate(next => {
+          if (course) {
+            const target = next.courses.find(item => item.id === course.id && item.editionId === targetEdition);
+            if (!target) throw Error('Ce parcours n?est plus disponible.');
+            Object.assign(target, trace);
+          } else {
+            next.courses.push({ id: uid(), editionId: targetEdition, name, visible: true, ...trace });
+          }
+        });
+        if (course && dialog.querySelector('[data-course-details]')?.dataset.courseDetails === course.id) dialog.close();
+        status(`Trace ${file.name} import?e dans ${name}.`);
+      } catch (error) {
+        if (course && dialog.querySelector('[data-course-details]')?.dataset.courseDetails === course.id) dialog.close();
+        status(error.message, true);
+      }
+    };
+    input.click();
+  }
   async function showProfile(c,estimate=false){try{const capturedEdition=editionId,geo=await getTrace(c);if(editionId!==capturedEdition)return;let coords=traceCoords(geo);profileBox.hidden=false;
       profileBox.style.setProperty('--course-color',courseColor(c));
       profileBox.setAttribute('role','region');
@@ -772,12 +1310,14 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     if(!operationalMapBound){
       operationalMapBound=true;
       const select=(layer,key)=>{if(map.getLayer(layer))map.on('click',layer,event=>{const id=event.features?.[0]?.properties?.id;const record=ref(key,id);if(record)showPoint(record,key);});};
-      const interactive=['gt-post-clusters','gt-post-cluster-count','gt-post-points','gt-post-labels','gt-post-icons','gt-aid-stations','gt-aid-station-icons','gt-aid-station-labels','gt-photographers','gt-photographer-icons','gt-points','gt-point-icons','gt-point-areas-fill','gt-point-areas-outline'];for(const layer of interactive){if(map.getLayer(layer)){map.on('mouseenter',layer,()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave',layer,()=>map.getCanvas().style.cursor='');}}
+      const interactive=['gt-post-clusters','gt-post-cluster-count','gt-post-icons','gt-aid-stations','gt-aid-station-icons','gt-aid-station-labels','gt-photographers','gt-photographer-icons','gt-points','gt-point-icons','gt-point-areas-fill','gt-point-areas-outline'];for(const layer of interactive){if(map.getLayer(layer)){map.on('mouseenter',layer,()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave',layer,()=>map.getCanvas().style.cursor='');}}
       const expandCluster=layer=>map.on('click',layer,async event=>{const feature=event.features?.[0],clusterId=feature?.properties?.cluster_id;if(clusterId===undefined)return;const zoom=await map.getSource('gt-posts').getClusterExpansionZoom(clusterId);map.easeTo({center:feature.geometry.coordinates,zoom});});
       expandCluster('gt-post-clusters');expandCluster('gt-post-cluster-count');
-      select('gt-post-points','posts');select('gt-post-labels','posts');select('gt-post-icons','posts');select('gt-aid-stations','aidStations');select('gt-aid-station-icons','aidStations');select('gt-aid-station-labels','aidStations');select('gt-photographers','providers');select('gt-photographer-icons','providers');select('gt-points','mapElements');select('gt-point-icons','mapElements');select('gt-point-areas-fill','mapElements');select('gt-point-areas-outline','mapElements');
+      select('gt-post-icons','posts');select('gt-aid-stations','aidStations');select('gt-aid-station-icons','aidStations');select('gt-aid-station-labels','aidStations');select('gt-photographers','providers');select('gt-photographer-icons','providers');select('gt-points','mapElements');select('gt-point-icons','mapElements');select('gt-point-areas-fill','mapElements');select('gt-point-areas-outline','mapElements');
     }
-    const visiblePosts=toggleEnabled('staffToggle')?rows('posts').filter(p=>coordinates(p)&&(repo.admin||p.publicVisible!==false)).map(record=>{const c=coverage(state,record);return {record,assigned:c.assigned,required:c.required};}):[];
+    const visiblePosts = toggleEnabled('staffToggle') ? rows('posts')
+      .filter(record => coordinates(record) && (repo.admin || record.publicVisible !== false))
+      .map(record => ({ record, ...coverage(state, record) })) : [];
     const visibleAidStations=toggleEnabled('aidToggle')?rows('aidStations').filter(p=>coordinates(p)&&p.visible!==false):[];
     const visiblePhotographers=toggleEnabled('photographersToggle')?rows('providers').filter(p=>{const type=ref('providerTypes',p.typeId);return providerPoints(p).length&&normalize(`${p.typeId} ${type?.name}`).includes('photo');}):[];
     const visiblePoints=toggleEnabled('mapPointsToggle')?rows('mapElements').filter(p=>coordinates(p)&&(repo.admin||p.visible!==false)):[];
@@ -811,7 +1351,7 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
     }
     // Dynamic course layers are appended during this render. Keep operational
     // points above them, so a trail never hides an actionable post.
-    for(const id of ['gt-point-areas-fill','gt-point-areas-outline','gt-post-clusters','gt-post-cluster-count','gt-post-points','gt-post-labels','gt-post-icons','gt-aid-stations','gt-aid-station-icons','gt-aid-station-labels','gt-photographers','gt-photographer-icons','gt-points','gt-point-icons'])if(map.getLayer(id))map.moveLayer(id);
+    for(const id of ['gt-point-areas-fill','gt-point-areas-outline','gt-post-clusters','gt-post-cluster-count','gt-post-icons','gt-aid-stations','gt-aid-station-icons','gt-aid-station-labels','gt-photographers','gt-photographer-icons','gt-points','gt-point-icons'])if(map.getLayer(id))map.moveLayer(id);
     document.dispatchEvent(new window.Event('trail-courses'));
     await renderLiveMarkers(generation);
     updateCourseOptions();
@@ -898,5 +1438,5 @@ export async function initOrganization({map,maplibregl,initLegacy,onEditionChang
   selectEdition(editionId,false);
   const token=personalToken||new URLSearchParams(location.hash.slice(1)).get('message');if(token){history.replaceState(null,'',location.pathname+location.search);personalMessages(token);}
   if(repo.admin&&!params.has('map'))open('dashboard');
-  return {boardLines:()=>boardLines,kilometers:()=>badges,starts:()=>starts,flightStops:()=>flightStops,courseSegments:async id=>traceSegments(await getTrace(ref('courses',id))),visibleCourses:()=>rows('courses').filter(isVisible),courseCoordinates:async id=>traceCoords(await getTrace(ref('courses',id))),fitCourses:focusVisibleCourses,getState:()=>legacyState(state,editionId),getEdition:()=>edition(),open,showPost:post=>showPoint(post,'posts'),setVolunteersVisible:()=>renderMap(),refreshMap:renderMap,dispose(){setOrganizerVisible(false);organizerView?.unmount();volunteerView?.unmount();organizationView?.unmount();liveMarkers.forEach(marker=>marker.remove());profileMarker?.remove();for(const element of [root,referenceHost,navigationHost,dialog,publicDialog,profileBox,mapTools,mapDetail,liveTrafficPanel])element.remove();}};
+  return {boardLines:()=>boardLines,kilometers:()=>badges,starts:()=>starts,flightStops:()=>flightStops,courseSegments:async id=>traceSegments(await getTrace(ref('courses',id))),visibleCourses:()=>rows('courses').filter(isVisible),courseCoordinates:async id=>traceCoords(await getTrace(ref('courses',id))),fitCourses:focusVisibleCourses,getState:()=>legacyState(state,editionId),getEdition:()=>edition(),open,showPost:post=>showPoint(post,'posts'),setVolunteersVisible:()=>renderMap(),refreshMap:renderMap,dispose(){setOrganizerVisible(false);organizerView?.unmount();organizationView?.unmount();liveMarkers.forEach(marker=>marker.remove());profileMarker?.remove();for(const element of [root,referenceHost,navigationHost,dialog,publicDialog,profileBox,mapTools,mapDetail,liveTrafficPanel])element.remove();}};
 }

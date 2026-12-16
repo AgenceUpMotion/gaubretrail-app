@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { scoped } from '../../domain.js';
 import { Button, Card, Icon, MetricCard, PageHeader, StatusBadge } from '../organization/overview/Primitives';
 import MapContainer from '../organization/overview/MapContainer';
-import { acceptSuggestions, isIntersection, mergeSuggestions, previewBatch, reconcile, reviewRows, validateDraft } from './model.mjs';
+import { acceptSuggestions, isIntersection, matchesPlace, mergeSuggestions, previewBatch, reconcile, reviewRows, validateDraft } from './model.mjs';
 import { Suggestion } from './Suggestion';
 import { BatchConfirmation, Filters, PointList, pointTone } from './Review';
 
@@ -21,7 +21,8 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
   const report=state.routeReports?.find(r=>r.editionId===editionId);
   const hasResults=Boolean(report || rows.length);
   const [ids,setIds]=useState(()=>courses.filter(c=>ready(c) && (!report || report.courseIds.includes(c.id))).map(c=>c.id));
-  const [useOsm,setOsm]=useState(report?.useOsm ?? true);
+  const [roadSource,setRoadSource]=useState(report?.roadSource || (report?.useOsm===false?'offline':'auto'));
+  const useOsm=roadSource==='auto';
   const [configure,setConfigure]=useState(false);
   const [filters,setFilters]=useState(()=>({status:'pending',course:courseFilter(report?.courseIds,courses)}));
   const [scope,setScope]=useState(()=>initialScope(rows));
@@ -39,6 +40,7 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
   const locked=busy || dirty || moving;
   const filtered=useMemo(()=>rows.filter(s=>
     (!filters.status || s.status===filters.status) &&
+    (!filters.place || matchesPlace(s,filters.place)) &&
     (!filters.course || (filters.course==='@analysis' ? s.courseIds.every(id=>report?.courseIds.includes(id)) : s.courseIds.includes(filters.course))) &&
     (!filters.category || s.evidence.some(e=>e.category===filters.category)) &&
     (!filters.priority || s.priority===filters.priority)),[rows,filters,report]);
@@ -82,7 +84,7 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
   }
   async function request(courseIds,position) {
     const revision=repo.revision;
-    const result=await repo.request('route-analysis','POST',{revision,editionId,courseIds,position,useOsm});
+    const result=await repo.request('route-analysis','POST',{revision,editionId,courseIds,position,useOsm,roadSource});
     if (revision!==repo.revision || repo.state!==state) throw Error('Les données ont changé. Relancez l’opération.');
     return result;
   }
@@ -99,9 +101,10 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
       const {suggestions,warnings,sources}=await request(ids);
       const routeSuggestions=reconcile(all,suggestions,editionId,ids,sources);
       const routeReports=[...(state.routeReports || []).filter(r=>r.editionId!==editionId),
-        {editionId,courseIds:ids,warnings,sources,useOsm,date:new Date().toISOString()}];
+        {editionId,courseIds:ids,warnings,sources,useOsm,roadSource,date:new Date().toISOString()}];
       const count=suggestions.filter(isIntersection).length;
-      await save({...state,routeSuggestions,routeReports},'Analyse terminée · '+count+' intersection'+(count===1?' détectée.':'s détectées.'));
+      await save({...state,routeSuggestions,routeReports},'Analyse terminée · '+count+' intersection'+(count===1?' détectée':'s détectées')+
+        (sources.length?' avec la voirie.':' sur les traces seules.'));
       setFilters({status:'pending',course:courseFilter(ids,courses)});
       setScope(initialScope(suggestions));
       setConfigure(false);
@@ -148,10 +151,9 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
     {busy?'Traitement en cours…':hasResults?'Relancer l’analyse':'Lancer l’analyse'}</Button>;
   const detail=draft && !moving;
   return <section ref={top} className={'kp-planning kp-analysis kp-anchor'+(hasResults?' kp-has-results':'')}>
-    <div className="kp-eyebrow kp-muted">Parcours &amp; terrain / Analyse</div>
     <PageHeader title={hasResults?'Analyse des parcours':'Analyse intelligente des parcours'}
       description={hasResults?edition.name+' · '+created+(created===1?' poste créé':' postes créés')+
-        (report && !report.sources.length?' · Traces seules, voirie non vérifiée':''):'Du tracé importé à des suggestions de postes justifiées.'}>
+        (report?.sources.length?' · Voirie · '+report.sources.join(' + '):''):'Du tracé importé à des suggestions de postes justifiées.'}>
       {hasResults ? <Button icon="route" disabled={locked} aria-expanded={configure} onClick={()=>setConfigure(!configure)}>Parcours ({ids.length})</Button>
         : <Button icon="route" onClick={()=>onNavigate('courses')}>Mes parcours</Button>}
       {button}
@@ -178,13 +180,27 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
         <StatusBadge tone={ready(c)?'full':'warn'}>{ready(c)?'Disponible':'Indisponible'}</StatusBadge>
       </label>)}</div>
       {!courses.some(ready) && <p>Importez une trace GPX ou KML dans « Mes parcours » pour commencer.</p>}
-      <label className="kp-plan-note"><input type="checkbox" checked={useOsm} disabled={locked} onChange={e=>setOsm(e.target.checked)}/>
-        Interroger OpenStreetMap via Overpass. Seule la zone géographique arrondie est transmise. Les traces restent sur le serveur.</label>
+      <div className="kp-plan-note kp-road-source">
+        <label>Voirie
+          <select aria-label="Voirie" value={roadSource} disabled={locked} onChange={e=>setRoadSource(e.target.value)}>
+            <option value="auto">Automatique · OpenStreetMap puis IGN</option>
+            <option value="ign">IGN BD TOPO</option>
+            <option value="offline">Sans requête externe</option>
+          </select>
+        </label>
+        <span>{roadSource==='offline'?'Seuls les tracés et un éventuel extrait IGN local seront analysés.':
+          'Seule la zone arrondie est envoyée au fournisseur. Les traces restent sur le serveur. La voirie IGN en ligne couvre la France métropolitaine.'}</span>
+      </div>
       {button}
     </Card>}
     <div ref={notice} className="kp-anchor">
       {!detail && !batch && error && <p role="alert">{error}</p>}
       {!detail && message && <p role="status" className="kp-review-feedback"><Icon name="check" small/>{message}</p>}
+      {report && !report.sources.length && <div role="alert" className="kp-road-warning">
+        <Icon name="alert" small/><span><b>Voirie non analysée.</b> Les routes et ronds-points visibles sur la carte n’ont pas été vérifiés.
+          {' '}{report.useOsm?'Dans « Parcours », essayez « IGN BD TOPO » ou relancez l’analyse.':
+            report.roadSource==='ign'?'Essayez le mode automatique dans « Parcours ».':'Activez la voirie dans « Parcours » puis relancez l’analyse.'}</span>
+      </div>}
       {rows.some(s=>s.needsAnalysis && s.courseIds.every(id=>ids.includes(id))) && <p className="kp-plan-note">Les anciens croisements non vérifiés sont dans « Ancienne analyse ». Relancez l’analyse pour vérifier les intersections.</p>}
     </div>
     {hasResults && <>
@@ -224,6 +240,7 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
         <summary>Analyse du {new Date(report.date).toLocaleString('fr-FR')} · {report.sources.join(' + ') || 'Traces seules'}
           {report.warnings.length>0 && ' · '+report.warnings.length+' avertissement'+(report.warnings.length>1?'s':'')}</summary>
         {report.sources.includes('OpenStreetMap') && <a href="https://www.openstreetmap.org/copyright">© les contributeurs OpenStreetMap</a>}
+        {report.sources.includes('IGN BD TOPO') && <p>Source · IGN BD TOPO®</p>}
         {report.warnings.map(w=><p key={w}>{w}</p>)}
       </details>}
       {batch && <BatchConfirmation {...{batch,busy,error}} onClose={()=>{setBatch(null);setError('');}} onConfirm={accept}/>}

@@ -213,14 +213,12 @@ button, a, input, select, textarea { transition: border-color .16s ease, box-sha
 .org-link { color: var(--gt-indigo) !important; }
 .org-row-actions .icon-action { border-radius: 10px !important; }
 .org-row-actions .icon-action:hover { border-color: #dedbd1 !important; background: var(--gt-soft) !important; }
-.assignment-group-header td { background: var(--gt-indigo-dark) !important; color: #fff !important; }
-.assignment-coverage { font-weight: 800; }
 .field-status, .provider-type-chip, .post-type-chip { border-radius: 999px; }
 .org-notice { border: 1px solid #dedbd1; background: var(--gt-gradient-soft); color: var(--gt-indigo-dark); }
 #orgNavScrim { background: rgba(24, 24, 24, .72) !important; backdrop-filter: blur(3px); }
 
 /* Survols neutres : aucune réapparition de l'ancien vert. */
-#organization button:not(:where(#orgNav *, #orgContent *)):not(.nav-item):not(.org-link):not(.primary-button):not(#orgAdd):not(.assignment-add-button):not(.icon-action):hover,
+#organization button:not(:where(#orgNav *, #orgContent *, #orgPageActions *)):not(.nav-item):not(.org-link):not(.primary-button):not(#orgAdd):not(.assignment-add-button):not(.icon-action):hover,
 #orgDialog button:not(.primary-button):not([type="submit"]):hover,
 #missionDialog button:not(.primary-button):not([type="submit"]):hover,
 .org-map-tools button:hover {
@@ -447,7 +445,7 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
 .org-badge.is-active { background: #f6f4ed; color: var(--gt-indigo); }
 .org-badge.is-needs-assignment { background: #ff7a00; color: #24231e; }
 .org-badge.is-inactive { border: 1px solid #e3b6cb; background: #fae8f0; color: #942d5e; }
-#organization #autoAssign { border: 1px solid #dedbd1; background: #f6f4ed; color: var(--gt-indigo); font-weight: 800; }.auto-assignment-preview { width: min(620px, calc(100vw - 44px)); }.auto-assignment-preview h2 { margin-top: 0; color: var(--gt-indigo); }.auto-assignment-preview > p { color: var(--gt-muted); }.auto-assignment-preview ul { display: grid; gap: 7px; margin: 14px 0; padding: 0; list-style: none; }.auto-assignment-preview li { padding: 10px 12px; border-radius: 9px; background: #f7f4fb; color: var(--gt-ink); }.auto-assignment-preview li b { color: var(--gt-indigo); }.auto-assignment-preview li small { color: var(--gt-muted); }.auto-assignment-preview h3 { margin: 18px 0 7px; font-size: 14px; }.auto-assignment-preview .auto-assignment-skipped li { border-left: 3px solid #ff7a00; }
+.auto-assignment-preview { width: min(620px, calc(100vw - 44px)); }.auto-assignment-preview h2 { margin-top: 0; color: var(--gt-indigo); }.auto-assignment-preview > p { color: var(--gt-muted); }.auto-assignment-preview ul { display: grid; gap: 7px; margin: 14px 0; padding: 0; list-style: none; }.auto-assignment-preview li { padding: 10px 12px; border-radius: 9px; background: #f7f4fb; color: var(--gt-ink); }.auto-assignment-preview li b { color: var(--gt-indigo); }.auto-assignment-preview li small { color: var(--gt-muted); }.auto-assignment-preview h3 { margin: 18px 0 7px; font-size: 14px; }.auto-assignment-preview .auto-assignment-skipped li { border-left: 3px solid #ff7a00; }
 #organization .volunteer-actions .icon-action:hover { border-color: #dedbd1; background: var(--gt-soft); color: var(--gt-indigo); }
 #organization .volunteer-actions .active-action.is-enabled { border-color: #dedbd1; background: #f6f4ed; color: var(--gt-indigo); }
 #organization .assignment-add-button { border-color: transparent; background: var(--gt-gradient); color: #fff; box-shadow: 0 7px 18px rgba(24, 24, 24, .18); }
@@ -755,13 +753,6 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
   }
   #organization .volunteer-table .org-row-actions button { min-height: 44px; }
   #organization .volunteer-table select { width: 100%; min-width: 0; }
-  .assignment-group-layout { align-items: stretch; flex-direction: column; gap: 10px; }
-  .assignment-group-title,
-  .assignment-group-actions { justify-content: flex-start; }
-  .assignment-group-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  #organization .assignment-group-actions button { min-height: 42px; }
-  .assignment-volunteer-row td:first-child { padding-left: 12px !important; }
-  #organization .assignment-empty td { padding: 16px 12px; }
   .volunteer-actions,
   .post-actions,
   .field-actions { justify-content: flex-start; }
@@ -827,7 +818,6 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
   .map-hint { display: none; }
   .org-kpis,
   .volunteer-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .assignment-group-actions { grid-template-columns: 1fr; }
   .contact-tools { grid-template-columns: 1fr; }
   .org-form-actions button { padding-inline: 8px; }
 }
@@ -1009,18 +999,7 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
 /* La carte est l'écran principal sur téléphone : ses commandes restent accessibles
    au pouce et les panneaux ne recouvrent la carte que pendant leur utilisation. */
 .mobile-map-dock, .mobile-map-home, .mobile-sheet-close, .mobile-map-scrim { display: none; }
-.course-checkpoints { grid-column: 1 / -1; margin: 12px 0; padding: 18px; border: 1px solid var(--gt-line); border-radius: 15px; background: #faf8fe; }
-.course-checkpoints legend { padding: 0 6px; color: var(--gt-indigo); font-size: 15px; font-weight: 850; }
-.course-checkpoints > p { margin: 0 0 14px; color: var(--gt-muted); font-size: 13px; line-height: 1.5; }
-.course-checkpoint { display: grid; grid-template-columns: 90px repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; padding: 12px 0; }
-.course-checkpoint + .course-checkpoint { border-top: 1px solid var(--gt-line); }
-.course-checkpoint > strong { align-self: center; color: var(--gt-ink); font-size: 14px; }
-.course-checkpoint label { min-width: 0; font-size: 12px; }
-.course-checkpoint input { width: 100%; min-width: 0; }
 @media (max-width: 800px) {
-  .course-checkpoint { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .course-checkpoint > strong { grid-column: 1 / -1; }
-  .course-checkpoint label { font-size: 14px; }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .topbar-brand { flex: 0 0 auto; }
   .topbar-brand img { width: 92px; height: auto; max-height: 46px; }

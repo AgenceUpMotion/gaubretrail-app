@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import Modal from '../../components/ui/Modal';
 import { Button, Icon } from '../organization/overview/Primitives';
-import { categories, duplicate, isIntersection, priorities, statuses } from './model.mjs';
+import { categories, duplicate, isIntersection, placeName, priorities, statuses } from './model.mjs';
 
 export const pointTone = item => item.priority==='Haute'?'high':item.priority==='Normale'?'normal':'low';
 const choices = list => list.map(value=>[value,value]);
@@ -21,6 +21,8 @@ export function Filters({filters,change,courses,filtered,subset,scope,setScope,d
       {children}
     </div>
     <div className="kp-review-filters">
+      <input type="search" aria-label="Rechercher une voie, un kilomètre ou un type de poste" placeholder="Rue, km, rond-point…" disabled={disabled}
+        value={filters.place || ''} onChange={e=>change({...filters,place:e.target.value})}/>
       {[['status','Tous les statuts',Object.entries(statuses),'Statuts'],['course','Tous les parcours',courseOptions,'Parcours'],
         ['category','Toutes les catégories',choices(categories),'Catégories'],['priority','Toutes les priorités',choices(priorities),'Priorités']].map(([key,title,options,label])=>
         <select key={key} aria-label={title} disabled={disabled} value={filters[key] || ''} onChange={e=>change({...filters,[key]:e.target.value})}>
@@ -55,6 +57,7 @@ export function PointList({visible,posts,busy,selected,setSelected,open,pending,
             onChange={()=>setSelected(checked?selected.filter(id=>id!==s.id):[...selected,s.id])}/>}
           <button type="button" ref={s.id===returnId ? last : null} disabled={busy} onClick={()=>open(s)}>
             <span><b className={'kp-point-index kp-point-'+pointTone(s)}>{i+1} · {s.type}</b>
+              {placeName(s) && <span className="kp-road-name">{placeName(s)}</span>}
               <small>{s.passages.map(p=>p.name+' · km '+p.km.toLocaleString('fr-FR',{maximumFractionDigits:2})).join(' / ')}</small>
               <small>{s.status==='pending'?'Priorité '+s.priority.toLowerCase():statuses[s.status]} · {s.required} bénévole{s.required>1?'s':''}</small>
               {conflict && <strong>Doublon possible · poste {conflict.number}</strong>}

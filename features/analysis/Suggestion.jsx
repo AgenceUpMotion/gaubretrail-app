@@ -3,7 +3,7 @@ import { formatClock } from '../../domain.js';
 import { shiftDate } from '../race/timeline.mjs';
 import Modal from '../../components/ui/Modal';
 import { Button, Icon, StatusBadge } from '../organization/overview/Primitives';
-import { checks, duplicate, isIntersection, statuses } from './model.mjs';
+import { checks, duplicate, statuses } from './model.mjs';
 
 function stamp(anchor,minutes) {
   const value=formatClock(minutes);
@@ -76,7 +76,7 @@ export function Suggestion({ draft, setDraft, posts, busy, onMove, onSave, onReo
           </div>}
         </div>
         <small className="kp-muted">{statuses[draft.status]} · Confiance {draft.confidence.toLowerCase()}
-          {isIntersection(draft) && ' · '+branches+' branches'}</small>
+          {branches>0 && !draft.evidence[0].junction && ' · '+branches+' branches'}</small>
         {existing && <p className="kp-plan-note"><b>{existing.id===draft.postId?'Poste créé':'Doublon possible à moins de 20 m'} · {existing.number} · {existing.name}</b></p>}
         {draft.relocated && <p className="kp-plan-note">Position modifiée. Les observations concernent le point initial. Revérifiez les créneaux et l’effectif.</p>}
         <Evidence draft={draft}/>

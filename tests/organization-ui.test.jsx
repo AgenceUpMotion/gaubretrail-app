@@ -5,12 +5,72 @@ import assert from 'node:assert/strict';
 import { cleanup, render, fireEvent, within, waitFor } from '@testing-library/react';
 import { PublicPortal } from '../features/portal/PublicPortal';
 import { Applications, Backups, Dashboard } from '../features/organization/Views';
+import { Briefing } from '../features/organization/Briefing';
 import { createStateStore } from '../lib/state-store.mjs';
 import { createStorage } from '../server/state-storage.mjs';
 import { createApi } from '../server/api.mjs';
 import { publicState } from '../server/public-state.mjs';
 import { hashPassword } from '../server/passwords.mjs';
 import { seedState } from './helpers.mjs';
+
+test('Convocations keeps private links with the right recipient and exports the selected message', async t => {
+  const state = seedState();
+  const edition = state.editions[0];
+  edition.date = '2027-03-06';
+  state.volunteers = ['Camille', 'Alex', 'Louise'].map((firstName, index) => ({
+    id: String(index), firstName, lastName: 'Martin', active: true, editionIds: [edition.id],
+  }));
+  state.posts = [{ id: 'post', editionId: edition.id, number: '12', name: 'Carrefour du Bois', postType: 'Signaleur' }];
+  state.assignments = state.volunteers.map(person => ({
+    id: person.id, editionId: edition.id, volunteerId: person.id, postId: 'post', date: edition.date,
+    start: '08:30', end: '11:45', ...(person.id === '2' && { status: 'proposed' }),
+  }));
+  const expires = Date.now() + 100000;
+  const token = 'a'.repeat(64);
+  const repo = { request: async (path, method, data) => {
+    if (path === 'volunteer-link?editionId=' + edition.id) return { links: [{ volunteerId: '1', expires }] };
+    assert.equal(path, 'volunteer-link');
+    assert.deepEqual(data, { volunteerId: '0', editionId: edition.id });
+    if (method === 'POST') return { token, expires };
+    assert.equal(method, 'DELETE');
+  } };
+  const files = [];
+  t.mock.method(URL, 'createObjectURL', blob => { files.push(blob); return 'blob:convocation'; });
+  t.mock.method(URL, 'revokeObjectURL', () => {});
+  t.mock.method(window.HTMLAnchorElement.prototype, 'click', () => {});
+  t.mock.method(window, 'confirm', () => true);
+  try {
+    const screen = render(<Briefing state={state} editionId={edition.id} repo={repo}/>);
+    await screen.findByText('Actif');
+    const metric = title => screen.getByText(title).closest('article').querySelector('strong').textContent;
+    assert.equal(metric('À convoquer'), '1');
+    assert.equal(metric('Réponses attendues'), '1');
+    assert.equal(screen.queryByText('Louise Martin'), null);
+    assert.ok(screen.getByText(/08h30 – 11h45 · Signaleur/));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Créer un lien privé' }));
+    await screen.findByText('Lien privé créé.');
+    assert.equal(metric('Liens préparés'), '2');
+    fireEvent.click(screen.getByRole('button', { name: 'Préparer la convocation de Alex Martin' }));
+    assert.equal(screen.queryByLabelText('Lien privé'), null);
+    fireEvent.click(screen.getByRole('button', { name: 'Préparer la convocation de Camille Martin' }));
+    assert.match(screen.getByLabelText('Lien privé').value, /#mission=a{64}$/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exporter la liste' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modèles de messages' }));
+    fireEvent.click(screen.getByRole('button', { name: /Rappel avant la course/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Télécharger le texte' }));
+    assert.match(await files[0].text(), /Camille Martin.*Signaleur.*Actif/);
+    assert.doesNotMatch(await files[0].text(), /Louise|#mission/);
+    assert.match(await files[1].text(), /Objet : .*Votre rendez-vous approche/);
+    assert.match(await files[1].text(), /#mission=a{64}/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Révoquer' }));
+    await screen.findByText('Liens révoqués.');
+    assert.equal(metric('Liens préparés'), '1');
+    assert.equal(screen.queryByLabelText('Lien privé'), null);
+  } finally { cleanup(); }
+});
 
 test('Candidatures separates requests from the validated team and counts missions by edition', async () => {
   const state = seedState();
