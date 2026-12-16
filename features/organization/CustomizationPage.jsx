@@ -6,7 +6,7 @@ import { terrainOptions } from '../../lib/terrain-options.mjs';
 import ActionIcon from '../../components/ui/ActionIcon';
 import { PageFeedback, usePageAction } from './PagePrimitives';
 
-const markers = [['depart','Départ'],['arrivee','Arrivée'],['kilometre','Borne km'],['benevole','Bénévole'],['ravito','Ravitaillement'],['secours','Secours'],['parking','Parking'],['camera','Photographe'],['wc','Toilettes'],['balisage','Balisage'],['danger','Danger'],['barriere','Barrière horaire'],['pc','PC course'],['incident','Incident']];
+import { pictograms as markers } from '../../map/pictograms.mjs';
 
 function TerrainSettings({ state, repo, api }) {
   const [values, setValues] = useState(state.settings?.terrainOptions || {}), action = usePageAction();

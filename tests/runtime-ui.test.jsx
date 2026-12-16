@@ -32,6 +32,7 @@ test('Customization saves branding and terrain options independently and updates
     await act(async () => document.querySelector('[data-nav="customization"]').click());
     const form = document.getElementById('customizationForm');
     assert.ok(form);
+    assert.equal(document.querySelectorAll('.reference-marker-gallery img').length, 27);
     fireEvent.input(form.elements.primaryColor, { target: { value: '#1255aa' } });
     fireEvent.input(form.elements.secondaryColor, { target: { value: '#ee6600' } });
     fireEvent.change(document.getElementById('customizationFile'), { target: { files: [new window.File(['logo'], 'logo.png', { type: 'image/png' })] } });
@@ -408,6 +409,17 @@ test('Course page saves timing points, opens a sheet and imports GPX and KML fil
       fireEvent.change(picker);
     };
     fireEvent.click(within(document.getElementById('orgPageActions')).getByRole('button', { name: 'Importer un parcours' }));
+    const count = state.courses.length;
+    for (const [name, xml, error] of [
+      ['routes.gpx', '<gpx><rte><rtept lat="47" lon="1"/></rte><rte><rtept lat="48" lon="2"/></rte></gpx>', /plusieurs segments/],
+      ['point.gpx', '<gpx><trkpt lat="0" lon="1"/><trkpt lat="0" lon="1"/></gpx>', /même endroit/],
+      ['altitude.kml', '<kml><LineString><coordinates>1,47,10,5 1,48,20</coordinates></LineString></kml>', /coordonnées invalides/],
+    ]) {
+      importFile(name, xml);
+      await waitFor(() => assert.match(document.getElementById('orgStatus').textContent, error));
+      assert.equal(state.courses.length, count);
+      fireEvent.click(within(document.getElementById('orgPageActions')).getByRole('button', { name: 'Importer un parcours' }));
+    }
     assert.equal(picker.accept, '.gpx,.kml');
     importFile('boucle.gpx', '<gpx><trk><trkseg><trkpt lat="47" lon="-1"><ele>20</ele></trkpt><trkpt lat="47.01" lon="-1"><ele>40</ele></trkpt></trkseg></trk></gpx>');
     await waitFor(() => assert.ok(within(document.querySelector('.reference-course-grid')).getByRole('heading', { name: 'boucle' })));

@@ -2,7 +2,8 @@ import { createPortal } from 'react-dom';
 import React, { useState, useRef } from 'react';
 import { createMapViews, LivePanel } from './components/mapViews';
 import ActionIcon from './components/ui/ActionIcon';
-import { kilometerFeatures, courseColor, traceSegments } from './map/kilometers.mjs';
+import { kilometerFeatures, courseColor, traceSegments, routeProfile, nearestProfileIndex } from './map/kilometers.mjs';
+import { pictograms } from './map/pictograms.mjs';
 import { applyTerrainOptions } from './map/terrain-controls.mjs';
 import { OVERVIEW_LABEL } from './lib/organization-pages.mjs';
 import { eventName } from './lib/event-name.mjs';
@@ -836,7 +837,7 @@ export async function initOrganization({
       </label>
     );
   }
-  function fieldView([key, title, type, required], r) {
+  function fieldView([key, title, type, required], r, collection) {
     const value = r[key] ?? (type === 'color' ? '#16875f' : '');
     const caption = title + (required ? ' *' : '');
     if (type === 'editions')
@@ -940,6 +941,15 @@ export async function initOrganization({
       );
     else if (type === 'checkbox') input = <input type="checkbox" name={key} defaultChecked={!!value} />;
     else if (type === 'textarea') input = <textarea name={key} rows="3" defaultValue={value} />;
+    else if (collection === 'mapElements' && key === 'kind')
+      input = (
+        <>
+          <input name={key} list="pointKinds" defaultValue={value} required={!!required} />
+          <datalist id="pointKinds">
+            {pictograms.map(([id, label]) => <option key={id} value={label} />)}
+          </datalist>
+        </>
+      );
     else if (type === 'duration')
       input = (
         <input
@@ -1443,7 +1453,7 @@ export async function initOrganization({
               ? 'Fiche commune aux éditions'
               : edition().name}
         </p>
-        <div className="org-form-grid">{forms[key].fields.map((f) => fieldView(f, r))}</div>
+        <div className="org-form-grid">{forms[key].fields.map((f) => fieldView(f, r, key))}</div>
         {forms[key].fields.some((f) => f[0] === 'lat') && (
           <button id="pickCoordinates" type="button" onClick={pickCoordinates}>
             Choisir sur la carte
@@ -2256,9 +2266,10 @@ export async function initOrganization({
                 .map((value) => value.split(',').map((part) => (part.trim() ? Number(part) : NaN)))
             : [];
         } else {
-          if (elements('trkseg').length > 1)
+          if (elements('trkseg').length > 1 || elements('trk').length > 1 ||
+              (!elements('trkpt').length && elements('rte').length > 1))
             throw Error(
-              'Ce GPX contient plusieurs segments. Exportez une trace continue pour ?viter des liaisons artificielles.',
+              'Ce GPX contient plusieurs segments ou itinéraires. Exportez une trace continue pour éviter des liaisons artificielles.',
             );
           const trackPoints = elements('trkpt');
           coords = (trackPoints.length ? trackPoints : elements('rtept')).map((point) => {
@@ -2272,12 +2283,13 @@ export async function initOrganization({
           coords.length < 2 ||
           coords.some(
             ([lng, lat, ...extra]) =>
-              !coordinates({ lng, lat }) || extra.some((value) => !Number.isFinite(value)),
+              !coordinates({ lng, lat }) || extra.length > 1 || extra.some((value) => !Number.isFinite(value)),
           )
         ) {
-          throw Error('Trace vide ou coordonn?es invalides.');
+          throw Error('Trace vide ou coordonnées invalides.');
         }
         const stats = profile(coords);
+        if (!stats.distance) throw Error('Les points de la trace sont tous au même endroit.');
         const geojson = {
           type: 'FeatureCollection',
           features: [
@@ -2298,7 +2310,7 @@ export async function initOrganization({
             const target = next.courses.find(
               (item) => item.id === course.id && item.editionId === targetEdition,
             );
-            if (!target) throw Error('Ce parcours n?est plus disponible.');
+            if (!target) throw Error('Ce parcours n’est plus disponible.');
             Object.assign(target, trace);
           } else {
             next.courses.push({ id: uid(), editionId: targetEdition, name, visible: true, ...trace });
@@ -2306,7 +2318,7 @@ export async function initOrganization({
         });
         if (course && dialog.querySelector('[data-course-details]')?.dataset.courseDetails === course.id)
           dialog.close();
-        status(`Trace ${file.name} import?e dans ${name}.`);
+        status(`Trace ${file.name} importée dans ${name}.`);
       } catch (error) {
         if (course && dialog.querySelector('[data-course-details]')?.dataset.courseDetails === course.id)
           dialog.close();
@@ -2320,7 +2332,8 @@ export async function initOrganization({
       const capturedEdition = editionId,
         geo = await getTrace(c);
       if (editionId !== capturedEdition) return;
-      let coords = traceCoords(geo);
+      let segments = traceSegments(geo);
+      const coords = segments.flat();
       profileBox.hidden = false;
       profileBox.style.setProperty('--course-color', courseColor(c));
       profileBox.setAttribute('role', 'region');
@@ -2351,13 +2364,13 @@ export async function initOrganization({
       }
       if (estimate) {
         const factor = Number(map.getTerrain?.()?.exaggeration) || 1;
-        coords = coords.map((c) => {
+        segments = segments.map((segment) => segment.map((c) => {
           if (Number.isFinite(c[2])) return c;
           const height = map.queryTerrainElevation(c.slice(0, 2));
           return Number.isFinite(height) ? [c[0], c[1], height / factor] : c;
-        });
+        }));
       }
-      const stats = profile(coords),
+      const stats = routeProfile(segments),
         values = stats.points.filter((p) => p.elevation !== null),
         all = values.length === coords.length;
       const timingAvailable =
@@ -2388,12 +2401,8 @@ export async function initOrganization({
         function hover(e) {
           const rect = e.currentTarget.getBoundingClientRect(),
             target = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * stats.distance;
-          update(
-            Math.max(
-              0,
-              stats.points.findIndex((p) => p.distance >= target),
-            ),
-          );
+          const next = nearestProfileIndex(stats.points, target);
+          if (next !== index) update(next);
         }
         const arrival = (field) => {
           const value = formatClock(runnerPassageAt(c, progress, field));
@@ -2422,6 +2431,7 @@ export async function initOrganization({
                 {estimate && <small className="profile-estimate">Altitudes estimées depuis le relief.</small>}
                 <svg
                   id="courseGraph"
+                  onPointerDown={hover}
                   onPointerMove={hover}
                   viewBox="0 0 600 100"
                   preserveAspectRatio="none"
@@ -2497,11 +2507,9 @@ export async function initOrganization({
           </>
         );
       }
+      profileMarker = new maplibregl.Marker({ color: '#ef7628' });
       function moveMarker(i) {
-        profileMarker?.remove();
-        profileMarker = new maplibregl.Marker({ color: '#ef7628' })
-          .setLngLat(stats.points[i].coordinate.slice(0, 2))
-          .addTo(map);
+        profileMarker.setLngLat(stats.points[i].coordinate.slice(0, 2));
       }
       paint(profileBox, <Profile />);
       visibility.set(c.id, true);
@@ -2513,9 +2521,10 @@ export async function initOrganization({
       map.fitBounds(bounds, {
         padding: { top: 100, bottom: 240, left: 50, right: 50 },
         maxZoom: 16,
-        pitch: 45,
+        pitch: byId('terrainToggle').checked ? 45 : 0,
       });
       moveMarker(0);
+      profileMarker.addTo(map);
     } catch (e) {
       status(e.message, true);
     }
@@ -2775,7 +2784,18 @@ export async function initOrganization({
       type: 'FeatureCollection',
       features:
         repo.admin && toggleEnabled('ownersToggle')
-          ? rows('parcels').map((p) => ({ type: 'Feature', properties: { id: p.id }, geometry: p.geometry }))
+          ? rows('parcels').map((p) => {
+              const status = ref('owners', p.ownerId)?.agreementStatus || 'to_contact';
+              return {
+                type: 'Feature',
+                properties: {
+                  id: p.id,
+                  color: { approved: '#91E0C3', pending: '#FCFE47', to_contact: '#FA65A5' }[status],
+                  label: [p.cadastralId || p.name, ownerAgreementLabels[status]].filter(Boolean).join(' · '),
+                },
+                geometry: p.geometry,
+              };
+            })
           : [],
     });
     if (!map.getLayer('org-parcels-fill')) {
@@ -2783,13 +2803,21 @@ export async function initOrganization({
         id: 'org-parcels-fill',
         type: 'fill',
         source: 'org-parcels',
-        paint: { 'fill-color': '#8b5bb7', 'fill-opacity': 0.18 },
+        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.4 },
       });
       map.addLayer({
         id: 'org-parcels-line',
         type: 'line',
         source: 'org-parcels',
-        paint: { 'line-color': '#6e3ea0', 'line-width': 2.4 },
+        paint: { 'line-color': '#151515', 'line-width': 2.4, 'line-dasharray': [3, 2] },
+      });
+      map.addLayer({
+        id: 'org-parcels-label',
+        type: 'symbol',
+        source: 'org-parcels',
+        minzoom: 14,
+        layout: { 'text-field': ['get', 'label'], 'text-size': 13, 'text-max-width': 16 },
+        paint: { 'text-color': '#151515', 'text-halo-color': '#FFF7E8', 'text-halo-width': 2 },
       });
       map.on('mouseenter', 'org-parcels-fill', () => (map.getCanvas().style.cursor = 'pointer'));
       map.on('mouseleave', 'org-parcels-fill', () => (map.getCanvas().style.cursor = ''));
@@ -2857,7 +2885,8 @@ export async function initOrganization({
             'icon-rotation-alignment': 'viewport',
             'icon-image': ['get', 'marker'],
             'icon-anchor': 'bottom',
-            'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.64, 16, 0.91],
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.75, 16, 1.25],
+            'icon-offset': [0, 2],
           },
         });
         routeLayers.push(outline, id, symbols, markers);

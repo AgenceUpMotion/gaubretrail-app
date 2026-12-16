@@ -178,7 +178,7 @@ export function mountFlight(map, library, org) {
     marker.setLngLat(pos.center);
     const delta = ((pos.bearing - (bearing ?? pos.bearing) + 540) % 360) - 180;
     bearing = bearing === null ? pos.bearing : bearing + delta * 0.075;
-    map.jumpTo({ center: pos.center, zoom: 15.1, pitch: 68, bearing });
+    map.jumpTo({ center: pos.center, zoom: 15.1, pitch: get('terrainToggle').checked ? 68 : 0, bearing });
   }
   function animate(now) {
     if (
@@ -203,7 +203,7 @@ export function mountFlight(map, library, org) {
       const p = track.sample((i / 120) * track.distance);
       sections.push(p.segment);
       const dem = p.elevation === null ? map.queryTerrainElevation(p.center) : null;
-      return p.elevation ?? (dem ? dem / (map.getTerrain()?.exaggeration || 1) : null);
+      return p.elevation ?? (Number.isFinite(dem) ? dem / (map.getTerrain()?.exaggeration || 1) : null);
     });
     let total = 0;
     estimates = points.map((height, i) => {
@@ -296,10 +296,6 @@ export function mountFlight(map, library, org) {
   function play() {
     if (frame) return stop();
     if (!track) return;
-    if (!get('terrainToggle').checked) {
-      get('terrainToggle').checked = true;
-      get('terrainToggle').dispatchEvent(new Event('change'));
-    }
     map.stop();
     if (km >= track.distance) km = 0;
     frame = requestAnimationFrame(animate);
