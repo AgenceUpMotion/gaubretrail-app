@@ -135,10 +135,12 @@ test('Terrain filters pending operations and calls the existing map operation co
 });
 
 test('Inventory uses the global stock and keeps export and print available after filtering', () => {
-  const screen=render(<InventoryPage state={fixture()}/>);
+  const screen=render(<InventoryPage state={fixture()} editionId={editionId}/>);
   try {
     fireEvent.change(screen.getByLabelText('Zone'),{target:{value:'Départ'}});
-    assert.match(screen.getByRole('table').textContent,/Table2/);
+    const stock = screen.getByRole('columnheader',{name:'Quantité nécessaire'}).closest('table');
+    assert.match(stock.textContent,/Table2/);
+    assert.ok(screen.getByRole('columnheader',{name:'Quantité prévue'}));
     assert.ok(screen.getByRole('button',{name:'Exporter CSV'}));
     assert.ok(screen.getByRole('button',{name:'Imprimer'}));
   } finally { cleanup(); }
@@ -234,7 +236,7 @@ test('Les ravitaillements affichent les besoins du calcul des consommables et re
     fireEvent.click(screen.getByRole('button',{name:'Calcul des consommables'}));
     assert.equal(destination,'supplies');
     screen.rerender(<TerrainPage state={state} editionId={editionId} api={api}/>);
-    fireEvent.click(screen.getByRole('button',{name:'Ravitaillements'}));
+    fireEvent.change(screen.getByLabelText('Type d’intervention'),{target:{value:'aid'}});
     fireEvent.click(screen.getByRole('button',{name:'Modifier Ravito forêt'}));
     assert.deepEqual(edited,['aidStations','aid']);
   } finally {cleanup()}

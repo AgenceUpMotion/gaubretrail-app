@@ -14,7 +14,7 @@ function client(db,env={}) {
   }),path.split('?')[0]);
 }
 
-test('A volunteer map requires a current valid assignment and sends only associated courses and its markers',async()=>{
+test('A volunteer map requires a current valid assignment and sends only associated courses and assigned markers, including standalone posts',async()=>{
   const state=seedState();
   const [summer,winter]=state.editions;
   const editionId=summer.id;
@@ -47,24 +47,29 @@ test('A volunteer map requires a current valid assignment and sends only associa
     assert.equal(response.headers.get('cache-control'),'no-store');
     const scope=await response.json();
     assert.deepEqual(scope.courses.map(course=>course.id),['course']);
-    assert.deepEqual(scope.posts.map(post=>post.id),['post']);
+    assert.deepEqual(scope.posts.map(post=>post.id),['post','unlinked']);
     assert.deepEqual(scope.courses[0].geojson.features[0].properties,{});
     assert.deepEqual(scope.courses[0].geojson.features[0].geometry.coordinates,[[1.01,45.01],[1.02,45.02]]);
 
     const proposed=structuredClone(state);
     proposed.assignments[0].status='proposed';
     db.save(proposed,1);
+    const standalone=await (await request(mapPath,{token})).json();
+    assert.deepEqual(standalone.courses,[]);
+    assert.deepEqual(standalone.posts.map(post=>post.id),['unlinked']);
+    proposed.assignments[1].status='proposed';
+    db.save(proposed,2);
     assert.equal((await request(mapPath,{token})).status,404);
     const unassigned={...state,assignments:[]};
-    db.save(unassigned,2);
+    db.save(unassigned,3);
     assert.equal((await (await request('my-mission',{token})).json()).status,'accepted');
     assert.equal((await request(mapPath,{token})).status,404);
     for (const [index,status] of ['pending','rejected'].entries()) {
       const person={...state.volunteers[0],participations:{[editionId]:{status}}};
-      db.save({...state,volunteers:[person]},3+index);
+      db.save({...state,volunteers:[person]},4+index);
       assert.equal((await request(mapPath,{token})).status,404);
     }
-    db.save(state,5);
+    db.save(state,6);
     assert.equal((await request(mapPath,{token})).status,200);
     db.revokeVolunteerLinks('person',editionId);
     assert.equal((await request(mapPath,{token})).status,403);
