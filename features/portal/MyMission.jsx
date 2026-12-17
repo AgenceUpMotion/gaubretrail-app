@@ -3,6 +3,7 @@ import {downloadMission,printMission} from '../missions/document.mjs';
 import {Header} from './PublicPortal';
 import {applyBranding} from '../../theme.js';
 import {terrainStates} from '../../lib/terrain-work.mjs';
+import {compressPhoto} from '../../lib/terrain-photo.mjs';
 
 const MissionMap=lazy(()=>import('./MissionMap.jsx'));
 const messages={
@@ -21,6 +22,14 @@ export default function MyMission({ repo }){
     finally{setBusy(false);}
   }
   useEffect(()=>{void load();},[]);
+  async function sendTerrainPhoto(task,slot,file){
+    if(!file||busy)return;
+    setBusy(true);setError('');
+    try {
+      const photo=await compressPhoto(file);
+      await load({terrainId:task.id,terrainKind:task.kind,photoSlot:slot,photo,revision:record.revision});
+    }catch(e){setError(e.message);setBusy(false);}
+  }
   const state=record?.state;
   useEffect(()=>{if(record)applyBranding(record.settings||record.state?.settings);},[record]);
   return <><Header settings={record?.settings || state?.settings}/><main className="club-setup trail-section mission-page">
@@ -41,7 +50,10 @@ export default function MyMission({ repo }){
         {t.note&&<p className="mission-terrain-note">{t.note}</p>}
         {t.agreementWarning&&<p className="mission-terrain-warning">Accord de passage à vérifier auprès de l’organisation avant intervention.</p>}
         {!!t.equipment.length&&<p>Matériel : {t.equipment.map(n=>n.name+' × '+n.quantity).join(' · ')}</p>}
-        {!!Object.keys(t.photos).length&&<div className="mission-terrain-photos">{Object.entries(t.photos).map(([k,v])=><figure key={k}><img src={v} alt={k==='before'?'Avant intervention':'Après intervention'}/><figcaption>{k==='before'?'Avant':'Après'}</figcaption></figure>)}</div>}
+        <details><summary>Photos avant / après</summary><div className="mission-terrain-photos">{[['before','Avant'],['after','Après']].map(([slot,title])=><figure key={slot}>
+          {t.photos[slot]&&<img src={t.photos[slot]} alt={title+' intervention'}/>}
+          <figcaption>{title}</figcaption><label>{t.photos[slot]?'Remplacer la photo':'Ajouter une photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';sendTerrainPhoto(t,slot,file);}}/></label>
+        </figure>)}</div></details>
         <div className="race-actions">
           {t.point&&<a href={'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(t.point[1]+','+t.point[0])} target="_blank" rel="noreferrer">Itinéraire ↗</a>}
           {t.next&&<button type="button" className="primary-button" disabled={busy} onClick={()=>{

@@ -7,8 +7,8 @@ import { nameOf } from './page-model.mjs';
 import { EmptyRow, PageFeedback, Select, Table, usePageAction } from './PagePrimitives';
 
 export function InventoryPage({ state, editionId, headingActions }) {
-  const terrain=terrainMaterialTotals(state,editionId);
   const [zone, setZone] = useState(''), [type, setType] = useState(''), items = inventory(state, null, zone, type);
+  const terrain=terrainMaterialTotals(state,editionId).filter(n=>!type||n.typeId===type);
   function csv() {
     const cell = value => '"' + String(value).replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
     downloadFile('materiel-global.csv', '\ufeff' + [['Périmètre','Zone','Matériel','Quantité'], ...items.map(item => ['Global',zone || 'Toutes',item.name,item.quantity]), ...terrain.map(item=>['Terrain · '+(state.editions.find(e=>e.id===editionId)?.name||''),'Interventions',item.name,item.quantity])].map(row => row.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');

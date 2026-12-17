@@ -99,7 +99,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   const [view,setView]=useState('map');
   const [assignee,setAssignee]=useState('');
   const [picker,setPicker]=useState(null), [draft,setDraft]=useState(null);
-  const [focus,setFocus]=useState(null), [layers,setLayers]=useState({posts:false,plots:true});
+  const [focus,setFocus]=useState(null), [layers,setLayers]=useState(()=>({posts:false,plots:state.parcels.some(p=>p.editionId===editionId&&p.geometry)}));
   const [hint,setHint]=useState(''), [feedback,setFeedback]=useState('');
   const mapRef=useRef(null), panel=useRef(null), list=useRef(null);
   const action=usePageAction();

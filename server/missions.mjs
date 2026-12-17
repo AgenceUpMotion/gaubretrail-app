@@ -55,9 +55,14 @@ export async function personalMission(db,token,data=null){
     const assigned=terrainRecords(state,editionId).find(({kind,item})=>kind===data.terrainKind&&item.id===data.terrainId&&item.terrainVolunteerId===volunteerId);
     if(!assigned || data.revision!==revision)throw new HttpError(409,'La mission terrain a changé. Actualisez votre fiche.');
     const {kind,item}=assigned;
-    const next=terrainNext(kind,item);
-    if(!next||data.status!==next)throw new HttpError(422,'État de mission terrain invalide.');
-    Object.assign(item,terrainPatch(kind,next));
+    if(Object.hasOwn(data,'photo')){
+      if(!['before','after'].includes(data.photoSlot)||!validTerrainPhoto(data.photo))throw new HttpError(422,'Photo terrain invalide.');
+      item.terrainPhotos={...item.terrainPhotos,[data.photoSlot]:data.photo};
+    }else{
+      const next=terrainNext(kind,item);
+      if(!next||data.status!==next)throw new HttpError(422,'État de mission terrain invalide.');
+      Object.assign(item,terrainPatch(kind,next));
+    }
     ({revision}=await db.save(state,revision,{id:'volunteer:'+person.id,name:person.firstName+' '+person.lastName},'terrain.reply'));
   }else if(data){
     const assignment=assignments.find(a=>a.id===data.assignmentId);

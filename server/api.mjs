@@ -106,7 +106,7 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         if(route==='my-mission/map')return json(await personalMap(db,key,url.searchParams.get('editionId'),traceForCourse));
         if(method==='GET')return json(await personalMission(db,key,null));
         await db.consumeRateLimit('reply:'+digest(key),20,60000);
-        const reply=await readJson(request,1024);
+        const reply=await readJson(request,106000);
         if(!reply || typeof reply!=='object' || Array.isArray(reply))throw new HttpError(422,'Réponse invalide.');
         return json(await personalMission(db,key,reply));
       }
