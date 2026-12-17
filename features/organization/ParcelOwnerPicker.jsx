@@ -3,7 +3,7 @@ import { label, normalize } from '../../domain.js';
 import { ownerFields } from './page-model.mjs';
 import { ownerForEdition, previousParcelContacts } from '../../lib/owner-followup.mjs';
 
-export default function ParcelOwnerPicker({ state, editionId, parcel }) {
+export default function ParcelOwnerPicker({ state, editionId, parcel, batch }) {
   const [selected, setSelected] = useState(parcel.ownerId || '');
   const [creating, setCreating] = useState(!state.owners.length);
   const [query, setQuery] = useState('');
@@ -33,7 +33,18 @@ export default function ParcelOwnerPicker({ state, editionId, parcel }) {
   const description = (o) => [label(o), o.phone || o.email].filter(Boolean).join(' · ');
   return (
     <section className="parcel-picker" aria-label="Association au propriétaire">
-      <h3>{parcel.cadastralId ? 'Parcelle ' + parcel.cadastralId : 'Parcelle dessinée'}</h3>
+      {batch ? (
+        <>
+          <h3>Un même contact pour toutes les parcelles</h3>
+          <div className="parcel-references">
+            {batch.map((p) => (
+              <span key={p.cadastralId}>{p.cadastralId}</span>
+            ))}
+          </div>
+        </>
+      ) : (
+        <h3>{parcel.cadastralId ? 'Parcelle ' + parcel.cadastralId : 'Parcelle dessinée'}</h3>
+      )}
       <p>Le cadastre fournit les limites de la parcelle. Les contacts proviennent de votre association.</p>
       {creating ? (
         <>
