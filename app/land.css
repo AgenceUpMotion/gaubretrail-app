@@ -679,3 +679,73 @@
   #orgDialog .parcel-contact button { width: 100%; }
   #orgDialog .parcel-form-section .org-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* One agreement palette for the map detail, the directory and parcel editor.
+   Matches the parcel fill colors in organization.jsx. */
+[data-owner-field='agreementStatus'][data-tone] {
+  --agreement-bg: #fa65a5;
+  --agreement-fg: #151515;
+}
+[data-owner-field='agreementStatus'][data-tone='pending'] {
+  --agreement-bg: #fcfe47;
+}
+[data-owner-field='agreementStatus'][data-tone='approved'] {
+  --agreement-bg: #91e0c3;
+}
+[data-owner-field='agreementStatus'][data-tone='refused'] {
+  --agreement-bg: #b4232d;
+  --agreement-fg: #fff;
+}
+#organization #orgContent .work-table select[data-owner-field='agreementStatus'][data-tone],
+#orgDialog .parcel-agreement select[data-owner-field='agreementStatus'][data-tone] {
+  background: var(--agreement-bg) !important;
+  color: var(--agreement-fg) !important;
+}
+.map-detail-panel .map-owner-agreement {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--agreement-bg);
+  color: var(--agreement-fg);
+  font-weight: 700;
+}
+.map-detail-panel .map-owner-agreement::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Stick the entire header as a single opaque row, not each cell independently.
+   Use separate borders to avoid sticky table border painting artefacts. */
+#organization #orgContent [data-react-feature='owners'] .work-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+#organization #orgContent [data-react-feature='owners'] .work-table thead th {
+  position: static;
+  background: var(--gt-card);
+  border-bottom: 1px solid var(--gt-line);
+}
+#organization #orgContent [data-react-feature='owners'] .work-table tbody td {
+  border-top: 0;
+}
+@container (min-width: 781px) {
+  #organization #orgContent [data-react-feature='owners'] .work-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--gt-card);
+    box-shadow: 0 1px 0 var(--gt-line);
+  }
+}
+@media print {
+  #organization #orgContent [data-react-feature='owners'] .work-table thead {
+    position: static;
+  }
+}
