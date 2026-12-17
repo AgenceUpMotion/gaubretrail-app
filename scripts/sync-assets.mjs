@@ -23,7 +23,7 @@ const assets = prepareDirectory('assets');
 const data = prepareDirectory('data');
 const workers = ['maplibre-gl-worker.mjs', 'maplibre-gl-shared.mjs'];
 const images = ['kelpost.svg', 'logo-gaubretrail.svg', 'mascotte-trail.webp', 'trail.svg', 'kelpost-favicon.svg', 'kelpost-logo.svg', 'kelpost-logo-sombre.svg'];
-const markers = [...pictograms.map(([name]) => name + '.svg'), 'kilometre-dynamique.svg'];
+const markers = [...pictograms.map(([name]) => name + '.svg'), 'kilometre-dynamique.svg', 'panneau-terrain.svg', 'debroussaillage.svg'];
 const markerDirectory=prepareDirectory('assets','kelpost-map');
 const postMarkers = Object.entries(POST_STATUS).map(([status, badge]) => [`post-${status}.svg`, badge]);
 
@@ -36,7 +36,7 @@ if (existsSync(legacyRoutes)) {
   rmdirSync(legacyRoutes);
 }
 
-for (const [directory, allowed] of [[publicRoot, ['assets', 'data', ...workers]], [assets, [...images,'kelpost-map']], [markerDirectory,[...markers, ...postMarkers.map(([file]) => file)]], [data, ['forms.json']]]) {
+for (const [directory, allowed] of [[publicRoot, ['assets', 'data', 'volunteer-sw.js', ...workers]], [assets, [...images,'kelpost-map']], [markerDirectory,[...markers, ...postMarkers.map(([file]) => file)]], [data, ['forms.json']]]) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (!allowed.includes(entry.name) || entry.isSymbolicLink()) throw Error(`Ressource non approuvée dans public : ${entry.name}`);
   }
@@ -58,4 +58,5 @@ for (const [file, { color, symbol }] of postMarkers) {
 copyFileSync(join(root, 'data', 'forms.json'), join(data, 'forms.json'));
 for (const file of workers) copyFileSync(join(root, 'node_modules', 'maplibre-gl', 'dist', file), join(publicRoot, file));
 
+copyFileSync(join(root,'assets','volunteer-sw.js'),join(publicRoot,'volunteer-sw.js'));
 console.log('Ressources Kelpost synchronisées pour Next.js.');
