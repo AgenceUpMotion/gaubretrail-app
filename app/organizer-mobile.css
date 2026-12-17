@@ -150,3 +150,42 @@
   #organization #orgContent .tf-form .tf-heading > button:only-of-type {flex-grow:1}
   #orgDialog .owner-edit-form .owner-edit-section-heading {flex-wrap:wrap;gap:8px}
 }
+
+@media (max-width: 760px) {
+  .kelpost-overview .kp-directory-table .kp-directory-selection { width: auto; }
+
+  /* Keep the column headers accessible while stacking each assignment. */
+  .kelpost-overview .kp-table:is([aria-label="Planning individuel"], [aria-label="Propositions"]) {
+    display: block;
+    min-width: 0;
+    width: 100%;
+
+    & thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    & tbody { display: block; }
+    & tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+      padding: 14px 0;
+      border-top: 1px solid var(--line);
+    }
+    & tbody td { padding: 0; border: 0; white-space: normal; text-align: left; }
+    & td button { min-height: 44px; width: 100%; }
+    &[aria-label="Propositions"] td:last-child::before { content: "Binôme : "; }
+  }
+}
+
+@media (max-width: 900px) {
+  .topbar-actions #managerButton {
+    white-space: normal;
+    line-height: 1.15;
+    padding-inline: 4px;
+    text-wrap: balance;
+  }
+}
