@@ -91,14 +91,14 @@ function RecentVolunteers({ volunteers, assignments, editionId, onNavigate }) {
 
 function TerrainPreparation({ operations = {}, aidStations, onNavigate }) {
   const items = [
-    ...(operations.signs || []).map(item => ({ item, icon: 'flag', status: 'Positionné', ready: true })),
+    ...(operations.signs || []).map(item => ({ item, icon: 'flag', status: item.done ? 'Prêt' : 'À préparer', ready: !!item.done })),
     ...(operations.brushZones || []).map(item => ({ item, icon: 'tree', status: item.done ? 'Terminé' : 'À faire', ready: item.done })),
     ...(operations.markingSections || []).map(item => ({
       item, icon: 'flag', status: terrainStatuses[item.status] || 'À baliser', ready: ['marked', 'unmarked'].includes(item.status),
     })),
     ...aidStations.map(item => ({
-      item, icon: 'water', status: item.start && item.end ? 'Horaires renseignés' : 'Horaires à préciser',
-      ready: Boolean(item.start && item.end), time: [item.start, item.end].filter(Boolean).join(' – '),
+      item, icon: 'water', status: item.done ? 'Prêt' : 'À préparer',
+      ready: !!item.done, time: [item.start, item.end].filter(Boolean).join(' – '),
     })),
   ];
   return <Card>

@@ -1,11 +1,11 @@
-import { label, normalize } from '../../domain.js';
+import { label, normalize, scoped } from '../../domain.js';
 
 export const globalCollections = ['editions', 'volunteers', 'owners', 'equipmentTypes', 'equipment', 'providerTypes', 'providers'];
 export const postTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement', 'Surveillance', 'Logistique', 'Animation', 'Photographie'];
 export const equipmentGroups = ['Sur site', 'Commissaire', 'Parcours', 'Ravitaillement'];
 export const ownerFields = {
   landRole: ['Statut', { owner: 'Propriétaire', operator: 'Exploitant' }, 'owner'],
-  agreementStatus: ['Accord', { to_contact: 'À contacter', pending: 'En attente de retour', approved: 'Validé' }, 'to_contact'],
+  agreementStatus: ['Accord', { to_contact: 'À contacter', pending: 'En attente', approved: 'Accord obtenu', refused: 'Refusé' }, 'to_contact'],
   thankedStatus: ['Remerciement', { todo: 'À faire', done: 'Fait' }, 'todo'],
 };
 export function inferPostType(post) {
@@ -24,4 +24,12 @@ export function volunteerInEdition(state, volunteer, editionId) {
   if (Array.isArray(volunteer.editionIds)) return volunteer.editionIds.includes(editionId);
   const editions = state.assignments.filter(item => item.volunteerId === volunteer.id).map(item => item.editionId);
   return !editions.length || editions.includes(editionId);
+}
+
+export function aidTeam(state, editionId, item) {
+  if (!item.postId) return '';
+  const people = scoped(state, 'assignments', editionId)
+    .filter(a => a.postId === item.postId)
+    .map(a => nameOf(state, 'volunteers', a.volunteerId));
+  return [...new Set(people)].join(', ');
 }

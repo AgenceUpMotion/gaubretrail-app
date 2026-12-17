@@ -24,7 +24,7 @@ import { organizationPages } from '../../lib/organization-pages.mjs';
 
 const views = { briefing:Briefing, flows:Feeds, clubs:Clubs, club:ClubSettings, users: Accounts, account: Account, backup: Backups, audit: Audit, roadbook: Roadbook, timeline: Timeline, raceControl: RaceControl, supplies: Supplies, logistics: Logistics, preparation: Preparation,
   posts: PostsPage, courses: CoursesPage, aidStations: FieldPage, mapElements: FieldPage, terrain: TerrainPage,
-  owners: RecordsPage, parcels: RecordsPage, equipment: RecordsPage, providerTypes: RecordsPage,
+  owners: RecordsPage, equipment: RecordsPage, providerTypes: RecordsPage,
   equipmentTypes: EquipmentPage, providers: ProvidersPage, editions: EditionsPage,
   customization: CustomizationPage, inventory: InventoryPage, messages: MessagesPage, live: LivePage,
 };

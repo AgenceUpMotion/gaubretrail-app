@@ -207,7 +207,7 @@ export function validate(s){
       if(r.landRole&&!['owner','operator'].includes(r.landRole))throw Error('Statut foncier invalide.');
       const checkFollowUp = details => {
         if(details.referentId)ref('volunteers',details.referentId);
-        if(details.agreementStatus&&!['to_contact','pending','approved'].includes(details.agreementStatus))throw Error('Statut d’accord propriétaire invalide.');
+        if(details.agreementStatus&&!['to_contact','pending','approved','refused'].includes(details.agreementStatus))throw Error('Statut d’accord propriétaire invalide.');
         if(details.thankedStatus&&!['todo','done'].includes(details.thankedStatus))throw Error('Statut de remerciement propriétaire invalide.');
       };
       checkFollowUp(r);

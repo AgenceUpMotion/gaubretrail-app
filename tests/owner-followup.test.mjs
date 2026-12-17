@@ -69,3 +69,14 @@ test('La référence cadastrale propose uniquement des contacts connus des autre
   assert.deepEqual(previousParcelContacts(state, '2026', 'DEF'), []);
   assert.deepEqual(previousParcelContacts(state, '2026', undefined), []);
 });
+
+test('Un refus de passage est propre à son édition', () => {
+  const state = seedState();
+  const [a,b] = state.editions.map(e=>e.id);
+  const owner = {id:'o',lastName:'Dupont'};
+  state.owners=[owner];
+  updateFollowUp(owner,a,{agreementStatus:'refused'});
+  assert.doesNotThrow(()=>validate(state));
+  assert.equal(ownerForEdition(owner,a).agreementStatus,'refused');
+  assert.equal(ownerForEdition(owner,b).agreementStatus,'to_contact');
+});

@@ -19,9 +19,9 @@ export function HeaderButton({ icon, primary, children, ...props }) {
 export function FilterBar({ options, value, onChange, label }) {
   return (
     <div className="work-filters" role="group" aria-label={label}>
-      {options.map(([id, text, count]) => (
+      {options.map(([id, text]) => (
         <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}>
-          {text} <b>{count}</b>
+          {text}
         </button>
       ))}
     </div>
@@ -48,5 +48,14 @@ export function EmptyList({ filtered, reset, children }) {
         children
       )}
     </div>
+  );
+}
+
+export function Notice({ icon = 'info', children }) {
+  return (
+    <aside className="work-notice">
+      <ActionIcon name={icon} />
+      {children}
+    </aside>
   );
 }

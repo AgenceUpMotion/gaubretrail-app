@@ -188,16 +188,18 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.ok(team.getByRole('button', { name: 'Ajouter un membre' }).closest('.kp-page-title'));
     const header = within(document.getElementById('orgPageActions'));
     await act(async () => nav.querySelector('[data-nav="owners"]').click());
-    assert.ok(header.getByRole('button', {name:'Ajouter un contact'}).classList.contains('primary-button'));
-    await act(async () => header.getByRole('button', {name:'Voir les parcelles'}).click());
-    assert.ok(header.getByRole('button', {name:'Choisir au cadastre'}));
-    assert.ok(header.getByRole('button', {name:'Dessiner une parcelle'}));
-    assert.equal(header.queryByRole('button', {name:'Ajouter un contact'}),null);
+    assert.ok(header.getByRole('button', {name:'Ajouter un propriétaire'}).classList.contains('primary-button'));
+    assert.ok(header.getByRole('button', {name:'Associer une parcelle'}));
+    assert.equal(nav.querySelector('[data-nav="parcels"]'),null);
     await act(async () => nav.querySelector('[data-nav="terrain"]').click());
-    for (const kind of ['Panneau','Débroussaillage','Balisage']) {
-      assert.ok(header.getByRole('button', {name:'Ajouter · '+kind}));
+    fireEvent.click(header.getByRole('button', {name:'Ajouter un élément'}));
+    for (const kind of ['Panneau','Ravitaillement','Débroussaillage','Balisage']) {
+      assert.ok(within(document.querySelector('.work-modal')).getByRole('button', {name:kind}));
     }
-    assert.equal(header.queryByRole('button', {name:'Choisir au cadastre'}),null);
+    fireEvent.click(within(document.querySelector('.work-modal')).getByRole('button',{name:'Fermer la fiche'}));
+    await act(async () => nav.querySelector('[data-nav="aidStations"]').click());
+    assert.ok(header.getByRole('button',{name:'Ajouter un ravito'}));
+    assert.ok(header.getByRole('button',{name:'Calcul des consommables'}));
     await act(async () => nav.querySelector('[data-nav="posts"]').click());
     assert.equal(document.getElementById('overview-sidebar'), nav);
     assert.equal(sections.scrollTop, 137);

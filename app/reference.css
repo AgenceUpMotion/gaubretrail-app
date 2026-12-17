@@ -488,11 +488,11 @@
   .reference-live-hero { display: grid; padding: 20px; }
   #organization #orgContent :is(.org-table-wrap, .reference-table-scroll) { overflow-x: auto; }
   #organization #orgContent :is(.org-table-wrap, .reference-table-scroll) table { display: table; min-width: 560px; }
-  #organization #orgContent table thead { display: table-header-group !important; }
-  #organization #orgContent table tbody { display: table-row-group !important; }
-  #organization #orgContent table tr { display: table-row !important; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-  #organization #orgContent table td, #organization #orgContent table td:first-child:not([colspan]) { display: table-cell !important; width: auto; max-width: none; padding: 12px !important; border-bottom: 1px solid var(--gt-line); border-radius: 0; background: var(--gt-card) !important; }
-  #organization #orgContent table td::before { display: none !important; }
-  #organization #orgContent table td.org-row-actions { width: 1%; white-space: nowrap; }
+  #organization #orgContent table:not(.work-table, .volunteer-table) thead { display: table-header-group !important; }
+  #organization #orgContent table:not(.work-table, .volunteer-table) tbody { display: table-row-group !important; }
+  #organization #orgContent table:not(.work-table, .volunteer-table) tr { display: table-row !important; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+  #organization #orgContent table:not(.work-table, .volunteer-table) td, #organization #orgContent table:not(.work-table, .volunteer-table) td:first-child:not([colspan]) { display: table-cell !important; width: auto; max-width: none; padding: 12px !important; border-bottom: 1px solid var(--gt-line); border-radius: 0; background: var(--gt-card) !important; }
+  #organization #orgContent table:not(.work-table, .volunteer-table) td::before { display: none !important; }
+  #organization #orgContent table:not(.work-table, .volunteer-table) td.org-row-actions { width: 1%; white-space: nowrap; }
   .reference-row-menu > summary { width: 44px; height: 44px; }
 }

@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { label, normalize, scoped } from '../../domain.js';
 import { exportContacts, prepareContactImport } from '../../contacts.js';
 import { downloadFile } from '../../lib/download.mjs';
+import { MetricCard } from './overview/Primitives';
 import Modal from '../../components/ui/Modal';
 import { ownerForEdition, updateFollowUp } from '../../lib/owner-followup.mjs';
 import { ownerFields } from './page-model.mjs';
 import { PageFeedback, Search, Select, Sort, usePageAction } from './PagePrimitives';
-import { FilterBar, EmptyList, RowButton, WorkActions, HeaderButton } from './WorkList';
+import { Notice, EmptyList, RowButton, WorkActions, HeaderButton } from './WorkList';
 
 function ContactTransfer({ state, api, action, editionId }) {
   const [preview, setPreview] = useState(null);
@@ -80,7 +81,8 @@ function ContactTransfer({ state, api, action, editionId }) {
 const agreement = (item) => item.agreementStatus || 'to_contact';
 const agreementOptions = Object.entries(ownerFields.agreementStatus[1]);
 
-export default function OwnersPage({ state, editionId, api, onNavigate, headingActions }) {
+export default function OwnersPage({ state, editionId, api, headingActions }) {
+  const [expanded, setExpanded] = useState(null);
   const [query, setQuery] = useState(''),
     [filter, setFilter] = useState(''),
     [sort, setSort] = useState('asc'),
@@ -115,29 +117,30 @@ export default function OwnersPage({ state, editionId, api, onNavigate, headingA
       .filter(Boolean)
       .join(', ');
   const contacts = new Map(state.owners.map((owner) => [owner.id, owner]));
-  const base = state.owners
-    .map((owner) => ownerForEdition(owner, editionId))
-    .filter((o) => {
-      const parcels = byOwner.get(o.id) || [];
-      if (
-        (scope === 'linked' && !parcels.length) ||
-        (scope === 'missing' && parcels.length) ||
-        (scope === 'unassigned' && o.referentId) ||
-        (scope === 'thanks' && o.thankedStatus === 'done')
-      )
-        return false;
-      const text = [
-        label(o),
-        o.lastName + ' ' + (o.firstName || ''),
-        o.email,
-        o.phone,
-        o.notes,
-        label(people.get(o.referentId)),
-        ...parcels.flatMap((p) => [p.name, p.cadastralId, p.kind, courseNames(p)]),
-        ...Array.from(reusable.get(o.id)?.values() || []).flatMap((p) => [p.name, p.cadastralId]),
-      ].join(' ');
-      return normalize(text).includes(normalize(query.trim()));
-    });
+  const owners = state.owners.map((owner) => ownerForEdition(owner, editionId));
+  const approved = owners.filter((o) => agreement(o) === 'approved').length;
+  const pending = owners.filter((o) => agreement(o) === 'pending').length;
+  const base = owners.filter((o) => {
+    const parcels = byOwner.get(o.id) || [];
+    if (
+      (scope === 'linked' && !parcels.length) ||
+      (scope === 'missing' && parcels.length) ||
+      (scope === 'unassigned' && o.referentId) ||
+      (scope === 'thanks' && o.thankedStatus === 'done')
+    )
+      return false;
+    const text = [
+      label(o),
+      o.lastName + ' ' + (o.firstName || ''),
+      o.email,
+      o.phone,
+      o.notes,
+      label(people.get(o.referentId)),
+      ...parcels.flatMap((p) => [p.name, p.cadastralId, p.kind, p.notes, courseNames(p)]),
+      ...Array.from(reusable.get(o.id)?.values() || []).flatMap((p) => [p.name, p.cadastralId]),
+    ].join(' ');
+    return normalize(text).includes(normalize(query.trim()));
+  });
   const rows = base
     .filter((o) => !filter || agreement(o) === filter)
     .sort(
@@ -154,7 +157,7 @@ export default function OwnersPage({ state, editionId, api, onNavigate, headingA
     if (!values && assigned && !members.includes(assigned)) options.push([assigned.id, label(assigned)]);
     return (
       <label>
-        <span>{title}</span>
+        {key !== 'agreementStatus' && <span>{title}</span>}
         <Select
           aria-label={title + ' de ' + label(o)}
           data-owner-id={o.id}
@@ -176,208 +179,303 @@ export default function OwnersPage({ state, editionId, api, onNavigate, headingA
       </label>
     );
   }
+
+  function remove(parcel) {
+    if (!confirm('Supprimer la parcelle « ' + parcel.name + ' » de cette édition ?')) return;
+    action.run(() =>
+      api.mutate((next) => {
+        next.parcels = next.parcels.filter((p) => p.id !== parcel.id);
+      }),
+    );
+  }
   return (
-    <section data-react-feature="owners" className="work-list">
+    <section data-react-feature="owners" className="work-list kelpost-overview">
       <WorkActions target={headingActions}>
-        <HeaderButton icon="layers" onClick={() => onNavigate('parcels')}>
-          Voir les parcelles
+        <HeaderButton icon="map" disabled={action.busy} onClick={() => action.run(() => api.pickParcel())}>
+          Associer une parcelle
         </HeaderButton>
         <HeaderButton icon="plus" primary id="orgAdd" onClick={() => api.edit('owners')}>
-          Ajouter un contact
+          Ajouter un propriétaire
         </HeaderButton>
       </WorkActions>
-      <div className="work-tools">
-        <p>
-          Annuaire commun à l’association · Accords et parcelles de l’édition <strong>{edition.name}</strong>
-        </p>
-        <details className="work-transfer">
-          <summary>Importer ou exporter les contacts</summary>
-          <ContactTransfer {...{ state, api, action, editionId }} />
-        </details>
+      <div className="work-metrics">
+        <MetricCard
+          title="Accords obtenus"
+          value={approved}
+          description="À conserver"
+          icon="shield"
+          color="mint"
+        />
+        <MetricCard title="En attente" value={pending} description="À relancer" icon="clock" color="yellow" />
+        <MetricCard
+          title="À contacter / refus"
+          value={owners.length - approved - pending}
+          description="À traiter"
+          icon="alert"
+          color="pink"
+        />
       </div>
       <PageFeedback action={action} />
-      <div className="work-panel">
+      <div className="kp-card work-directory">
         <div className="work-tools">
-          <Search placeholder="Nom, téléphone, parcelle, parcours…" value={query} onChange={setQuery} />
-          <Select
-            aria-label="Filtrer les contacts"
-            value={scope}
-            onChange={setScope}
-            options={[
-              ['', 'Tous les contacts'],
-              ['linked', 'Avec parcelle'],
-              ['missing', 'Sans parcelle'],
-              ['unassigned', 'Sans référent'],
-              ['thanks', 'À remercier'],
-            ]}
-          />
-          <Sort value={sort} onChange={setSort} />
-        </div>
-        <FilterBar
-          label="Accord de passage"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            ['', 'Tous', base.length],
-            ...agreementOptions.map(([id, text]) => [
-              id,
-              text,
-              base.filter((o) => agreement(o) === id).length,
-            ]),
-          ]}
-        />
-        {rows.map((o) => {
-          const parcels = byOwner.get(o.id) || [];
-          const contact = contacts.get(o.id);
-          const history = state.editions.filter((e) => e.id !== editionId && contact.editionDetails?.[e.id]);
-          const legacy =
-            contact.agreementStatus === 'approved' ||
-            contact.agreementStatus === 'pending' ||
-            contact.thankedStatus === 'done' ||
-            contact.referentId;
-          return (
-            <article className="work-entry" key={o.id}>
-              <div className="work-row">
-                <div className="work-title">
-                  <button className="work-name" data-edit={o.id} onClick={() => api.edit('owners', contact)}>
-                    {label(o)}
-                  </button>
-                  <small>
-                    {ownerFields.landRole[1][o.landRole || 'owner']} · {parcels.length} parcelle
-                    {parcels.length > 1 ? 's' : ''}
-                  </small>
-                  {o.phone && <a href={'tel:' + o.phone}>{o.phone}</a>}
-                  {o.email && <a href={'mailto:' + o.email}>{o.email}</a>}
-                </div>
-                {field(o, 'agreementStatus')}
-                {field(o, 'referentId')}
-                <RowButton
-                  icon="edit"
-                  label={'Modifier ' + label(o)}
-                  onClick={() => api.edit('owners', contact)}
+          <div className="work-title">
+            <h2>Parcelles et interlocuteurs</h2>
+            <small>Données réservées aux organisateurs · {edition.name}</small>
+          </div>
+          <Search placeholder="Nom, parcelle, parcours…" value={query} onChange={setQuery} />
+          <details className="work-transfer">
+            <summary>Filtres et import / export{(scope || filter) && ' •'}</summary>
+            <div className="work-extra">
+              <div className="work-tools">
+                <Select
+                  aria-label="Filtrer les accords"
+                  value={filter}
+                  onChange={setFilter}
+                  options={[['', 'Tous les accords'], ...agreementOptions]}
                 />
+                <Select
+                  aria-label="Filtrer les contacts"
+                  value={scope}
+                  onChange={setScope}
+                  options={[
+                    ['', 'Tous les contacts'],
+                    ['linked', 'Avec parcelle'],
+                    ['missing', 'Sans parcelle'],
+                    ['unassigned', 'Sans référent'],
+                    ['thanks', 'À remercier'],
+                  ]}
+                />
+                <Sort value={sort} onChange={setSort} />
               </div>
-              <details>
-                <summary>
-                  Parcelles et suivi de {label(o)}{' '}
-                  {legacy && !contact.editionDetails?.[editionId] && '· Ancien suivi à vérifier'}
-                </summary>
-                <div className="work-extra">
-                  <div className="work-tools">
-                    {field(o, 'landRole')}
-                    {field(o, 'thankedStatus')}
-                    <button onClick={() => action.run(() => api.pickParcel(o.id))}>
-                      Choisir au cadastre
-                    </button>
-                    <button onClick={() => action.run(() => api.drawParcel(o.id))}>
-                      Dessiner une parcelle
-                    </button>
-                  </div>
-                  {legacy && (
-                    <div className="work-tools">
-                      <p>
-                        Ancien suivi sans édition · {ownerFields.agreementStatus[1][agreement(contact)]} ·
-                        Remerciement {ownerFields.thankedStatus[1][contact.thankedStatus || 'todo']}{' '}
-                        {contact.referentId && '· ' + label(people.get(contact.referentId))}
-                      </p>
-                      {!contact.editionDetails?.[editionId] && (
-                        <button
-                          disabled={action.busy}
-                          onClick={() => {
-                            if (confirm('Confirmer que ce suivi concerne ' + edition.name + ' ?'))
-                              action.run(() =>
-                                api.mutate((next) =>
-                                  updateFollowUp(
-                                    next.owners.find((v) => v.id === o.id),
-                                    editionId,
-                                    contact,
-                                  ),
-                                ),
-                              );
-                          }}
-                        >
-                          Rattacher à cette édition
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {history.map((e) => {
-                    const previous = contact.editionDetails[e.id];
-                    return (
-                      <p key={e.id}>
-                        {e.name} · {ownerFields.agreementStatus[1][agreement(previous)]} · Remerciement{' '}
-                        {ownerFields.thankedStatus[1][previous.thankedStatus || 'todo']}{' '}
-                        {previous.referentId && '· ' + label(people.get(previous.referentId))}
-                      </p>
-                    );
-                  })}
-                  {o.notes && <p>{o.notes}</p>}
-                  {!parcels.length && <p>Aucune parcelle pour cette édition.</p>}
-                  {parcels.map((p) => (
-                    <div className="work-tools" key={p.id}>
-                      <div className="work-title">
-                        <strong>{p.name}</strong>
-                        <small>
-                          {[p.cadastralId !== p.name && p.cadastralId, p.kind, courseNames(p)]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </small>
-                      </div>
-                      {p.geometry && (
-                        <button onClick={() => action.run(() => api.map(p, 'parcels'))}>Carte</button>
-                      )}
-                      <button onClick={() => api.edit('parcels', p)}>Modifier la parcelle</button>
-                    </div>
-                  ))}
-                  {reusable.has(o.id) && (
-                    <details>
-                      <summary>Reprendre une parcelle d’une autre édition</summary>
-                      {Array.from(reusable.get(o.id).values()).map((p) => (
-                        <div key={p.id} className="work-tools">
-                          <p>
-                            {p.name} · {editionNames.get(p.editionId)}
-                          </p>
+
+              <ContactTransfer {...{ state, api, action, editionId }} />
+            </div>
+          </details>
+        </div>
+        <table className="work-table">
+          <thead>
+            <tr>
+              {['Lieu / parcelle', 'Contact', 'Parcours', 'Accord', 'Action'].map((t) => (
+                <th key={t} scope="col">
+                  {t}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((o) => {
+              const parcels = byOwner.get(o.id) || [];
+              const contact = contacts.get(o.id);
+              const history = state.editions.filter(
+                (e) => e.id !== editionId && contact.editionDetails?.[e.id],
+              );
+              const legacy =
+                agreement(contact) !== 'to_contact' || contact.thankedStatus === 'done' || contact.referentId;
+
+              const open = expanded === o.id;
+              const previous = !parcels.length && reusable.has(o.id);
+              return (
+                <React.Fragment key={o.id}>
+                  <tr>
+                    <td data-label="Lieu / parcelle">
+                      {parcels.map((p) => (
+                        <div key={p.id} className="work-title">
                           <button
-                            onClick={() =>
-                              api.edit('parcels', {
-                                name: p.name,
-                                ownerId: o.id,
-                                cadastralId: p.cadastralId,
-                                kind: p.kind,
-                                geometry: p.geometry,
-                                courseIds: [],
-                              })
-                            }
+                            className="work-name"
+                            data-edit={p.id}
+                            onClick={() => api.edit('parcels', p)}
                           >
-                            Reprendre et vérifier
+                            {p.name || p.cadastralId}
                           </button>
+                          <small>
+                            {[p.cadastralId !== p.name && p.cadastralId, p.notes || p.kind]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
                         </div>
                       ))}
-                    </details>
-                  )}
-                  <button
-                    className="work-remove"
-                    disabled={action.busy}
-                    onClick={() =>
-                      action.run(async () => {
-                        if (state.parcels.some((p) => p.ownerId === o.id))
-                          throw Error(
-                            'Réattribuez les parcelles de ce contact dans chaque édition avant de le supprimer.',
+                      {!parcels.length && (
+                        <span className="kp-muted">
+                          {previous ? 'Parcelle à reprendre' : 'Sans parcelle'}
+                        </span>
+                      )}
+                    </td>
+                    <td data-label="Contact">
+                      <div className="work-title">
+                        <button
+                          className="work-name"
+                          data-edit={o.id}
+                          onClick={() => api.edit('owners', contact)}
+                        >
+                          {label(o)}
+                        </button>
+                        {o.email && <a href={'mailto:' + o.email}>{o.email}</a>}
+                        {o.phone && <a href={'tel:' + o.phone}>{o.phone}</a>}
+                        {legacy && !contact.editionDetails?.[editionId] && (
+                          <small>Ancien suivi à vérifier</small>
+                        )}
+                      </div>
+                    </td>
+                    <td data-label="Parcours">
+                      {[...new Set(parcels.flatMap((p) => p.courseIds || []))]
+                        .map((id) => courses.get(id))
+                        .filter(Boolean)
+                        .join(' / ') || '—'}
+                    </td>
+                    <td data-label="Accord">{field(o, 'agreementStatus')}</td>
+                    <td data-label="Action">
+                      <div className="work-actions">
+                        <HeaderButton
+                          icon="edit"
+                          aria-label={'Modifier ' + label(o)}
+                          onClick={() => api.edit('owners', contact)}
+                        >
+                          Modifier
+                        </HeaderButton>
+                        <RowButton
+                          icon="layers"
+                          aria-expanded={open}
+                          aria-controls={'parcels-' + o.id}
+                          label={'Parcelles et suivi de ' + label(o)}
+                          onClick={() => setExpanded(open ? null : o.id)}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                  <tr id={'parcels-' + o.id} hidden={!open}>
+                    <td colSpan={5}>
+                      <div className="work-extra">
+                        <strong>
+                          {ownerFields.landRole[1][o.landRole || 'owner']} · {parcels.length} parcelle
+                          {parcels.length > 1 ? 's' : ''}
+                        </strong>
+                        <div className="work-tools">
+                          {field(o, 'referentId')}
+                          {field(o, 'landRole')}
+                          {field(o, 'thankedStatus')}
+                          <button onClick={() => action.run(() => api.pickParcel(o.id))}>
+                            Choisir au cadastre
+                          </button>
+                          <button onClick={() => action.run(() => api.drawParcel(o.id))}>
+                            Dessiner une parcelle
+                          </button>
+                        </div>
+                        {legacy && (
+                          <div className="work-tools">
+                            <p>
+                              Ancien suivi sans édition · {ownerFields.agreementStatus[1][agreement(contact)]}{' '}
+                              · Remerciement {ownerFields.thankedStatus[1][contact.thankedStatus || 'todo']}{' '}
+                              {contact.referentId && '· ' + label(people.get(contact.referentId))}
+                            </p>
+                            {!contact.editionDetails?.[editionId] && (
+                              <button
+                                disabled={action.busy}
+                                onClick={() => {
+                                  if (confirm('Confirmer que ce suivi concerne ' + edition.name + ' ?'))
+                                    action.run(() =>
+                                      api.mutate((next) =>
+                                        updateFollowUp(
+                                          next.owners.find((v) => v.id === o.id),
+                                          editionId,
+                                          contact,
+                                        ),
+                                      ),
+                                    );
+                                }}
+                              >
+                                Rattacher à cette édition
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {history.map((e) => {
+                          const previous = contact.editionDetails[e.id];
+                          return (
+                            <p key={e.id}>
+                              {e.name} · {ownerFields.agreementStatus[1][agreement(previous)]} · Remerciement{' '}
+                              {ownerFields.thankedStatus[1][previous.thankedStatus || 'todo']}{' '}
+                              {previous.referentId && '· ' + label(people.get(previous.referentId))}
+                            </p>
                           );
-                        if (confirm('Supprimer la fiche de ' + label(o) + ' pour toutes les éditions ?'))
-                          await api.mutate((next) => {
-                            next.owners = next.owners.filter((v) => v.id !== o.id);
-                          });
-                      })
-                    }
-                  >
-                    Supprimer le contact
-                  </button>
-                </div>
-              </details>
-            </article>
-          );
-        })}
+                        })}
+                        {o.notes && <p>{o.notes}</p>}
+                        {!parcels.length && <p>Aucune parcelle pour cette édition.</p>}
+                        {parcels.map((p) => (
+                          <div className="work-tools" key={p.id}>
+                            <div className="work-title">
+                              <strong>{p.name}</strong>
+                              <small>
+                                {[p.cadastralId !== p.name && p.cadastralId, p.kind, p.notes, courseNames(p)]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </small>
+                            </div>
+                            {p.geometry && (
+                              <button onClick={() => action.run(() => api.map(p, 'parcels'))}>Carte</button>
+                            )}
+                            <button onClick={() => api.edit('parcels', p)}>Modifier la parcelle</button>
+                            <RowButton
+                              icon="delete"
+                              label={'Supprimer ' + p.name}
+                              disabled={action.busy}
+                              onClick={() => remove(p)}
+                            />
+                          </div>
+                        ))}
+                        {reusable.has(o.id) && (
+                          <details>
+                            <summary>Reprendre une parcelle d’une autre édition</summary>
+                            {Array.from(reusable.get(o.id).values()).map((p) => (
+                              <div key={p.id} className="work-tools">
+                                <p>
+                                  {p.name} · {editionNames.get(p.editionId)}
+                                </p>
+                                <button
+                                  onClick={() =>
+                                    api.edit('parcels', {
+                                      name: p.name,
+                                      ownerId: o.id,
+                                      cadastralId: p.cadastralId,
+                                      kind: p.kind,
+                                      geometry: p.geometry,
+                                      courseIds: [],
+                                    })
+                                  }
+                                >
+                                  Reprendre et vérifier
+                                </button>
+                              </div>
+                            ))}
+                          </details>
+                        )}
+                        <button
+                          className="work-remove"
+                          disabled={action.busy}
+                          onClick={() =>
+                            action.run(async () => {
+                              if (state.parcels.some((p) => p.ownerId === o.id))
+                                throw Error(
+                                  'Réattribuez les parcelles de ce contact dans chaque édition avant de le supprimer.',
+                                );
+                              if (
+                                confirm('Supprimer la fiche de ' + label(o) + ' pour toutes les éditions ?')
+                              )
+                                await api.mutate((next) => {
+                                  next.owners = next.owners.filter((v) => v.id !== o.id);
+                                });
+                            })
+                          }
+                        >
+                          Supprimer le contact
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
         {!rows.length && (
           <EmptyList
             filtered={!!state.owners.length}
@@ -392,6 +490,10 @@ export default function OwnersPage({ state, editionId, api, onNavigate, headingA
           </EmptyList>
         )}
       </div>
+      <Notice icon="shield">
+        Un accord enregistré n’est pas une autorisation juridique vérifiée. Conservez les justificatifs et
+        vérifiez les démarches applicables à votre événement.
+      </Notice>
     </section>
   );
 }
