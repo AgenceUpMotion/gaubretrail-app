@@ -171,6 +171,10 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   const ownerForm = within(form());
   assert.ok(ownerForm.getByRole('heading', { name: 'Suivi de l’édition' }));
   assert.ok(ownerForm.getByRole('heading', { name: 'Identité et coordonnées' }));
+  assert.ok(ownerForm.getByRole('button', { name: 'Choisir au cadastre' }));
+  assert.ok(ownerForm.getByRole('button', { name: 'Dessiner une parcelle' }));
+  assert.equal(ownerForm.getAllByRole('button', { name: 'Modifier la parcelle' }).length, 2);
+  assert.equal(ui.queryByRole('button', { name: 'Parcelles et suivi de Martin' }), null);
   assert.equal(ownerForm.getByLabelText('Accord').value, 'pending');
   fireEvent.change(ownerForm.getByLabelText('Accord'), { target: { value: 'approved' } });
   assert.equal(ownerForm.getByLabelText('Accord').dataset.tone, 'approved');

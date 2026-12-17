@@ -833,3 +833,10 @@
   #orgDialog .owner-edit-section .org-form-grid { grid-template-columns: minmax(0, 1fr); }
   .owner-edit-actions button { flex: 1; }
 }
+
+/* Parcel actions now live inside the owner editor instead of the expandable table row. */
+.owner-edit-parcel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+#orgDialog .owner-edit-parcel-actions button { min-height: 36px; padding: 6px 9px; font-size: 12px; }
+#orgDialog .owner-edit-parcel-actions button svg { width: 15px; height: 15px; }
+#orgDialog .owner-edit-parcels li { align-items: flex-start; }
+#orgDialog .owner-edit-remove { color: #b4232d; border-color: #b4232d; }
