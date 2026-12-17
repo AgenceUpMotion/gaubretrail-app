@@ -110,8 +110,18 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.match(document.getElementById('parcelHint').textContent, /Martin/);
   await clickMap();
   assert.equal(form().elements.ownerId.value, repo.state.owners[0].id);
+  const accord = () => within(form()).getByLabelText('Accord de passage');
+  assert.equal(accord().value, 'to_contact');
+  fireEvent.change(accord(), { target: { value: 'pending' } });
   await act(async () => fireEvent.submit(form()));
   assert.equal(repo.state.parcels.length, 1);
+  assert.equal(repo.state.owners[0].editionDetails[app.getEdition().id].agreementStatus, 'pending');
+  await act(async () => {
+    document.getElementById('ownersToggle').checked = true;
+    fireEvent.change(document.getElementById('ownersToggle'));
+  });
+  const parcelFeatures = host.map.getSource('org-parcels').options.data.features;
+  assert.equal(parcelFeatures[0].properties.label, 'Martin\nEn attente');
   reference = null;
   checkMap();
   await clickMap();
@@ -156,6 +166,7 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.equal(form().elements.ownerId, undefined);
   fireEvent.click(within(form()).getByRole('button', { name: 'Choisir Martin · ' + current.name }));
   assert.equal(form().elements.ownerId.value, repo.state.owners[0].id);
+  assert.equal(accord().value, 'to_contact');
   await act(async () => fireEvent.submit(form()));
   assert.equal(repo.state.parcels.length, 3);
   assert.equal(repo.state.parcels[2].editionId, next.id);
