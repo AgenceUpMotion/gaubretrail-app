@@ -41,3 +41,8 @@
   .race-post header label { display: block; margin-top: 10px; }
   .race-attendance > select { flex: 1; min-width: 160px; }
 }
+
+.pc-volunteer-positions .mission-map-canvas {height:360px;min-height:260px;width:100%;border-radius:10px;overflow:hidden}
+.pc-position-row {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--gt-line)}
+.pc-position-row>div {display:grid;gap:4px;flex:1}
+.pc-position-row small {color:var(--gt-muted)}
