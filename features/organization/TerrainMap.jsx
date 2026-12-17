@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { coordinates } from '../../domain.js';
 import { loadBaseStyle } from '../../map/base-style.mjs';
-import { colors, isShape, titleOf, types, validPoint } from './terrain-model.mjs';
-import { Button, Icon } from './overview/Primitives';
+import { colors, isShape, titleOf, terrainIcon, validPoint } from './terrain-model.mjs';
+import { Button } from './overview/Primitives';
 
 const collection = features => ({ type:'FeatureCollection', features });
 const feature = (type,coordinates,properties) => ({type:'Feature',geometry:{type,coordinates},properties});
@@ -14,8 +14,8 @@ const layers = [
   ['routes','line',{'line-color':'#ffffff','line-width':6}],
   ['routes','line',{'line-color':color,'line-width':3.5}],
   ['areas','fill',{'fill-color':color,'fill-opacity':['case',['get','active'],0.48,0.24]}],
-  ['areas','line',{'line-color':color,'line-width':3}],
-  ['sections','line',{'line-color':'#ffffff','line-width':['case',['get','active'],12,8]}],
+  ['areas','line',{'line-color':'#151515','line-width':2,'line-dasharray':[3,2]}],
+  ['sections','line',{'line-color':'#151515','line-width':['case',['get','active'],11,7]}],
   ['sections','line',{'line-color':color,'line-width':['case',['get','active'],8,5]}],
   ['handles','circle',{'circle-radius':6,'circle-color':'#151515','circle-stroke-width':2,'circle-stroke-color':'white'}],
   ['posts','circle',{'circle-radius':5,'circle-color':'#3661ba','circle-stroke-color':'white','circle-stroke-width':2}],
@@ -66,9 +66,9 @@ function Pin({view,row,active,select,disabled}) {
   const name=titleOf(row.item);
   return createPortal(
     <button type="button" className="tf-pin" aria-label={'Localiser '+name} title={name}
-      style={{'--tone':colors[row.status]}} disabled={disabled} aria-pressed={active}
+      style={{'--tone':colors[row.status] || '#D8C8F2'}} disabled={disabled} aria-pressed={active}
       onClick={event=>{event.stopPropagation();select(row.key);}}>
-      <Icon name={types[row.kind][2]} small/>
+      <img src={terrainIcon(row.kind)} alt=""/>
     </button>,node);
 }
 

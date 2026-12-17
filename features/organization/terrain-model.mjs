@@ -10,10 +10,19 @@ export const types = {
   danger: ['Danger', 'Dangers', 'alert'],
   barrier: ['Barrière', 'Barrières', 'shield'],
 };
+export const terrainIcons = {
+  sign: 'panneau-terrain',
+  brush: 'debroussaillage',
+  marking: 'balisage',
+  aid: 'ravito',
+  danger: 'danger',
+  barrier: 'barriere',
+};
+export const terrainIcon = kind => '/assets/kelpost-map/' + terrainIcons[kind] + '.svg';
 export const operations = { sign: 'signs', brush: 'brushZones', marking: 'markingSections' };
 export const states = { todo: 'À faire', progress: 'En cours', done: 'Terminé' };
 export const stages = { to_mark: 'À baliser', progress: 'En cours', marked: 'Balisé', to_unmark: 'À débaliser', unmarked: 'Débalisé' };
-export const colors = { todo: '#cb353e', progress: '#c26509', done: '#087957', remove: '#626877' };
+export const colors = { todo: '#FA65A5', progress: '#FCFE47', done: '#91E0C3', remove: '#D8C8F2' };
 export const fmt = n => Number(n || 0).toLocaleString('fr-FR', {maximumFractionDigits:2});
 export const titleOf = item => item.label || item.name || 'Sans nom';
 export const dateOf = item => item.deadline || item.date || '';
