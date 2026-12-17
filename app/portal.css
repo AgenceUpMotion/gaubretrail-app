@@ -515,3 +515,31 @@ body.portal-view {
 #portal .volunteer-app :is(.dashboard-card,.race-actions) button{min-height:44px;white-space:normal}
 .volunteer-app :is(input[type=file],textarea){min-width:0;max-width:100%}
 .volunteer-app .mission-terrain-photos figure{min-width:0;overflow-wrap:anywhere}
+
+@media (max-width: 700px) {
+  #portal .organizer-story, #portal .public-hero .hero-pin {display:none!important}
+  #portal .organizer-entry {grid-template-rows:auto;align-content:start;padding-top:32px}
+  #portal .portal-field :is(input,select), #portal .volunteer-app textarea {font-size:16px}
+  #portal main.volunteer-app.club-setup {
+    box-sizing:border-box;width:100%;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);
+    gap:14px;padding:12px max(14px,env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+    background:transparent;border:none;border-radius:0;box-shadow:none;overflow-wrap:anywhere;
+  }
+  #portal .volunteer-app .mission-back {display:flex;align-items:center;min-height:44px;margin:0;font-size:14px}
+  #portal .volunteer-app .mission-heading {display:grid;gap:6px;padding:16px;box-shadow:none}
+  #portal .volunteer-app .mission-heading h1 {margin:0;font-size:clamp(23px,6vw,28px)}
+  #portal .volunteer-app .mission-heading p {margin:0;font-size:14px;line-height:1.4}
+  #portal .volunteer-app .dashboard-card {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:15px;margin:0;box-shadow:none;background:var(--gt-card)}
+  #portal .volunteer-app :is(.dashboard-card,.mission-terrain) p {margin:0;line-height:1.45}
+  #portal .volunteer-app :is(.volunteer-home,.volunteer-missions,.mission-terrain,.race-actions,.volunteer-location-actions) {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;margin:0}
+  #portal .volunteer-app button:not(.mission-map-canvas button) {min-width:0;min-height:46px;white-space:normal;line-height:1.3}
+  #portal .volunteer-app .volunteer-tabs {grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:6px max(4px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
+  #portal .volunteer-app .volunteer-tabs button {display:grid;justify-items:center;align-content:center;gap:4px;padding:6px 0;min-height:54px;font-size:clamp(11px,3.2vw,13px);white-space:nowrap;letter-spacing:0}
+  #portal .volunteer-app .volunteer-tabs button span {white-space:nowrap;overflow-wrap:normal}
+  #portal .volunteer-app textarea {display:block;margin-top:8px;scroll-margin-bottom:100px}
+}
+@media(max-width:700px){
+  #portal .mission-lookup .direction-button {width:100%;min-height:46px}
+  #portal .volunteer-app .mission-heading {scroll-margin-top:12px}
+  #portal .volunteer-app .dashboard-card h2 {font-size:20px}
+}

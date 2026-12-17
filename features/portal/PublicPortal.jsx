@@ -78,6 +78,8 @@ export function Join({ repo, editionId, onClose }) {
     if (busy) return;
     setError('');
     if (!validAvailability(draft.availabilitySlots)) {
+      const index = draft.availabilitySlots.findIndex(slot => !validAvailability([slot]));
+      event.currentTarget.querySelectorAll('.availability-card')[index]?.scrollIntoView?.({ block: 'center' });
       setError('Vérifiez les dates et horaires. Si un créneau se termine après minuit, indiquez sa date de fin.');
       return;
     }

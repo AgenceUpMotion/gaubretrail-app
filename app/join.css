@@ -92,3 +92,10 @@
 
 /* Keep the anti-spam field out of the visible form and its layout. */
 #portal .join-dialog #joinForm .honeypot{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;pointer-events:none;opacity:0}
+#portal .join-dialog #joinForm select {appearance:auto;white-space:nowrap;text-overflow:ellipsis;background-image:none}
+body.portal-view:has(.join-dialog[open]) {overflow:hidden}
+@media(max-width:700px) and (max-height:500px){
+  #portal .join-dialog>.modal-header {padding-block:4px}
+  #portal .join-dialog .join-footer {padding-block:5px max(5px,env(safe-area-inset-bottom))}
+  #portal .join-dialog #joinError {max-height:18dvh;overflow:auto}
+}

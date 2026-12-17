@@ -18,6 +18,11 @@ const messages={
 export default function MyMission({ repo }){
   const [record,setRecord]=useState(null), [error,setError]=useState(''), [busy,setBusy]=useState(false);
   const [tab,setTab]=useState('home'),[position,setPosition]=useState(null);
+  const previousTab=useRef(tab);
+  useEffect(()=>{
+    if(previousTab.current!==tab) document.querySelector('#portal .mission-heading')?.scrollIntoView?.({block:'start'});
+    previousTab.current=tab;
+  },[tab]);
   const [install,setInstall]=useState(null),[remembered,setRemembered]=useState(()=>repo.remembered?.()||false);
   const [notice,setNotice]=useState(''),[report,setReport]=useState(null),[reportText,setReportText]=useState(''),[reportLocation,setReportLocation]=useState(false);
   const [online,setOnline]=useState(()=>navigator.onLine);
@@ -139,11 +144,13 @@ export default function MyMission({ repo }){
       <nav className="volunteer-tabs" aria-label="Navigation bénévole">
         {[['home','Accueil','home'],['map','Carte','map'],['missions','Missions','mission'],['messages','Messages','message']].map(([id,title,icon])=><button type="button" key={id} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}><ActionIcon name={icon}/><span>{title}</span></button>)}
       </nav>
-      <section hidden={tab!=='home'&&tab!=='map'} className="volunteer-home">
+      <section hidden={tab!=='home'} className="volunteer-home">
         {tab==='home'&&<div className="dashboard-card volunteer-welcome">
           <h2>Mon espace terrain</h2><p>{(record.terrain?.length||0)+state.assignments.length} mission(s) attribuée(s)</p>
           <div className="race-actions"><button className="primary-button" onClick={()=>setTab('missions')}>Mes missions</button><button disabled={disabled} onClick={()=>{setReport('incident');setTab('messages');}}>Signaler un problème</button></div>
         </div>}
+      </section>
+      <VolunteerLocation repo={repo} enabled={!readOnly&&!!state} onPosition={setPosition} compact={tab!=='home'&&tab!=='map'}/>
         {tab==='home'&&<div className="dashboard-card volunteer-device-settings"><h2>Sur mon téléphone</h2>
           {!installed&&<button type="button" disabled={readOnly} onClick={installApp}>Installer Kelpost Bénévole</button>}
           {!remembered?<button type="button" disabled={readOnly} onClick={()=>{if(window.confirm('Conserver votre accès et vos missions sur cet appareil personnel ?'))remember();}}>Garder mes missions hors connexion</button>:<button type="button" onClick={()=>{repo.forget();setRemembered(false);setNotice('Copie hors connexion supprimée.');}}>Effacer la copie hors connexion</button>}
@@ -151,8 +158,6 @@ export default function MyMission({ repo }){
           {!notifications&&<button type="button" disabled={readOnly} onClick={enableNotifications}>Activer les alertes dans l’application</button>}
           {notifications&&<small>Alertes actives pendant l’ouverture de Kelpost.</small>}
         </div>}
-      </section>
-      <VolunteerLocation repo={repo} enabled={!readOnly&&!!state} onPosition={setPosition} compact={tab!=='home'&&tab!=='map'}/>
       {tab==='map'&&<section className="dashboard-card" aria-label="Carte de mes missions">
         {record.mapAvailable&&!readOnly?<Suspense fallback={<p role="status">Chargement de la carte…</p>}><MissionMap repo={repo} editionId={record.editionId} position={position}/></Suspense>:<p>Carte interactive indisponible. Les coordonnées restent accessibles dans vos missions.</p>}
         {position&&<p>Ma position : {position.lat.toFixed(5)}, {position.lng.toFixed(5)} · précision {Math.round(position.accuracy)} m</p>}
