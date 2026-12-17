@@ -687,6 +687,7 @@ export async function initOrganization({
       state,
       editionId,
       forms,
+      groups: navigationGroups(),
       api: pageApi(),
       headingActions,
       onSave: commit,

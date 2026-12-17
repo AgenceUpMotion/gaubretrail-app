@@ -8,6 +8,7 @@ import { label, normalize } from '../../domain.js';
 import { downloadFile } from '../../lib/download.mjs';
 import { editionMissionAssignments, participates } from '../../lib/participation.mjs';
 import { raceOperations } from '../../lib/race-state.mjs';
+import { terrainRecords, terrainNames } from '../../lib/terrain-work.mjs';
 import { communicationDateLabel, communicationTemplates, renderCommunication } from '../race/model.mjs';
 import { shiftDate } from '../race/timeline.mjs';
 import { useResource } from './useResource.mjs';
@@ -40,6 +41,12 @@ export function Briefing({ state, editionId, repo, headingActions }) {
   const { attendance } = raceOperations(state, editionId);
   const team = useMemo(() => {
     const assignmentsByPerson = new Map();
+    const terrainByPerson = new Map();
+    for(const {kind,item} of terrainRecords(state,editionId)){
+      if(!item.terrainVolunteerId)continue;
+      if(!terrainByPerson.has(item.terrainVolunteerId))terrainByPerson.set(item.terrainVolunteerId,[]);
+      terrainByPerson.get(item.terrainVolunteerId).push({kind,item});
+    }
     const posts = new Map(state.posts.filter(post => post.editionId === editionId).map(post => [post.id, post]));
     for (const assignment of editionMissionAssignments(state, editionId)) {
       if (!assignmentsByPerson.has(assignment.volunteerId)) assignmentsByPerson.set(assignment.volunteerId, []);
@@ -47,11 +54,12 @@ export function Briefing({ state, editionId, repo, headingActions }) {
     }
     return state.volunteers.filter(person => participates(person, editionId)).map(person => {
       const missions = assignmentsByPerson.get(person.id) || [];
-      const roles = [...new Set(missions.map(mission => posts.get(mission.postId).postType).filter(Boolean))].join(' · ');
-      return { person, missions, roles };
+      const terrain=terrainByPerson.get(person.id)||[];
+      const roles = [...new Set([...missions.map(mission => posts.get(mission.postId)?.postType),...terrain.map(t=>terrainNames[t.kind])].filter(Boolean))].join(' · ');
+      return { person, missions, terrain, roles, count:missions.length+terrain.length };
     });
   }, [state, editionId]);
-  const assigned = team.filter(row => row.missions.length);
+  const assigned = team.filter(row => row.count);
   const person = (team.find(row => row.person.id === selectedId) || assigned[0])?.person;
   const statuses = useResource(repo, team.length ? 'volunteer-link?' + new URLSearchParams({ editionId }) : null);
   const linksKnown = Boolean(statuses.value);
@@ -96,8 +104,8 @@ export function Briefing({ state, editionId, repo, headingActions }) {
   }
 
   function exportList() {
-    const rows = assigned.map(({ person, missions, roles }) => [
-      label(person), person.email, roles, missions.length, linkStatus(hasActiveLink(person.id), linksKnown || linkChanges.has(person.id)),
+    const rows = assigned.map(({ person, count, roles }) => [
+      label(person), person.email, roles, count, linkStatus(hasActiveLink(person.id), linksKnown || linkChanges.has(person.id)),
     ]);
     const csv = exportCSV([['Bénévole', 'E-mail', 'Rôles', 'Missions', 'Lien'], ...rows]);
     downloadFile(`convocations-${editionId}.csv`, csv, 'text/csv;charset=utf-8');
@@ -139,13 +147,13 @@ export function Briefing({ state, editionId, repo, headingActions }) {
         {assigned.length ? <div className="briefing-table">
           <table>
             <thead><tr><th scope="col">Bénévole</th><th scope="col">Mission(s)</th><th scope="col">Lien</th><th scope="col">Action</th></tr></thead>
-            <tbody>{assigned.map(({ person: member, missions, roles }) => {
+            <tbody>{assigned.map(({ person: member, count, roles }) => {
               const isSelected = member.id === person?.id;
               const isActive = hasActiveLink(member.id);
               const known = linksKnown || linkChanges.has(member.id);
               return <tr key={member.id}>
                 <td><b>{label(member)}</b><small>{roles || 'Bénévole'}</small></td>
-                <td>{missions.length}</td>
+                <td>{count}</td>
                 <td><span className={`reference-chip briefing-chip${isActive ? ' mint' : known ? ' briefing-chip-pending' : ''}`}>{linkStatus(isActive, known)}</span></td>
                 <td><Button icon="mail" disabled={busy} aria-label={`Préparer la convocation de ${label(member)}`}
                   aria-controls="briefing-preview" aria-pressed={isSelected} onClick={() => prepare(member.id)}>Préparer</Button></td>
@@ -158,8 +166,8 @@ export function Briefing({ state, editionId, repo, headingActions }) {
           <label>Rechercher par nom<input type="search" value={search} onChange={event => setSearch(event.target.value)}/></label>
           <label>Bénévole<select value="" disabled={busy} onChange={event => prepare(event.target.value)}>
             <option value="" disabled>Choisir une personne</option>
-            {team.filter(({ person }) => normalize(label(person)).includes(normalize(search))).map(({ person, missions }) =>
-              <option key={person.id} value={person.id}>{label(person)}{missions.length ? '' : ' · Sans mission'}</option>)}
+            {team.filter(({ person }) => normalize(label(person)).includes(normalize(search))).map(({ person, count }) =>
+              <option key={person.id} value={person.id}>{label(person)}{count ? '' : ' · Sans mission'}</option>)}
           </select></label>
         </details>}
       </section>
@@ -178,7 +186,7 @@ export function Briefing({ state, editionId, repo, headingActions }) {
             <ActionIcon name="lock"/>
             <span>{link ? <>Lien accessible jusqu’au {communicationDateLabel(new Date(access.expires).toISOString().slice(0, 10))}.</>
               : active ? 'Un lien est déjà actif. Créez un nouveau lien pour l’insérer dans ce message.'
-                : 'Le lien privé est valable 30 jours et permet de confirmer sa présence.'}</span>
+                : 'Le lien privé est valable 30 jours et donne accès aux postes et interventions terrain attribués.'}</span>
           </div>
           {link && <input className="briefing-link" aria-label="Lien privé" readOnly value={link} onFocus={event => event.target.select()}/>}
           {!needsLink && <div className="briefing-actions briefing-transfer">

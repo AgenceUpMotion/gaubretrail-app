@@ -38,6 +38,8 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
     CREATE TABLE IF NOT EXISTS daily_backups (day TEXT PRIMARY KEY, revision INTEGER NOT NULL, created_at INTEGER NOT NULL, payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS volunteer_links (token_hash TEXT PRIMARY KEY, volunteer_id TEXT NOT NULL, edition_id TEXT NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS volunteer_positions (token_hash TEXT PRIMARY KEY, volunteer_id TEXT NOT NULL, edition_id TEXT NOT NULL, expires INTEGER NOT NULL, payload TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS volunteer_positions_expiry ON volunteer_positions(expires);
     CREATE TABLE IF NOT EXISTS communications (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, volunteer_id TEXT NOT NULL, edition_id TEXT NOT NULL, email TEXT NOT NULL, status TEXT NOT NULL, scheduled_at INTEGER NOT NULL, created_at INTEGER NOT NULL, lease_id TEXT, lease_until INTEGER, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL, UNIQUE(campaign_id,volunteer_id));
   `);
   if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'user_id')) db.exec("ALTER TABLE sessions ADD COLUMN user_id TEXT NOT NULL DEFAULT 'primary'");
@@ -167,7 +169,18 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
       audit(actor,'access.created',[{id:volunteerId,label:'Lien bénévole créé'}]); return {token,expires};
     },
     volunteerLink(token) { if(!/^[a-f0-9]{64}$/.test(token||''))return null;const row=db.prepare('SELECT volunteer_id,edition_id,expires FROM volunteer_links WHERE token_hash=? AND expires>?').get(tokenHash(token),now());return row?{volunteerId:row.volunteer_id,editionId:row.edition_id,expires:row.expires}:null; },
-    revokeVolunteerLinks(volunteerId,editionId,actor) {db.prepare('DELETE FROM volunteer_links WHERE volunteer_id=? AND edition_id=?').run(volunteerId,editionId);audit(actor,'access.revoked',[{id:volunteerId,label:'Liens bénévoles révoqués'}]);},
+    saveVolunteerPosition(token,p) {
+      db.prepare('DELETE FROM volunteer_positions WHERE expires<=? OR token_hash NOT IN (SELECT token_hash FROM volunteer_links WHERE expires>?)').run(now(),now());
+      const hash=tokenHash(token);
+      if(!db.prepare('SELECT token_hash FROM volunteer_links WHERE token_hash=? AND expires>?').get(hash,now()))throw new HttpError(403,'Lien privé révoqué.');
+      db.prepare('INSERT OR REPLACE INTO volunteer_positions VALUES (?,?,?,?,?)').run(hash,p.volunteerId,p.editionId,p.expires,JSON.stringify(p));
+    },
+    clearVolunteerPosition(token){db.prepare('DELETE FROM volunteer_positions WHERE token_hash=?').run(tokenHash(token));},
+    listVolunteerPositions(editionId){
+      db.prepare('DELETE FROM volunteer_positions WHERE expires<=? OR token_hash NOT IN (SELECT token_hash FROM volunteer_links WHERE expires>?)').run(now(),now());
+      return db.prepare('SELECT p.payload FROM volunteer_positions p JOIN volunteer_links l ON l.token_hash=p.token_hash WHERE p.edition_id=? AND p.expires>? AND l.expires>?').all(editionId,now(),now()).map(r=>JSON.parse(r.payload));
+    },
+    revokeVolunteerLinks(volunteerId,editionId,actor) {db.prepare('DELETE FROM volunteer_positions WHERE volunteer_id=? AND edition_id=?').run(volunteerId,editionId);db.prepare('DELETE FROM volunteer_links WHERE volunteer_id=? AND edition_id=?').run(volunteerId,editionId);audit(actor,'access.revoked',[{id:volunteerId,label:'Liens bénévoles révoqués'}]);},
     listCommunications(editionId) {return db.prepare('SELECT * FROM communications WHERE edition_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1000').all().map(row=>({...JSON.parse(row.payload),id:row.id,volunteerId:row.volunteer_id,editionId:row.edition_id,email:row.email,status:row.status,scheduledAt:row.scheduled_at,attempts:row.attempts,lastError:row.last_error,leaseUntil:row.lease_until}));},
     enqueueCommunications(jobs,actor) {
       db.exec('BEGIN IMMEDIATE');try{

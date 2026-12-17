@@ -263,7 +263,7 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
     {selected && <Modal title={`Actions · ${volunteerName(selected.volunteer)}`} className="kp-form-drawer" onClose={() => setActionId(null)}>
       <div className="kp-directory-action-list">{rowActions(selected.volunteer, selected.assignments)}</div>
     </Modal>}
-    {editing && <VolunteerForm initial={editing} state={state} editionId={editionId} getSnapshot={repository.store.getSnapshot} onSave={save}
+    {editing && <VolunteerForm initial={editing} state={state} editionId={editionId} repository={repository} getSnapshot={repository.store.getSnapshot} onSave={save}
       onClose={() => setEditing(null)} organizationMember={organizationOnly} modalClassName="kp-form-drawer"/>}
     {exportOpen && <Modal title="Exporter l’annuaire" onClose={() => setExportOpen(false)}>
       <div className="org-form-actions">

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { editionMissionAssignments, participates } from '../lib/participation.mjs';
 import { updateRaceOperations,raceOperations } from '../lib/race-state.mjs';
 import { coordinates, publicData } from '../domain.js';
@@ -51,7 +52,20 @@ export async function personalMission(db,token,data=null){
     return {editionId,editionName:event.name,expires:access.expires,status:application.status,settings:publicData(state).settings};
   }
   const {person,event,assignments,posts}=missionScope(state,volunteerId,editionId);
-  if(data && Object.hasOwn(data,'terrainId')){
+  if(data && Object.hasOwn(data,'report')){
+    const input=data.report;
+    if(!input||!['incident','message'].includes(input.kind)||typeof input.text!=='string'||!input.text.trim()||input.text.length>2000)throw new HttpError(422,'Message invalide.');
+    if(data.revision!==revision)throw new HttpError(409,'La fiche a changé. Actualisez-la avant d’envoyer.');
+    const point=input.position==null?null:checkedPosition(input.position);
+    const at=new Date().toISOString(),name=[person.firstName,person.lastName].filter(Boolean).join(' ');
+    state=updateRaceOperations(state,editionId,ops=>ops.incidents.unshift({
+      id:randomUUID(),title:input.kind==='message'?'Message bénévole':'Signalement bénévole',
+      description:input.text.trim(),kind:'incident',severity:input.kind==='message'?'info':'warning',
+      status:'open',volunteerId,volunteerReportKind:input.kind,createdAt:at,updatedAt:at,createdBy:name,
+      history:[{at,by:name,status:'open'}],...(point?{position:point}:{}),
+    }));
+    ({revision}=await db.save(state,revision,{id:'volunteer:'+volunteerId,name},'volunteer.report'));
+  }else if(data && Object.hasOwn(data,'terrainId')){
     const assigned=terrainRecords(state,editionId).find(({kind,item})=>kind===data.terrainKind&&item.id===data.terrainId&&item.terrainVolunteerId===volunteerId);
     if(!assigned || data.revision!==revision)throw new HttpError(409,'La mission terrain a changé. Actualisez votre fiche.');
     const {kind,item}=assigned;
@@ -88,8 +102,9 @@ export async function personalMission(db,token,data=null){
   });
   const ops=raceOperations(state,editionId);
   const publicAssignments=assignments.map(a=>({...pick(a,['id','volunteerId','postId','editionId','date','start','end','endDate','instructions']),status:ops.attendance[a.id]?.status||'expected'}));
+  const ownMessages=ops.incidents.filter(i=>i.volunteerId===volunteerId&&i.volunteerReportKind).map(i=>pick(i,['id','description','volunteerReportKind','createdAt','status','volunteerReply']));
   return {editionId,editionName:event.name,volunteerId,revision,expires:access.expires,
-    status:assignments.length||terrain.length?'assigned':'accepted',terrain,mapAvailable:mappedCourses(state,editionId,posts).length>0,state:{
+    status:assignments.length||terrain.length?'assigned':'accepted',terrain,ownMessages,pcContact:pick(ops.pcContact,['name','phone']),mapAvailable:mappedCourses(state,editionId,posts).length>0||posts.some(coordinates)||terrain.some(t=>t.point),state:{
     settings:publicData(state).settings,
     volunteers:[pick(person,['id','firstName','lastName'])],
     editions:[pick(event,['id','name','date','site'])],
@@ -105,8 +120,10 @@ export async function personalMap(db,token,editionId,loadTrace){
   }
   const {state}=await db.read();
   const {posts}=missionScope(state,access.volunteerId,editionId);
-  const courses=mappedCourses(state,editionId,posts);
-  if(!courses.length)throw new HttpError(404,'Aucun parcours n’est disponible pour vos missions.');
+  const assignedTerrain=terrainRecords(state,editionId).filter(({item})=>item.terrainVolunteerId===access.volunteerId);
+  const ids=new Set(assignedTerrain.flatMap(({item})=>[item.courseId,...(item.courseIds||[])].filter(Boolean)));
+  const courses=[...new Map([...mappedCourses(state,editionId,posts),...state.courses.filter(c=>c.editionId===editionId&&ids.has(c.id)&&(c.geojson||c.source))].map(c=>[c.id,c])).values()];
+  const terrain=assignedTerrain.map(({kind,item})=>({id:item.id,name:item.name||item.label||'Intervention',kind,points:terrainPoints(kind,item).filter(p=>Array.isArray(p)&&coordinates({lng:p[0],lat:p[1]}))})).filter(t=>t.points.length);
   const traces=await Promise.all(courses.map(async course=>{
     try {
       const trace=await loadTrace(course);
@@ -120,8 +137,34 @@ export async function personalMap(db,token,editionId,loadTrace){
     }
   }));
   const available=traces.filter(Boolean);
-  if(!available.length)throw new HttpError(404,'Aucune trace n’est disponible pour vos missions.');
-  const availableIds=new Set(available.map(course=>course.id));
-  const markers=posts.filter(post=>coordinates(post) && post.courseIds?.some(id=>availableIds.has(id)));
-  return {courses:available,posts:markers.map(post=>pick(post,['id','name','number','lat','lng'])),expires:access.expires};
+  if(!available.length&&!terrain.length&&!posts.some(coordinates))throw new HttpError(404,'Aucune position disponible pour vos missions.');
+  return {courses:available,posts:posts.filter(coordinates).map(post=>pick(post,['id','name','number','lat','lng'])),terrain,expires:access.expires};
+}
+
+function checkedPosition(p){
+  if(!p||!coordinates(p)||!Number.isFinite(p.accuracy)||p.accuracy<0||p.accuracy>100000)throw new HttpError(422,'Position GPS invalide.');
+  return {lat:p.lat,lng:p.lng,accuracy:p.accuracy};
+}
+export async function personalPosition(db,token,input){
+  const access=await privateAccess(db,token);
+  if(access.volunteerId.startsWith(applicationLinkPrefix))throw new HttpError(403,'Lien de mission nécessaire.');
+  const {state}=await db.read();
+  if(input===null){await db.clearVolunteerPosition(token);return {ok:true};}
+  missionScope(state,access.volunteerId,access.editionId);
+  if(!['once','live'].includes(input?.mode))throw new HttpError(422,'Mode de partage invalide.');
+  const position=checkedPosition(input);
+  const at=Date.now(),expires=Math.min(access.expires,at+(input.mode==='once'?15*60000:120000));
+  await db.saveVolunteerPosition(token,{...position,volunteerId:access.volunteerId,editionId:access.editionId,mode:input.mode,at,expires});
+  return {ok:true,at,expires};
+}
+export async function coursePositions(db,editionId){
+  const {state}=await db.read();
+  if(!state.editions.some(e=>e.id===editionId))throw new HttpError(404,'Édition introuvable.');
+  const rows=await db.listVolunteerPositions(editionId),seen=new Set();
+  return rows.sort((a,b)=>b.at-a.at).flatMap(p=>{
+    const v=state.volunteers.find(v=>v.id===p.volunteerId);
+    if(!participates(v,editionId)||seen.has(p.volunteerId))return [];
+    seen.add(p.volunteerId);
+    return [{...pick(p,['lat','lng','accuracy','at','expires','mode','volunteerId']),name:[v.firstName,v.lastName].filter(Boolean).join(' ')}];
+  });
 }
