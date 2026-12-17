@@ -143,13 +143,16 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
       validateDraft(draft);
       const routeSuggestions=all.map(s=>s.id===draft.id ? {...draft,edited:true,status:status==='accepted'?'pending':status} : s);
       const next={...state,routeSuggestions};
-      if (status==='accepted') await save(acceptSuggestions(next,editionId,[draft.id]),'Poste créé. Il reste privé.');
-      else if (status==='rejected') {
-        // Use the filtered course order before removal. Wrap only if points remain.
-        const cursor=pending.findIndex(s=>s.id===draft.id);
-        const following=cursor>=0 && pending.length>1 ? pending[(cursor+1)%pending.length] : null;
+      if (status==='pending') return save(next,'Modifications enregistrées.',draft.id);
+
+      // Both decisions advance in filtered course order only after a successful save.
+      const cursor=pending.findIndex(s=>s.id===draft.id);
+      const following=cursor>=0 && pending.length>1 ? pending[(cursor+1)%pending.length] : null;
+      if (status==='accepted') {
+        await save(acceptSuggestions(next,editionId,[draft.id]),'Poste créé. Il reste privé.',following?.id);
+      } else {
         await save(next,following ? 'Point '+numbers.get(draft.id)+' refusé.' : 'Suggestion refusée.',following?.id);
-      } else await save(next,'Modifications enregistrées.',draft.id);
+      }
     });
   }
   function merge() {
