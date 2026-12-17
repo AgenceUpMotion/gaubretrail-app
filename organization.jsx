@@ -813,11 +813,22 @@ export async function initOrganization({
       operation: async (kind, id, action, changes) => {
         const collection = { sign: 'signs', brush: 'brushZones', marking: 'markingSections' }[kind];
         await mutate((next) => {
+          if (action === 'create' && collection) {
+            next.operations ??= {};
+            const data = (next.operations[editionId] ??= {});
+            const entries = (data[collection] ??= []);
+            if (entries.some((entry) => entry.id === id)) throw Error('Cette intervention existe déjà.');
+            entries.push({ ...changes, id });
+            return;
+          }
           const list = next.operations?.[editionId]?.[collection];
           const item = list?.find((entry) => entry.id === id);
           if (!item) throw Error('Cette intervention n’est plus disponible.');
           if (action === 'delete') list.splice(list.indexOf(item), 1);
-          else if (action === 'done' && kind === 'brush') item.done = !item.done;
+          else if (action === 'done' && kind === 'brush') {
+            item.done = !item.done;
+            item.inProgress = false;
+          }
           else if (action === 'edit') Object.assign(item, changes);
           else throw Error('Action terrain inconnue.');
         });
