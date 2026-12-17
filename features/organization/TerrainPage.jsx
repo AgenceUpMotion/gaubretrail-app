@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { normalize, scoped, uid } from '../../domain.js';
 import { Icon, Button } from './overview/Primitives';
 import { PageFeedback, Search, Select, usePageAction } from './PagePrimitives';
-import { EmptyList, RowButton, WorkActions, HeaderButton } from './WorkList';
+import { EmptyList, FilterBar, RowButton, WorkActions, HeaderButton } from './WorkList';
 import TerrainMap from './TerrainMap';
 import { TerrainEditor, drawHint, makeDraft, placePoint } from './TerrainEditor';
 import {
@@ -74,6 +74,8 @@ function Intervention({row,active,select,edit,remove,change,busy,showOnMap,cours
         onChange={event=>change(event.target.value)}>
         {Object.entries(kind==='marking'?stages:states).map(([id,label])=><option key={id} value={id}>{label}</option>)}
       </select>
+      {kind!=='marking' && <RowButton icon={status==='done'?'back':'check'} label={'Changer l’état de '+title}
+        disabled={busy} onClick={()=>change(status==='done'?'todo':'done',true)}/>}
       <RowButton icon="pin" label={'Localiser '+title} onClick={showOnMap} disabled={busy || !row.points.length}/>
       <RowButton icon="edit" label={'Modifier '+title} onClick={()=>edit()} disabled={busy}/>
       {kind==='aid' && <RowButton icon="map" label={'Positionner '+title} onClick={()=>edit(true)} disabled={busy}/>}
@@ -167,7 +169,6 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
     if (action.busy) return;
     setFeedback('');setHint('');
     if (!draft) {
-      if (!picker) return;
       setPicker({point,tolerance});
       if (smallScreen()) scrollTo(panel);
       return;
@@ -224,9 +225,10 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
       setFocus({key:kind+':'+id,points});
     }
   }
-  function change(row,value) {
+  function change(row,value,quick) {
     setFeedback('');
-    action.run(()=>persist(row.kind,row.item.id,'edit',statusPatch(row.kind,value)));
+    action.run(()=>row.kind==='brush' && quick && value==='done' ? api.operation('brush',row.item.id,'done')
+      :persist(row.kind,row.item.id,'edit',statusPatch(row.kind,value)));
   }
   function remove(row) {
     if (!window.confirm('Supprimer « '+titleOf(row.item)+' » ?')) return;
@@ -235,7 +237,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   }
   return <section className="work-list kelpost-overview tf-page" data-react-feature="terrain">
     <WorkActions target={headingActions}>
-      <HeaderButton primary icon="plus" disabled={editing || action.busy} onClick={showPicker}>Ajouter une intervention</HeaderButton>
+      <HeaderButton primary icon="plus" disabled={editing || action.busy} onClick={showPicker}>Ajouter un élément</HeaderButton>
     </WorkActions>
     {!editing && <>
       <div className="tf-summary" role="group" aria-label="Suivi des interventions">
@@ -254,11 +256,12 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
           {[['map','Carte et liste','map'],['list','Liste','layers']].map(([id,label,icon])=>
             <button type="button" key={id} aria-pressed={view===id} onClick={()=>setView(id)}><Icon name={icon} small/>{label}</button>)}
         </div>
-        <Select aria-label="Type d’intervention" value={type} onChange={id=>{setType(id);setFocus(null);}}
-          options={[[ '', 'Tous les types' ],...Object.entries(types).map(([id,labels])=>[id,labels[1]])]}/>
         <Select aria-label="Filtrer par parcours" value={course} onChange={id=>{setCourse(id);setFocus(null);}}
           options={[[ '', 'Tous les parcours' ],...courses.map(c=>[c.id,c.name])]}/>
         <span className="tf-count"><strong>{fmt(distance)} km</strong> à baliser · {unpositioned} à positionner</span>
+        <div className="tf-type-filters"><FilterBar label="Type d’intervention" value={type}
+          onChange={id=>{setType(id);setFocus(null);}}
+          options={[[ '', 'Tout' ],...Object.entries(types).map(([id,labels])=>[id,labels[1]])]}/></div>
       </div>
     </>}
     {feedback && <div className="tf-success" role="status">{feedback}</div>}
@@ -278,7 +281,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
           frameKey={routeId+':'+shownPaths.map(p=>p.course.id).join('/')} onSelect={select} onPlace={place}/>
         <div className="tf-map-foot">
           {hint ? <span role="alert">{hint}</span> : draft ? <strong>{drawHint(draft)}</strong> :
-            picker?.point?'Position repérée · choisissez un type':picker?'Choisissez un type, ou cliquez sur la carte pour préparer son emplacement.':'Sélectionnez une intervention pour la localiser. Pour créer, utilisez Ajouter une intervention.'}
+            picker?.point?'Position repérée · choisissez un type':picker?'Choisissez un type, ou cliquez sur la carte pour préparer son emplacement.':'Cliquez sur la carte pour ajouter un élément ou sélectionnez une intervention.'}
           {loading && <span>Chargement des tracés…</span>}
           {!!failed.length && <span role="alert">Tracé indisponible · {failed.join(', ')}</span>}
           {shownPaths.length>0 && <div className="tf-legend">{shownPaths.map(({course:c})=>
@@ -290,7 +293,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
           <div className="tf-heading"><h2>Ajouter une intervention</h2><button onClick={close}>Annuler</button></div>
           <p className="tf-help">1. Choisissez le type. 2. Positionnez sur la carte. 3. Enregistrez.</p>
           <div className="tf-choices">{Object.entries(types).map(([kind,[name]])=>
-            <button type="button" key={kind} disabled={loading && kind==='marking'} onClick={()=>start(kind)}>
+            <button type="button" key={kind} aria-label={name} disabled={loading && kind==='marking'} onClick={()=>start(kind)}>
               <img src={terrainIcon(kind)} alt="" className="tf-type-icon"/>
               <span><strong>{name}</strong><small>{typeHints[kind]}</small></span><Icon name="chevron" small/>
             </button>)}</div>
@@ -307,7 +310,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
           </div>
           <div ref={list} className="tf-list">
             {rows.map(row=><Intervention key={row.key} row={row} busy={action.busy} active={row.key===selected?.key}
-              select={()=>view==='list'?start(row.kind,row):select(row.key,true)} change={value=>change(row,value)}
+              select={()=>view==='list'?(row.kind==='aid'?api.edit('aidStations',row.item):start(row.kind,row)):select(row.key,true)} change={(value,quick)=>change(row,value,quick)}
               courseNames={courses.filter(c=>row.item.courseId===c.id || row.item.courseIds?.includes(c.id)).map(c=>c.name).join(' · ')}
               showOnMap={()=>locate(row)}
               edit={position=>row.kind==='aid' && position!==true ? api.edit('aidStations',row.item) : start(row.kind,row)}

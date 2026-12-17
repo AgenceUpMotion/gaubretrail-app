@@ -293,3 +293,6 @@
   .tf-page .tf-toolbar > select { flex:1 1 45%; min-width:0; }
   .tf-page .tf-fields { grid-template-columns:minmax(0,1fr); }
 }
+
+.tf-page .tf-type-filters { flex-basis:100%; min-width:0; }
+.tf-page .tf-type-filters .work-filters { width:100%; }

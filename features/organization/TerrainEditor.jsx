@@ -110,6 +110,6 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
     </fieldset>
     {error && <p role="alert" className="org-error">{error}</p>}
     {!validGeometry && <p className="tf-help">Indiquez un emplacement valide pour enregistrer.</p>}
-    <button className="primary-button tf-save" disabled={busy || !validGeometry}>{busy?'Enregistrement…':'Enregistrer'}</button>
+    <button className="primary-button tf-save" disabled={busy}>{busy?'Enregistrement…':'Enregistrer'}</button>
   </form>;
 }
