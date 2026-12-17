@@ -101,3 +101,52 @@
     overflow:visible;
   }
 }
+
+/* The map and the editor share the available width on some tablets. */
+@media (max-width:850px) {
+  #organization #orgContent .tf-form .tf-heading {
+    flex-wrap:wrap;
+    gap:10px;
+  }
+  #organization #orgContent .tf-form .tf-editor-title {flex:1 1 175px}
+  #organization #orgContent .tf-form .tf-heading > button {
+    flex:none;
+    margin-inline-start:auto;
+    white-space:nowrap;
+    min-height:44px;
+  }
+  #organization #orgContent :is(.tf-form,.aid-editor) :is(summary,.aid-course,.aid-checkbox,.tf-linked label) {
+    min-height:44px;
+    align-content:center;
+  }
+  #organization #orgContent :is(.tf-form,.aid-editor) button {
+    min-height:44px;
+    max-width:100%;
+    white-space:normal;
+    line-height:1.35;
+  }
+  #organization #orgContent .tf-form :is(.tf-photo-grid,.tf-form-section,.tf-location,.tf-linked),
+  #organization #orgContent .aid-editor :is(.aid-fields,.aid-detail-fields,.aid-courses) {
+    min-width:0;
+    grid-template-columns:minmax(0,1fr);
+  }
+  #organization #orgContent .tf-form .tf-photo-grid input[type=file] {
+    padding-inline:4px;
+    font-size:14px;
+  }
+  #organization #orgContent .tf-form .tf-location strong {flex:1 1 120px}
+  #orgDialog .owner-edit-form .owner-edit-edition {
+    max-width:100%;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+}
+@media (max-width:500px) {
+  #organization #orgContent .aid-editor .aid-name-row {grid-template-columns:minmax(0,1fr)}
+  #organization #orgContent .aid-editor .aid-name-row label:first-child {max-width:9rem}
+  #organization #orgContent .aid-editor .aid-position {flex-wrap:wrap}
+  #organization #orgContent .aid-editor .aid-position > div {flex:1 1 145px}
+  #organization #orgContent .aid-editor .aid-position button {margin-inline-start:auto}
+  #organization #orgContent .tf-form .tf-heading > button:only-of-type {flex-grow:1}
+  #orgDialog .owner-edit-form .owner-edit-section-heading {flex-wrap:wrap;gap:8px}
+}
