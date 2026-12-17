@@ -1,5 +1,4 @@
 .kelpost-overview .kp-applications {
-  --heading: var(--body);
   overflow-wrap: anywhere;
 }
 .kp-applications .kp-page-title h1, .kp-applications .kp-app-section > header h2 { letter-spacing: -.045em; }

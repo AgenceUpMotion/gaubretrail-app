@@ -1,4 +1,4 @@
-.kelpost-overview .kp-planning { --heading: var(--body); overflow-wrap: anywhere; }
+.kelpost-overview .kp-planning { overflow-wrap: anywhere; }
 .kp-planning .kp-page-title h1, .kp-planning h2 { letter-spacing: -.045em; }
 .kp-plan-hero { border: 1.5px solid var(--ink); background: var(--pink); color: var(--ink); padding: 24px 26px; border-radius: 15px; box-shadow: 4px 4px 0 var(--ink); margin-bottom: 20px; }
 .kp-plan-hero.kp-mint { background: var(--mint); }
