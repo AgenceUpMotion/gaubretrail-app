@@ -114,11 +114,9 @@ export function ensureOperationalLayers(map) {
     paint: { 'text-color': '#151515', 'text-halo-color': '#fff7e8', 'text-halo-width': 1.5 },
   });
   addLayer(map, { id: 'gt-aid-station-icons', type: 'symbol', source: 'gt-aid-stations', minzoom: 9, layout: { ...iconLayout, 'icon-image': iconId('ravito') } });
-  addLayer(map, { id: 'gt-photographers', type: 'circle', source: 'gt-photographers', minzoom: 11, paint: { 'circle-color': '#6e3ea0', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 11, 15, 14], 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
   addLayer(map, { id: 'gt-photographer-icons', type: 'symbol', source: 'gt-photographers', minzoom: 11, layout: { ...iconLayout, 'icon-image': iconId('camera') } });
   addLayer(map, { id: 'gt-point-areas-fill', type: 'fill', source: 'gt-point-areas', minzoom: 9, paint: { 'fill-color': '#6e3ea0', 'fill-opacity': .14 } });
   addLayer(map, { id: 'gt-point-areas-outline', type: 'line', source: 'gt-point-areas', minzoom: 9, paint: { 'line-color': '#6e3ea0', 'line-width': 2.5, 'line-opacity': .82 } });
-  addLayer(map, { id: 'gt-points', type: 'circle', source: 'gt-points', minzoom: 11, paint: { 'circle-color': '#4b5563', 'circle-radius': 6, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   addLayer(map, { id: 'gt-point-icons', type: 'symbol', source: 'gt-points', minzoom: 11, layout: { ...iconLayout, 'icon-image':['get','marker'] } });
 }
 
