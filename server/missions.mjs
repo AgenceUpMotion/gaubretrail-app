@@ -163,7 +163,7 @@ export async function coursePositions(db,editionId){
   const rows=await db.listVolunteerPositions(editionId),seen=new Set();
   return rows.sort((a,b)=>b.at-a.at).flatMap(p=>{
     const v=state.volunteers.find(v=>v.id===p.volunteerId);
-    if(!participates(v,editionId)||seen.has(p.volunteerId))return [];
+    if(p.expires<=Date.now()||!participates(v,editionId)||seen.has(p.volunteerId))return [];
     seen.add(p.volunteerId);
     return [{...pick(p,['lat','lng','accuracy','at','expires','mode','volunteerId']),name:[v.firstName,v.lastName].filter(Boolean).join(' ')}];
   });

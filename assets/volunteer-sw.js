@@ -1,5 +1,5 @@
 // Cache only public application shell and static resources. Never cache API responses.
-const CACHE='kelpost-volunteer-v1',ENTRY='/?benevole=1';
+const CACHE='kelpost-volunteer-v2',ENTRY='/?benevole=1';
 const safe=url=>url.origin===self.location.origin&&(url.pathname.startsWith('/_next/static/')||url.pathname.startsWith('/assets/')||url.pathname.startsWith('/benevole-icon/')||url.pathname==='/manifest.webmanifest');
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('kelpost-volunteer-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
@@ -23,5 +23,5 @@ self.addEventListener('fetch',event=>{
    event.respondWith(fetch(req).catch(async()=>await caches.match(ENTRY)||new Response('Kelpost : ouvrez votre lien une première fois avec une connexion.',{status:503,headers:{'Content-Type':'text/plain;charset=utf-8'}})));return;
  }
  if(!safe(url))return;
- event.respondWith((async()=>{const cache=await caches.open(CACHE);const saved=await cache.match(req);if(saved)return saved;const response=await fetch(req);if(response.ok&&response.type==='basic')await cache.put(req,response.clone());return response;})());
+ event.respondWith((async()=>{const cache=await caches.open(CACHE);const saved=await cache.match(req);if(saved&&url.pathname.startsWith('/_next/static/'))return saved;try{const response=await fetch(req);if(response.ok&&response.type==='basic')await cache.put(req,response.clone());return response;}catch(error){if(saved)return saved;throw error;}})());
 });

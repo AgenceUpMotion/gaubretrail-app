@@ -117,6 +117,10 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         return json(await personalMission(db,key,reply));
       }
       if (!user) throw new HttpError(401, 'Connexion administrateur nécessaire.');
+      // Organizer mutations require a write role, regardless of UI visibility.
+      if (!['GET','HEAD'].includes(method)&&!['logout','account'].includes(route)&&!['admin','organizer'].includes(user.role)) {
+        throw new HttpError(403,'Accès en lecture seule.');
+      }
       if(route==='volunteer-positions' && method==='GET'){
         if(!['admin','organizer'].includes(user.role))throw new HttpError(403,'Accès organisateur nécessaire.');
         return json({positions:await coursePositions(db,url.searchParams.get('editionId'))});

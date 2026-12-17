@@ -1,21 +1,24 @@
-import React,{lazy,Suspense,useEffect,useState} from 'react';
+import React,{lazy,Suspense,useEffect,useMemo,useState} from 'react';
 const PositionMap=lazy(()=>import('../portal/MissionMap.jsx').then(m=>({default:m.MapCanvas})));
 export default function VolunteerPositions({repo,editionId}){
  const [rows,setRows]=useState([]),[error,setError]=useState(''),[open,setOpen]=useState(false),[focusId,setFocusId]=useState(null);
  useEffect(()=>{
-   let active=true;
+   let active=true,loading=false;
+   setRows([]);setFocusId(null);setError('');setOpen(false);
    async function load(){
-     if(document.hidden||!repo?.request)return;
-     try{const result=await repo.request('volunteer-positions?'+new URLSearchParams({editionId}));if(active){setRows(result.positions||[]);setError('');}}
+     if(document.hidden||!repo?.request||loading)return;
+     loading=true;
+     try{const result=await repo.request('volunteer-positions?'+new URLSearchParams({editionId}));if(active){setRows((result.positions||[]).filter(p=>p.expires>Date.now()));setError('');}}
      catch(e){if(active){setRows([]);setError(e.message);}}
+     finally{loading=false;}
    }
    void load();const timer=setInterval(load,15000);
    document.addEventListener('visibilitychange',load);
    return ()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',load);};
  },[repo,editionId]);
- useEffect(()=>{const timer=setInterval(()=>setRows(old=>old.filter(p=>p.expires>Date.now())),1000);return()=>clearInterval(timer);},[]);
+ useEffect(()=>{const timer=setInterval(()=>setRows(old=>old.some(p=>p.expires<=Date.now())?old.filter(p=>p.expires>Date.now()):old),1000);return()=>clearInterval(timer);},[]);
  const focus=rows.find(p=>p.volunteerId===focusId)||null;
- const record={courses:[],posts:rows.map(p=>({id:p.volunteerId,number:p.name,name:p.name,lat:p.lat,lng:p.lng})),terrain:[]};
+ const record=useMemo(()=>({courses:[],posts:rows.map(p=>({id:p.volunteerId,number:p.name,name:p.name,lat:p.lat,lng:p.lng})),terrain:[]}),[rows]);
  return <section className="dashboard-card pc-volunteer-positions">
    <div className="race-section-heading"><h2>Positions partagées · {rows.length}</h2><button disabled={!rows.length} onClick={()=>setOpen(!open)}>{open?'Fermer la carte':'Voir sur la carte'}</button></div>
    <p>Uniquement les positions partagées volontairement. Une position n’est pas une preuve de présence ni un dispositif de secours.</p>
