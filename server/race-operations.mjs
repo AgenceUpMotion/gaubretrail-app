@@ -1,8 +1,9 @@
-import { raceOperations } from '../lib/race-state.mjs';
+import { clearChangedAttendance, raceOperations } from '../lib/race-state.mjs';
 
 export function stampRaceOperations(previous, incoming, actor, now = new Date().toISOString()) {
   if (!incoming.raceOperations) return incoming;
   const next=structuredClone(incoming);
+  clearChangedAttendance(previous, next);
   for(const [editionId,ops] of Object.entries(next.raceOperations)) {
     const before=raceOperations(previous,editionId);
     if(Array.isArray(ops.incidents)) for(const incident of ops.incidents) {

@@ -66,7 +66,10 @@ test('Deux associations ont des bases, comptes, candidatures et sessions sépar�
       {id:'legacy',editionId,name:'Trace héritée',distance:42,source:'./data/routes/42.geojson'});
     state.posts.push({id:'post',editionId,number:'1',name:'Poste',required:1,courseIds:['course']});
     state.assignments.push({id:'assignment',editionId,volunteerId:'volunteer',postId:'post',date:'2027-05-01'});
+    state.owners.push({id:'owner',lastName:'Contact',editionDetails:{[editionId]:{agreementStatus:'approved'}}});
     db.save(state,revision);
+    assert.equal(db.read().state.owners[0].editionDetails[editionId].agreementStatus,'approved');
+    assert.deepEqual(clubs.storage(clubs.resolveHost('trail.clubs.test')).read().state.owners,[]);
     const {token}=db.createVolunteerLink('volunteer',editionId);
     const map=`my-mission/map?editionId=${editionId}`;
     assert.equal((await request('marche',map,null,'',token)).status,200);
@@ -256,4 +259,56 @@ test('Survol · interpolation selon la distance et altitude du GPX',()=>{
   const track=flightTrack([[0,0,100],[.01,0,120],[.04,0,180]]);
   assert.ok(Math.abs(track.sample(track.distance/2).elevation-140)<.1);
   assert.equal(track.camera(0).bearing,90);assert.equal(flightTrack([[0,0],[0,0]]),null);
+});
+
+test('Une absence libère uniquement la plage concernée et le renfort résout l’alerte', () => {
+  const {s,summer,date}=scenario();
+  const editionId=summer.id;
+  s.posts[0].timeSlots=[['08:00','12:00']];
+  s.assignments.push({...s.assignments[0],id:'b',start:'10:00',end:'12:00',volunteerId:'relay'});
+  s.volunteers.push({...s.volunteers[0],id:'relay'}, {...s.volunteers[0],id:'backup',
+    participations:{[editionId]:{availabilitySlots:[{date,start:'08:00',end:'10:00'}]}}});
+  s.raceOperations={[editionId]:{attendance:{a:{status:'absent'}}}};
+  assert.equal(coverage(s,s.posts[0]).assigned,0);
+  const [alert]=operationalOverview(s,editionId).replacements;
+  assert.equal(alert.slot.end,'10:00');
+  const {planned}=planAssignments(s,editionId,{additional:true});
+  assert.deepEqual(planned.map(({assignment:a})=>[a.volunteerId,a.start,a.end]),[['backup','08:00','10:00']]);
+  s.assignments.push(planned[0].assignment);
+  const pc=operationalOverview(s,editionId);
+  assert.equal(pc.replacements.length,0);
+  assert.equal(pc.present,0);
+  assert.equal(pc.absent,1);
+  assert.equal(coverage(s,s.posts[0]).status,'Complet');
+});
+
+test('Le planning complète la fin de nuit sans doubler une mission déjà couverte', () => {
+  const {s,summer,date}=scenario();
+  const endDate='2027-05-02';
+  delete s.posts[0].timeSlots;
+  Object.assign(s.posts[0],{date,start:'23:00',endDate,end:'02:00'});
+  Object.assign(s.assignments[0],{start:'23:00',endDate,end:'00:30'});
+  s.volunteers.push({...s.volunteers[0],id:'night',
+    participations:{[summer.id]:{availabilitySlots:[{date,start:'22:00',endDate,end:'03:00'}]}}});
+  const result=planAssignments(s,summer.id,{additional:true});
+  assert.deepEqual(result.planned.map(({assignment:a})=>[a.date,a.start,a.end]),[[endDate,'00:30','02:00']]);
+});
+
+test('Le pointage reste lié à la personne, au poste et aux horaires validés',async()=>{
+  const {stampRaceOperations}=await import('../server/race-operations.mjs');
+  const {s,summer}=scenario();
+  s.raceOperations={[summer.id]:{attendance:{a:{status:'present',source:'pc'}}}};
+  const next=structuredClone(s);
+  const read=()=>stampRaceOperations(s,next,{name:'PC'}).raceOperations[summer.id].attendance.a;
+  next.assignments[0].instructions='Prendre un gilet';
+  assert.equal(read().status,'present');
+  next.assignments[0].endDate=next.assignments[0].date;
+  assert.equal(read().status,'present');
+  for(const [key,value] of Object.entries({volunteerId:'relief',postId:'other',start:'09:00'})){
+    next.assignments[0]={...s.assignments[0],[key]:value};
+    assert.equal(read(),undefined);
+  }
+  next.assignments=[];
+  assert.equal(read(),undefined);
+  assert.equal(s.raceOperations[summer.id].attendance.a.status,'present');
 });

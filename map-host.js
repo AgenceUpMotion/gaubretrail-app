@@ -32,13 +32,13 @@ export function createMapHost() {
       this.element = options?.element || document.createElement('div');
     }
     setLngLat(position) { this.position = position; this.instance?.setLngLat(position); return this; }
-    setHTML(html) { this.html = html; this.instance?.setHTML(html); return this; }
+    setDOMContent(content) { this.content = content; this.instance?.setDOMContent(content); return this; }
     addTo() { overlays.add(this); this.mount(); return this; }
     mount() {
       if (!real || this.instance) return;
       this.instance = new library[this.kind](this.options);
       if (this.position) this.instance.setLngLat(this.position);
-      if (this.html) this.instance.setHTML(this.html);
+      if (this.content) this.instance.setDOMContent(this.content);
       this.instance.addTo(real);
     }
     remove() { this.instance?.remove(); this.instance = null; overlays.delete(this); }

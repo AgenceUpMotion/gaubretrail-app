@@ -1,5 +1,5 @@
 import React from 'react';
-import { iconPaths } from '../../lib/ui-icons.mjs';
+import { iconPaths } from './IconPaths';
 
 const paths = {
   search: <><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></>,
@@ -34,7 +34,7 @@ export default function ActionIcon({ name }) {
   const referenceName = { mission: 'checksquare', arrowUpRight: 'external', chevron: 'down' }[name] || name;
   // Only the static paths bundled with the app are inserted here.
   const content = iconPaths[referenceName];
-  return <svg className="action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...(content ? { dangerouslySetInnerHTML: { __html: content } } : { children: paths[name] })}/>;
+  return <svg className="action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{content || paths[name]}</svg>;
 }
 
 export function ThemeToggle() {

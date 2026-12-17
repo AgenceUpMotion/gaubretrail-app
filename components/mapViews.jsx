@@ -1,0 +1,104 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+
+// MapLibre requests controls synchronously, including before the map has loaded.
+export function createMapViews() {
+  const roots = new Map();
+  let disposed = false;
+  function render(host, children) {
+    if (disposed) return;
+    if (!roots.has(host)) roots.set(host, createRoot(host));
+    flushSync(() => roots.get(host).render(children));
+  }
+  function release(host) {
+    roots.get(host)?.unmount();
+    roots.delete(host);
+  }
+  return {
+    render,
+    release,
+    dispose() {
+      disposed = true;
+      // Unmount child views before their portal hosts.
+      for (const host of [...roots.keys()].reverse()) release(host);
+    },
+  };
+}
+
+export function MapNotice({ error, back, label }) {
+  return error ? (
+    <>
+      La carte ne peut pas être chargée : {error}{' '}
+      <button id="mapLoadBack" onClick={back}>
+        Revenir à la {label.toLocaleLowerCase('fr')}
+      </button>
+    </>
+  ) : (
+    'Chargement de la carte 3D…'
+  );
+}
+
+export function LivePanel({ atTime, range, leaders, risks, setTime, open, exit }) {
+  const plural = leaders.length > 1 ? 's' : '';
+  return (
+    <>
+      <header>
+        <span>SIMULATION LIVE</span>
+        <strong>{atTime.label}</strong>
+      </header>
+      <p>
+        <b>{leaders.length}</b> premier{plural} coureur{plural} en course
+      </p>
+      {risks.length ? (
+        <div className="live-traffic-map-warning">
+          ⚠ {risks.length} rapprochement{risks.length > 1 ? 's' : ''} à surveiller
+        </div>
+      ) : (
+        <div className="live-traffic-map-clear">✓ Aucun rapprochement à moins de 150 m</div>
+      )}
+      <div className="live-map-time-controls">
+        <button
+          data-live-map-shift="-5"
+          aria-label="Reculer de 5 minutes"
+          onClick={() => setTime(atTime.value - 5)}
+        >
+          −5 min
+        </button>
+        <input
+          id="liveMapTime"
+          type="range"
+          min={range?.start ?? atTime.value}
+          max={range?.end ?? atTime.value}
+          value={atTime.value}
+          step="1"
+          aria-label="Heure simulée"
+          onChange={(e) => setTime(Number(e.target.value))}
+        />
+        <button
+          data-live-map-shift="5"
+          aria-label="Avancer de 5 minutes"
+          onClick={() => setTime(atTime.value + 5)}
+        >
+          +5 min
+        </button>
+      </div>
+      <button className="live-map-dashboard" data-live-map-dashboard onClick={open}>
+        Ouvrir le mode Live
+      </button>
+      <button className="live-map-exit" data-live-map-exit onClick={exit}>
+        Quitter le mode Live
+      </button>
+      <small>1 = premier · D = dernier. Touchez un repère pour voir le détail du parcours.</small>
+    </>
+  );
+}
+
+export function VillageDetails({ name, detail }) {
+  return (
+    <>
+      <strong>{name}</strong>
+      <span>{detail}</span>
+    </>
+  );
+}

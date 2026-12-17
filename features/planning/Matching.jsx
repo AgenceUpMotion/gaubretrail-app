@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { coverage, label, scoped } from '../../domain.js';
+import { label, scoped } from '../../domain.js';
 import { Button, Card, DataTable, Icon, MetricCard, PageHeader } from '../organization/overview/Primitives';
-import { planAssignments, postSlots } from './model.mjs';
+import { planAssignments, staffingTotals } from './model.mjs';
 
 const constraints = [
   ['clock', 'Créneaux et déplacements', 'Couverture du poste et marge fixe de 15 min entre missions.'],
@@ -11,19 +11,10 @@ const constraints = [
 ];
 
 function simulate(state, editionId) {
-  const edition = state.editions.find(e => e.id === editionId);
   const plan = planAssignments(state, editionId, { additional:true });
   const projected = { ...state, assignments: [...state.assignments, ...plan.planned.map(p => p.assignment)] };
-  let required = 0, missing = 0, filled = 0;
-  for (const post of scoped(state, 'posts', editionId)) {
-    const slots = postSlots(post, edition);
-    for (const slot of slots.length ? slots : [{}]) {
-      const shift = { ...post, ...slot, endDate: slot.endDate, timeSlots: undefined };
-      required += post.required;
-      missing += Math.max(0, post.required - coverage(state, shift).assigned);
-      filled += Math.min(post.required, coverage(projected, shift).assigned);
-    }
-  }
+  const { missing } = staffingTotals(state,editionId);
+  const { required,assigned:filled } = staffingTotals(projected,editionId);
   return { ...plan, missing, rate: required ? Math.round(100 * filled / required) + '%' : '—' };
 }
 
@@ -55,7 +46,7 @@ export function Matching({ state, editionId, applications, onNavigate, onSave })
     return <DataTable label={editable ? 'Planning individuel' : 'Propositions'} headings={['Bénévole', 'Missions', 'Horaires', editable ? 'Action' : 'Binôme']}>
       {rows.map(({ assignment: a, paired }) => {
         const post = posts.get(a.postId);
-        return <tr key={a.id}><td><b>{label(volunteers.get(a.volunteerId))}</b><small>{post?.postType}</small></td>
+        return <tr key={a.id}><td><b>{label(volunteers.get(a.volunteerId))}</b><small>{post?.postType}</small>{state.raceOperations?.[editionId]?.attendance?.[a.id]?.status==='absent' && <small>Absence signalée</small>}</td>
           <td>P{post?.number} · {post?.name}</td>
           <td>{a.date}<small>{a.start || 'À préciser'} – {a.endDate && a.endDate !== a.date && a.endDate} {a.end}</small></td>
           <td>{editable ? <Button className="kp-sm" onClick={() => onNavigate('posts', a.postId)}>Gérer le poste</Button> : paired ? 'Oui' : '—'}</td></tr>;
@@ -73,7 +64,7 @@ export function Matching({ state, editionId, applications, onNavigate, onSave })
       <p>Priorité aux postes de sécurité, puis à la couverture globale. Les souhaits de mission et de binôme sont favorisés. Les affectations existantes restent verrouillées.</p>
     </div>
     <div className="kp-plan-metrics">
-      <MetricCard title="Places à pourvoir" value={plan.missing} description="Avant proposition" icon="pin" color="yellow"/>
+      <MetricCard title="Places à pourvoir" value={plan.missing} description="Par relève, absences déduites" icon="pin" color="yellow"/>
       <MetricCard title="Couverture prévue" value={plan.rate} description="Après simulation" icon="checksquare"/>
       <MetricCard title="Candidatures en attente" value={pending ?? '—'} description={applications.error || 'À valider'} icon="clock" color="pink"/>
     </div>

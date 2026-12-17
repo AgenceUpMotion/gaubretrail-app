@@ -1,11 +1,12 @@
 import './dom-environment.mjs';
+import {createMapViews} from '../components/mapViews';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { act, fireEvent, within, waitFor } from '@testing-library/react';
 import { startPortal } from '../portal.js';
 import { seedState, testTrace } from './helpers.mjs';
-import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from '../map/live-markers.js';
+import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from '../map/live-markers.jsx';
 
 test('Customization saves branding and terrain options independently and updates the map', async () => {
   history.replaceState(null, '', '/?admin=1');
@@ -31,6 +32,7 @@ test('Customization saves branding and terrain options independently and updates
     await act(async () => document.querySelector('[data-nav="customization"]').click());
     const form = document.getElementById('customizationForm');
     assert.ok(form);
+    assert.equal(document.querySelectorAll('.reference-marker-gallery img').length, 27);
     fireEvent.input(form.elements.primaryColor, { target: { value: '#1255aa' } });
     fireEvent.input(form.elements.secondaryColor, { target: { value: '#ee6600' } });
     fireEvent.change(document.getElementById('customizationFile'), { target: { files: [new window.File(['logo'], 'logo.png', { type: 'image/png' })] } });
@@ -88,16 +90,23 @@ test('Customization saves branding and terrain options independently and updates
   }
 });
 
-test('Live map keeps a visible leader when the first runner has finished and uses distinct readable badges', () => {
+test('Live map keeps a visible leader when the first runner has finished and uses distinct readable badges', t => {
+  const views=createMapViews();
+  t.after(()=>act(()=>{views.dispose()}));
+  function marker(...args){
+    let result;
+    act(()=>{result=createLiveMarkerElement(...args,views)});
+    return result;
+  }
   const course = { name: 'Trail 20 km', distance: 20, color: '#f8fafc', departureTime: '08:00', firstDuration: '01:00', lastDuration: '02:00' };
   const pair = liveRunnerPairAt(course, 570);
   assert.equal(pair.first.state, 'finished');
   assert.equal(pair.last.state, 'running');
-  const first = createLiveMarkerElement(course, 'first', pair.first);
-  const last = createLiveMarkerElement(course, 'last', pair.last);
+  const first = marker(course, 'first', pair.first);
+  const last = marker(course, 'last', pair.last);
   assert.equal(first.style.getPropertyValue('--live-course-color'), '#f8fafc');
   assert.equal(first.style.getPropertyValue('--live-marker-text-color'), '#171535');
-  assert.equal(createLiveMarkerElement({ ...course, color: '#111111' }, 'first', pair.first).style.getPropertyValue('--live-marker-text-color'), '#fff');
+  assert.equal(marker({ ...course, color: '#111111' }, 'first', pair.first).style.getPropertyValue('--live-marker-text-color'), '#fff');
   assert.equal(first.querySelector('.live-map-marker-symbol').textContent, '1');
   assert.equal(first.querySelector('.live-map-marker-distance').textContent, '20 km');
   assert.equal(last.querySelector('.live-map-marker-symbol').textContent, 'D');
@@ -177,6 +186,20 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(team.queryByRole('button', { name: 'Modifier Durand Alice' }), null);
     assert.ok(team.getByRole('table').classList.contains('kp-directory-table'));
     assert.ok(team.getByRole('button', { name: 'Ajouter un membre' }).closest('.kp-page-title'));
+    const header = within(document.getElementById('orgPageActions'));
+    await act(async () => nav.querySelector('[data-nav="owners"]').click());
+    assert.ok(header.getByRole('button', {name:'Ajouter un propriétaire'}).classList.contains('primary-button'));
+    assert.ok(header.getByRole('button', {name:'Associer une parcelle'}));
+    assert.equal(nav.querySelector('[data-nav="parcels"]'),null);
+    await act(async () => nav.querySelector('[data-nav="terrain"]').click());
+    fireEvent.click(header.getByRole('button', {name:'Ajouter un élément'}));
+    for (const kind of ['Panneau','Ravitaillement','Débroussaillage','Balisage']) {
+      assert.ok(within(document.querySelector('.work-modal')).getByRole('button', {name:kind}));
+    }
+    fireEvent.click(within(document.querySelector('.work-modal')).getByRole('button',{name:'Fermer la fiche'}));
+    await act(async () => nav.querySelector('[data-nav="aidStations"]').click());
+    assert.ok(header.getByRole('button',{name:'Ajouter un ravito'}));
+    assert.ok(header.getByRole('button',{name:'Calcul des consommables'}));
     await act(async () => nav.querySelector('[data-nav="posts"]').click());
     assert.equal(document.getElementById('overview-sidebar'), nav);
     assert.equal(sections.scrollTop, 137);
@@ -400,6 +423,17 @@ test('Course page saves timing points, opens a sheet and imports GPX and KML fil
       fireEvent.change(picker);
     };
     fireEvent.click(within(document.getElementById('orgPageActions')).getByRole('button', { name: 'Importer un parcours' }));
+    const count = state.courses.length;
+    for (const [name, xml, error] of [
+      ['routes.gpx', '<gpx><rte><rtept lat="47" lon="1"/></rte><rte><rtept lat="48" lon="2"/></rte></gpx>', /plusieurs segments/],
+      ['point.gpx', '<gpx><trkpt lat="0" lon="1"/><trkpt lat="0" lon="1"/></gpx>', /même endroit/],
+      ['altitude.kml', '<kml><LineString><coordinates>1,47,10,5 1,48,20</coordinates></LineString></kml>', /coordonnées invalides/],
+    ]) {
+      importFile(name, xml);
+      await waitFor(() => assert.match(document.getElementById('orgStatus').textContent, error));
+      assert.equal(state.courses.length, count);
+      fireEvent.click(within(document.getElementById('orgPageActions')).getByRole('button', { name: 'Importer un parcours' }));
+    }
     assert.equal(picker.accept, '.gpx,.kml');
     importFile('boucle.gpx', '<gpx><trk><trkseg><trkpt lat="47" lon="-1"><ele>20</ele></trkpt><trkpt lat="47.01" lon="-1"><ele>40</ele></trkpt></trkseg></trk></gpx>');
     await waitFor(() => assert.ok(within(document.querySelector('.reference-course-grid')).getByRole('heading', { name: 'boucle' })));

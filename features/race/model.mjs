@@ -1,6 +1,6 @@
 import { eventName } from '../../lib/event-name.mjs';
 import { coordinates, coverage, clockMinutes, durationMinutes, formatClock, estimatePresence, label, profile, routePosition } from '../../domain.js';
-import { postSlots } from '../planning/model.mjs';
+import { staffingGaps } from '../planning/model.mjs';
 import { raceOperations } from '../../lib/race-state.mjs';
 import { editionMissionAssignments, participates } from '../../lib/participation.mjs';
 
@@ -10,15 +10,11 @@ export const incidentLabels = { open:'Ouvert', handling:'Pris en charge', closed
 export function operationalOverview(state, editionId) {
   const ops = raceOperations(state,editionId), assignments = state.assignments.filter(a => a.editionId === editionId), posts = state.posts.filter(p => p.editionId === editionId);
   const active = assignments.filter(a => participates(state.volunteers.find(v => v.id === a.volunteerId),editionId));
-  const available={...state,assignments:active.filter(a=>ops.attendance[a.id]?.status!=='absent')};
   const edition=state.editions.find(e=>e.id===editionId);
-  const replacements=posts.flatMap(post=>postSlots(post,edition).flatMap(slot=>{
-    const expected={...post,...slot,timeSlots:undefined};
-    const planned=coverage(state,expected), actual=coverage(available,expected);
-    const missing=Math.max(0,post.required-actual.assigned);
-    return missing && actual.assigned<planned.assigned?[{post,slot,missing}]:[];
-  }));
-  return { assignments, posts, active, ops, replacements, uncoveredOnSite:posts.filter(p=>coverage(available,p).status!=='Complet'), present:active.filter(a => ops.attendance[a.id]?.status === 'present').length, confirmed:active.filter(a => ['confirmed','present'].includes(ops.attendance[a.id]?.status)).length, absent:active.filter(a => ops.attendance[a.id]?.status === 'absent').length, incidents:ops.incidents.filter(i => i.status !== 'closed'), uncovered:posts.filter(p => coverage(state,p).status !== 'Complet') };
+  const replacements=posts.flatMap(post=>staffingGaps(state,post,edition,true)
+    .map(({slot,remaining})=>({post,slot,missing:remaining})));
+  const uncovered=posts.filter(p=>coverage(state,p).status!=='Complet');
+  return { assignments, posts, active, ops, replacements, uncoveredOnSite:uncovered, present:active.filter(a => ops.attendance[a.id]?.status === 'present').length, confirmed:active.filter(a => ['confirmed','present'].includes(ops.attendance[a.id]?.status)).length, absent:active.filter(a => ops.attendance[a.id]?.status === 'absent').length, incidents:ops.incidents.filter(i => i.status !== 'closed'), uncovered };
 }
 export function courseCoordinates(course, traces = {}) {
   const geojson = course.geojson || traces[course.id];

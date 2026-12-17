@@ -91,16 +91,41 @@ export function estimatePresence(coursesWithCoords,point,{leadMinutes=15,tailMin
 }
 export function interval(a){if(!validDate(a?.date)||!validTime(a?.start)||!validTime(a?.end)||a.endDate&&!validDate(a.endDate))return [NaN,NaN];return [Date.parse(`${a.date}T${a.start}:00Z`),Date.parse(`${a.endDate||a.date}T${a.end}:00Z`)];}
 export function conflicts(s,a){const [start,end]=interval(a);return s.assignments.filter(b=>{const [bs,be]=interval(b);return b.id!==a.id&&b.volunteerId===a.volunteerId&&start<be&&bs<end;});}
-export function coverage(s,p){
-  if (!p.date) p = {...p, date:s.editions?.find(e=>e.id===p.editionId)?.date};
-  const assignments=s.assignments.filter(a=>a.postId===p.id&&participates(s.volunteers.find(v=>v.id===a.volunteerId),p.editionId)),[start,end]=interval(p);
-  if(p.timeSlots?.length){const slots=p.timeSlots.map(([start,end])=>coverage(s,{...p,timeSlots:undefined,start,end}));const assigned=Math.min(...slots.map(slot=>slot.assigned));return {assigned,required:p.required||0,status:assigned>=(p.required||0)?'Complet':assigned?'Incomplet':'Sans bénévole'};}
-  if(!Number.isFinite(start)||!Number.isFinite(end)){return {assigned:0,required:p.required||0,status:'Horaires à préciser'};}
-  const slices=[start,end,...assignments.flatMap(a=>interval(a)).filter(t=>t>start&&t<end)].sort((a,b)=>a-b);
-  let assigned=Infinity;
-  for(let i=1;i<slices.length;i++){if(slices[i]===slices[i-1])continue;const mid=(slices[i]+slices[i-1])/2;assigned=Math.min(assigned,new Set(assignments.filter(a=>{const [as,ae]=interval(a);return as<=mid&&ae>mid;}).map(a=>a.volunteerId)).size);}
-  assigned=Number.isFinite(assigned)?assigned:0;
-  return {assigned,required:p.required||0,status:assigned>=(p.required||0)?'Complet':assigned?'Incomplet':'Sans bénévole'};
+// Within one shift, only assignment boundaries can change the number of people available.
+export function coverageWindows(state, post) {
+  const [start,end] = interval(post);
+  if (!(start < end)) return [];
+  const attendance = state.raceOperations?.[post.editionId]?.attendance;
+  const rows = state.assignments
+    .filter(a => a.postId === post.id && a.editionId === post.editionId &&
+      participates(state.volunteers.find(v => v.id === a.volunteerId), post.editionId))
+    .map(a => ({id:a.volunteerId, absent:attendance?.[a.id]?.status === 'absent', times:interval(a)}))
+    .filter(({times:[from,to]}) => from < end && to > start && from < to);
+  const boundaries = new Set([start,end]);
+  for (const {times} of rows) for (const t of times) if (start < t && t < end) boundaries.add(t);
+  const times = [...boundaries].sort((a,b) => a-b);
+  return times.slice(1).map((to,i) => {
+    const from = times[i];
+    const active = rows.filter(({times:[a,b]}) => a <= from && b >= to);
+    const planned = new Set(active.map(row => row.id)).size;
+    const assigned = new Set(active.filter(row => !row.absent).map(row => row.id)).size;
+    return {from,to,planned,assigned};
+  });
+}
+
+export function coverage(state, post) {
+  const date = post.date || state.editions?.find(e => e.id === post.editionId)?.date;
+  const shifts = post.timeSlots?.length
+    ? post.timeSlots.map(([start,end]) => ({...post,date,start,end,endDate:undefined}))
+    : [{...post,date}];
+  const required = post.required || 0;
+  let assigned = Infinity;
+  for (const shift of shifts) {
+    const windows = coverageWindows(state,shift);
+    if (!windows.length) return {assigned:0,required,status:'Horaires à préciser'};
+    for (const window of windows) assigned = Math.min(assigned,window.assigned);
+  }
+  return {assigned,required,status:assigned>=required?'Complet':assigned?'Incomplet':'Sans bénévole'};
 }
 export function inventory(s,editionId,zone='',typeId=''){
   const totals=new Map();let tables=0,chairs=0;
@@ -177,7 +202,26 @@ export function validate(s){
       if(r.participations!==undefined){if(!r.participations||typeof r.participations!=='object'||Array.isArray(r.participations))throw Error('Participations invalides.');for(const [editionId,details] of Object.entries(r.participations)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Participation invalide.');if(details.publicVisible!==undefined&&typeof details.publicVisible!=='boolean')throw Error('Autorisation de publication invalide.');if(details.availabilitySlots!==undefined&&!validAvailability(details.availabilitySlots))throw Error('Créneaux de disponibilité invalides.');if(details.status&&!['accepted','pending','rejected'].includes(details.status))throw Error('Statut de participation invalide.');}}
     }
     if(key==='posts')for(const field of ['publicContactName','publicContactPhone'])if(r[field]!==undefined&&(typeof r[field]!=='string'||r[field].length>200))throw Error('Contact public du poste invalide.');
-    if(key==='owners'){required(r,['lastName']);if(r.landRole&&!['owner','operator'].includes(r.landRole))throw Error('Statut foncier invalide.');if(r.referentId)ref('volunteers',r.referentId);if(r.agreementStatus&&!['to_contact','pending','approved'].includes(r.agreementStatus))throw Error('Statut d’accord propriétaire invalide.');if(r.thankedStatus&&!['todo','done'].includes(r.thankedStatus))throw Error('Statut de remerciement propriétaire invalide.');}
+    if(key==='owners'){
+      required(r,['lastName']);
+      if(r.landRole&&!['owner','operator'].includes(r.landRole))throw Error('Statut foncier invalide.');
+      const checkFollowUp = details => {
+        if(details.referentId)ref('volunteers',details.referentId);
+        if(details.agreementStatus&&!['to_contact','pending','approved','refused'].includes(details.agreementStatus))throw Error('Statut d’accord propriétaire invalide.');
+        if(details.thankedStatus&&!['todo','done'].includes(details.thankedStatus))throw Error('Statut de remerciement propriétaire invalide.');
+      };
+      checkFollowUp(r);
+      if(r.editionDetails!==undefined){
+        if(!r.editionDetails||typeof r.editionDetails!=='object'||Array.isArray(r.editionDetails))throw Error('Historique propriétaire invalide.');
+        for(const [id,details] of Object.entries(r.editionDetails)){
+          ref('editions',id);
+          if(!details||typeof details!=='object'||Array.isArray(details)||
+            Object.keys(details).some(key=>!['referentId','agreementStatus','thankedStatus'].includes(key)||typeof details[key]!=='string'))
+            throw Error('Suivi propriétaire invalide.');
+          checkFollowUp(details);
+        }
+      }
+    }
     if(key==='providers'){required(r,['company','typeId']);ref('providerTypes',r.typeId);if(r.mapPoints!==undefined){if(!Array.isArray(r.mapPoints)||r.mapPoints.some(point=>!coordinates(point)))throw Error('Les points prestataire doivent contenir des coordonnées valides.');}if(r.editionDetails!==undefined){if(!r.editionDetails||Array.isArray(r.editionDetails))throw Error('Historique prestataire invalide.');for(const [editionId,details] of Object.entries(r.editionDetails)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Détail d’édition prestataire invalide.');if(details.cost!==undefined&&(!Number.isFinite(details.cost)||details.cost<0))throw Error('Le coût prestataire doit être positif.');if(details.validated!==undefined&&typeof details.validated!=='boolean')throw Error('Le statut prestataire doit être booléen.');}}}
     if(key==='equipment'){ref('equipmentTypes',r.typeId);for(const f of ['quantity','tables','chairs'])if(!Number.isInteger(r[f]??0)||(r[f]??0)<(f==='quantity'?1:0))throw Error('Quantités entières positives attendues.');}
     if(key==='equipmentTypes'){if(r.equipmentGroup!==undefined&&!['Sur site','Commissaire','Parcours','Ravitaillement'].includes(r.equipmentGroup))throw Error('Groupe de matériel invalide.');for(const f of ['width','depth','height'])if(r[f]!==undefined&&(!Number.isFinite(r[f])||r[f]<=0))throw Error('Dimensions positives attendues.');if(r.availableQuantity!==undefined&&(!Number.isInteger(r.availableQuantity)||r.availableQuantity<0))throw Error('La quantité disponible doit être un entier positif.');}

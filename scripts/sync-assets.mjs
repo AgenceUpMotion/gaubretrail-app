@@ -1,3 +1,4 @@
+import { pictograms } from '../map/pictograms.mjs';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { POST_MARKER_HEIGHT, POST_MARKER_WIDTH, POST_STATUS } from '../map/post-markers.mjs';
@@ -22,7 +23,7 @@ const assets = prepareDirectory('assets');
 const data = prepareDirectory('data');
 const workers = ['maplibre-gl-worker.mjs', 'maplibre-gl-shared.mjs'];
 const images = ['kelpost.svg', 'logo-gaubretrail.svg', 'mascotte-trail.webp', 'trail.svg', 'kelpost-favicon.svg', 'kelpost-logo.svg', 'kelpost-logo-sombre.svg'];
-const markers = ['arrivee','balisage','barriere','benevole','camera','danger','depart','incident','kilometre','kilometre-dynamique','parking','pc','ravito','secours','wc'].map(name=>name+'.svg');
+const markers = [...pictograms.map(([name]) => name + '.svg'), 'kilometre-dynamique.svg'];
 const markerDirectory=prepareDirectory('assets','kelpost-map');
 const postMarkers = Object.entries(POST_STATUS).map(([status, badge]) => [`post-${status}.svg`, badge]);
 

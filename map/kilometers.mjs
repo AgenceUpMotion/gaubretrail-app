@@ -89,3 +89,30 @@ export function mountKilometers(map,read,paintBoard){
   map.triggerRepaint();
   return ()=>{map.off('render',paint);canvas.remove();};
 }
+
+// Accumulate distance and ascent only within continuous parts of a route.
+export function routeProfile(segments) {
+  const points = [];
+  let distance = 0, gain = 0, loss = 0;
+  for (const segment of segments) {
+    const part = profile(segment);
+    for (const point of part.points) {
+      point.distance += distance;
+      points.push(point);
+    }
+    distance += part.distance;
+    gain = gain === null || part.gain === null ? null : gain + part.gain;
+    loss = loss === null || part.loss === null ? null : loss + part.loss;
+  }
+  return { points, distance, gain, loss };
+}
+
+export function nearestProfileIndex(points, distance) {
+  let lo = 0, hi = points.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid].distance < distance) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo && distance - points[lo - 1].distance < points[lo].distance - distance ? lo - 1 : lo;
+}

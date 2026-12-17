@@ -16,13 +16,13 @@ Cette version cible une instance Next.js sur un serveur disposant d’un disque 
 | `components/MapWorkspace.jsx` | Structure React de la carte et conteneurs stables pour son moteur |
 | `components/ui/` | Composants React partagés : fenêtre modale, icônes d’action |
 | `lib/repository.mjs` | Accès HTTP du navigateur, révision et session |
-| `lib/state-store.mjs` | Snapshot observable partagé entre React et les écrans historiques |
+| `lib/state-store.mjs` | État observable partagé entre les vues React et le moteur cartographique |
 | `server/api.mjs` | Autorisation, contrats des routes, erreurs JSON et limites de requêtes |
 | `server/state-storage.mjs` | Transactions SQLite, état précédent, sessions et limite de connexion |
 | `server/passwords.mjs` | Hachage et vérification des mots de passe |
 | `server/public-state.mjs` | Projection publique respectant les autorisations de publication de l’ancienne API PHP |
 | `domain.js`, `contacts.js` | Règles métier et conversion de données réutilisées ; pas de DOM |
-| `organization.js`, `management.js`, `portal.js` | Coordination du repository, de la navigation et du moteur de carte ; adaptateurs des formulaires et panneaux cartographiques historiques |
+| `organization.jsx`, `management.jsx`, `portal.js` | Navigation, formulaires, outils terrain et synchronisation avec les données et la carte |
 | `app.js`, `map-host.js`, `landscape.js` | Carte et intégration MapLibre / Three.js |
 | `tests/` | Tests des invariants et des frontières de migration |
 
@@ -35,13 +35,13 @@ Cette version cible une instance Next.js sur un serveur disposant d’un disque 
 3. Une modification construit un nouveau document sans modifier le snapshot existant.
 4. Le repository transmet le document et sa révision dans `If-Match`.
 5. Le serveur valide les mêmes règles métier et sauvegarde dans une transaction SQLite.
-6. Le snapshot est publié après succès. Le raccord temporaire actualise aussi les vues historiques et la carte.
+6. Après enregistrement, les vues et la carte reçoivent le nouvel état.
 
 Une erreur de sauvegarde conserve le dernier snapshot confirmé. Deux écritures locales simultanées sont refusées. Deux organisateurs sur une même révision ne peuvent pas s’écraser : le second reçoit une erreur 409 et doit recharger. Les formulaires et aperçus d’import React refusent aussi d’appliquer un brouillon construit sur un snapshot devenu obsolète.
 
-## Frontière React / historique
+## Interface React et moteur cartographique
 
-Toutes les pages de navigation organisateur sont des composants React, enregistrés dans `features/organization/mount.jsx`. React possède les enfants de `orgContent` et son en-tête ; la vue d’ensemble et les pages déjà migrées conservent leur conteneur React dédié. Les en-têtes utilisent le même composant `PageHeader`. Il n’existe plus de rendu de page par chaîne HTML dans `organization.js`.
+Les pages de navigation organisateur sont enregistrées dans `features/organization/mount.jsx`. Les en-têtes utilisent le composant `PageHeader`. Les formulaires d’édition, les points intermédiaires, les emplacements des prestataires et les quantités de matériel utilisent React.
 
 Les composants gèrent leurs recherches, filtres, tris et états de chargement. Le raccord `pageApi()` expose les opérations existantes : sauvegarde, édition, import de traces, positionnement sur la carte et commandes terrain. Il conserve un repository unique. Un changement d’édition recrée la page pour réinitialiser ses filtres et fermer les brouillons de l’édition précédente. Les aperçus de traces ignorent les réponses arrivant après leur démontage.
 
@@ -49,7 +49,7 @@ Les composants gèrent leurs recherches, filtres, tris et états de chargement. 
 
 Le bootstrap principal appelle maintenant `startPortal` explicitement. Il ne dépend plus d’un effet de bord lors de l’import ni d’un indicateur global `window`. Un démarrage est partagé par conteneur lors du rejeu des effets de Strict Mode.
 
-L’adaptateur dispose maintenant les racines React, les observateurs, les événements de la carte et la carte WebGL lors du démontage réel du shell. Le rejeu des effets Strict Mode conserve le même démarrage. Les autres formulaires historiques restent à migrer ; conserver une seule route applicative tant que cette transition est ouverte.
+Chaque interface associée à un conteneur de carte réutilise sa racine React via `createMapViews`. Libérer la racine avant de réaffecter le conteneur à une autre vue. Les fenêtres de MapLibre reçoivent un nœud DOM avec `setDOMContent`. Les libellés, les noms et les messages sont des enfants React.
 
 ## Contrat API conservé
 
@@ -74,8 +74,8 @@ Le lien de suivi d’une candidature donne accès à son statut. Le lien de miss
 
 ## Adaptateurs restants
 
-Les pages sont migrées. Certains formulaires d’édition et panneaux de carte (profils, sélection des parcours, détails d’un point et interventions terrain) utilisent encore les adaptateurs DOM de `organization.js` et `management.js`. La fiche de consultation d’un parcours et les formulaires de personnalisation sont déjà en React. Le moteur MapLibre / Three.js conserve son cycle de démarrage et de nettoyage explicite.
+Les outils terrain de `management.jsx` gèrent les panneaux, les zones à débroussailler et les secteurs de balisage. La conversion `legacyState` / `acceptLegacy` conserve le format des opérations par édition. Les écrans dédiés gèrent les bénévoles, les parcours et les ravitaillements.
 
-La prochaine étape de suppression des adaptateurs concerne ces formulaires et panneaux, puis le pilotage des commandes de carte par des références et événements React. Les styles `reference-*` restent utilisés par les nouveaux composants afin de conserver leur présentation.
+Les boutons de navigation mobile et le plan d’arrivée utilisent l’état de `MapWorkspace`. MapLibre et Three.js conservent leurs objets natifs, leurs événements et leur cycle de nettoyage. Le lecteur React de survol (`FlightPlayer`) affiche la progression et pilote la caméra via `map/flight.mjs`. Les contrôles de rendu du relief et des calques communiquent avec le moteur par des éléments DOM stables.
 
 Pour chaque écran, conserver les fonctionnalités existantes, tester les relations métier et le passage vers les écrans voisins, puis retirer son ancien rendu. Ne pas créer un second stockage ni faire manipuler les enfants d’un composant React par `innerHTML`.

@@ -1,12 +1,16 @@
 import { normalize } from '../domain.js';
 import { POST_MARKER_HEIGHT, POST_MARKER_WIDTH, POST_STATUS, postMarkerId, postMarkerUrl, postStatus } from './post-markers.mjs';
+import { pictograms } from './pictograms.mjs';
 
-const markerNames=['arrivee','balisage','barriere','benevole','camera','danger','depart','incident','parking','pc','ravito','secours','wc'];
+const markerNames = pictograms.map(([name]) => name);
+const markerLabels = new Map(pictograms.map(([name, label]) => [normalize(label), name]));
 const iconId=name=>'kelpost-'+name;
 const markerUrl=name=>`/assets/kelpost-map/${name}.svg`;
 
 function pointMarker(kind){
-  const name=normalize(kind);
+  const name=normalize(kind).trim();
+  if (markerLabels.has(name)) return markerLabels.get(name);
+  if (markerNames.includes(name)) return name;
   if(name.includes('arrive'))return 'arrivee';
   if(name.includes('depart'))return 'depart';
   if(name.includes('barriere'))return 'barriere';
@@ -86,7 +90,7 @@ export function ensurePostIcon(map){
 }
 
 export function ensureOperationalLayers(map) {
-  for(const name of markerNames)addMarkerImage(map,iconId(name),markerUrl(name));
+  for(const name of ['depart','arrivee','camera','ravito','benevole'])addMarkerImage(map,iconId(name),markerUrl(name));
   for (const status of Object.keys(POST_STATUS)) {
     addMarkerImage(map, postMarkerId(status), postMarkerUrl(status), POST_MARKER_WIDTH, POST_MARKER_HEIGHT);
   }
@@ -98,11 +102,11 @@ export function ensureOperationalLayers(map) {
 
   addLayer(map, { id: 'gt-post-clusters', type: 'circle', source: 'gt-posts', filter: ['has', 'point_count'], maxzoom: 16, paint: { 'circle-color': '#151515', 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 30, 26], 'circle-stroke-color': '#fff7e8', 'circle-stroke-width': 3 } });
   addLayer(map, { id: 'gt-post-cluster-count', type: 'symbol', source: 'gt-posts', filter: ['has', 'point_count'], maxzoom: 16, layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12, 'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
-  const iconLayout={ 'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport', 'icon-size': ['interpolate',['linear'],['zoom'],9,.7,15,1], 'icon-anchor':'bottom', 'icon-allow-overlap':true,'icon-ignore-placement':true };
+  const iconLayout={ 'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport', 'icon-size': ['interpolate',['linear'],['zoom'],9,.75,15,1.25], 'icon-offset':[0,2], 'icon-anchor':'bottom', 'icon-allow-overlap':true,'icon-ignore-placement':true };
   addLayer(map, {
     id: 'gt-post-icons', type: 'symbol', source: 'gt-posts', filter: ['!', ['has', 'point_count']],
     layout: {
-      ...iconLayout, 'icon-image': ['get', 'marker'], 'icon-offset': [0, 2],
+      ...iconLayout, 'icon-image': ['get', 'marker'],
       'text-field': ['get', 'code'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 10, 15, 12],
       'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-anchor': 'top', 'text-offset': [0, .35],
       'text-allow-overlap': true, 'text-ignore-placement': true, 'text-optional': true, 'icon-optional': true,
@@ -121,6 +125,10 @@ export function ensureOperationalLayers(map) {
 }
 
 export function setOperationalData(map, collections) {
+  const markers = new Set(collections.points?.features.map(point => point.properties.marker));
+  for (const name of markerNames) {
+    if (markers.has(iconId(name))) addMarkerImage(map, iconId(name), markerUrl(name));
+  }
   for (const [name, data] of Object.entries(collections)) {
     const source = name === 'aidStations' ? 'aid-stations' : name === 'pointAreas' ? 'point-areas' : name;
     map.getSource(`gt-${source}`)?.setData(data);

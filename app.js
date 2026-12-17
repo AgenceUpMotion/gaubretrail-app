@@ -72,7 +72,7 @@ export function connectOrganization(org){
   disposeBadges?.();
   courseBoard?.dispose();
   organization=org;
-  if(localVenue)courseBoard=mountCourseBoard(map,org.boardLines,()=>closeMobileMapPanels(false),baseStyle.layers);
+  if(localVenue)courseBoard=mountCourseBoard(map,org.boardLines,()=>document.dispatchEvent(new Event('trail-close-panels')),baseStyle.layers);
   disposeBadges=mountKilometers(map,org.kilometers,courseBoard?.paint);
   refreshStarts();
   applyEdition(org.getEdition().season,org.getEdition());
@@ -290,42 +290,5 @@ terrainToggle.addEventListener('change',()=>{
   if(terrainToggle.disabled || (terrainEnabled&&!landscapeLayer))updateQuality();
   if(landscapeLayer)map.triggerRepaint();
 });
-const dlg=document.querySelector('#planDialog');
-const planImage=dlg.querySelector('img');
-const planError=dlg.querySelector('[role="status"]');
-planImage.addEventListener('error',()=>{planImage.hidden=true;planError.hidden=false;});
-document.querySelector('#planButton').addEventListener('click',()=>{
-  planImage.hidden=false;planError.hidden=true;planImage.src='./api/map-assets/arrival-plan';dlg.showModal();
-});
-dlg.addEventListener('close',()=>planImage.removeAttribute('src'));
-document.querySelector('#closePlan').addEventListener('click',()=>dlg.close());
-const mapPanel=document.querySelector('#panel');
-const mapSearch=document.querySelector('.volunteer-finder');
-const mapScrim=document.querySelector('#mobileMapScrim');
-const searchButton=document.querySelector('#mobileSearch');
-const optionsButton=document.querySelector('#mobileOptions');
-let mobileMapTrigger=null;
-const updateMobileMapControls=()=>{
-  const optionsOpen=!mapPanel.classList.contains('closed');
-  const searchOpen=mapSearch.classList.contains('is-open');
-  optionsButton.setAttribute('aria-expanded',String(optionsOpen));
-  searchButton.setAttribute('aria-expanded',String(searchOpen));
-  mapScrim.hidden=!optionsOpen&&!searchOpen;
-};
-const closeMobileMapPanels=(restoreFocus=true)=>{mapPanel.classList.add('closed');mapSearch.classList.remove('is-open');updateMobileMapControls();if(restoreFocus&&mobileMapTrigger&&matchMedia('(max-width: 800px)').matches)mobileMapTrigger.focus();mobileMapTrigger=null;};
-const toggleMapOptions=()=>{const open=mapPanel.classList.contains('closed');closeMobileMapPanels(false);mapPanel.classList.toggle('closed',!open);if(open){mobileMapTrigger=optionsButton;document.querySelector('#closeMapOptions').focus();}updateMobileMapControls();};
-document.querySelector('#menuButton').addEventListener('click',toggleMapOptions);
-optionsButton.addEventListener('click',toggleMapOptions);
-searchButton.addEventListener('click',()=>{const open=!mapSearch.classList.contains('is-open');closeMobileMapPanels(false);mapSearch.classList.toggle('is-open',open);if(open)mobileMapTrigger=searchButton;updateMobileMapControls();if(open)document.querySelector('#publicVolunteerSearch').focus();});
-document.querySelector('#flyOpen').addEventListener('click',()=>{
-  if(matchMedia('(max-width: 800px)').matches)closeMobileMapPanels(false);
-});
-document.querySelector('#mobileCourses').addEventListener('click',()=>{closeMobileMapPanels(false);document.querySelector('#coursePicker')?.click();});
-document.querySelector('#closeMapOptions').addEventListener('click',closeMobileMapPanels);
-document.querySelector('#closeMapSearch').addEventListener('click',closeMobileMapPanels);
-mapScrim.addEventListener('click',closeMobileMapPanels);
-document.querySelector('#publicVolunteerResults').addEventListener('click',event=>{if(event.target.closest('[data-missions]'))closeMobileMapPanels(false);});
-const onMapEscape=event=>{if(event.key==='Escape'&&!mapScrim.hidden)closeMobileMapPanels();};document.addEventListener('keydown',onMapEscape);
-updateMobileMapControls();
 
-export function dispose(){document.removeEventListener('trail-courses',refreshStarts);disposeBadges?.();disposeFlight?.();courseBoard?.dispose();document.removeEventListener('keydown',onMapEscape);map.remove();if(window.__gaubretrailMap===map)delete window.__gaubretrailMap;}
+export function dispose(){document.removeEventListener('trail-courses',refreshStarts);disposeBadges?.();disposeFlight?.();courseBoard?.dispose();map.remove();if(window.__gaubretrailMap===map)delete window.__gaubretrailMap;}

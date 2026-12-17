@@ -13,6 +13,15 @@
 7. Le bénévole peut consulter sa mission, la confirmer ou signaler une absence. **PC course** affiche les remplacements nécessaires et permet de relever les présences et de tenir la main courante. Deux modifications simultanées peuvent imposer un rechargement. Pour le départ, enregistrer le **Roadbook** hors connexion. La version terrain contient encore des noms et des consignes. Vérifier ces champs libres. Réserver la version avec téléphones, annuaire et incidents au PC.
 8. Suivre les quantités, conditionnements, livraisons et retours dans **Logistique**. Les consommables dépendent des effectifs, des passages par participant et des ratios saisis par l’équipe.
 
+## Propriétaires et parcelles
+
+Chaque association conserve son annuaire. Les coordonnées, le rôle et les notes de la fiche sont communs aux éditions. Le référent, l’accord de passage et le remerciement concernent l’édition sélectionnée. Un accord couvre le contact pour cette édition. Si les conditions diffèrent selon les parcelles, préciser ces conditions dans les notes des parcelles avant de valider.
+
+1. Ouvrir **Propriétaires** et rechercher le contact par nom ou référence cadastrale. Vérifier l’édition affichée.
+2. Ouvrir **Parcelles et suivi**. Choisir au cadastre, dessiner une emprise ou reprendre une parcelle déjà saisie. Vérifier le propriétaire et les parcours avant d’enregistrer. Les contacts suggérés viennent de l’historique de l’association. Le cadastre public ne fournit pas le nom des propriétaires particuliers.
+3. Vérifier l’autorisation pour cette édition. Les anciens suivis sans édition restent visibles. Utiliser **Rattacher à cette édition** uniquement après confirmation. Dupliquer une édition copie les emprises et conserve les liens vers l’annuaire. Les accords restent à confirmer.
+4. L’export des contacts contient les informations communes et le suivi de l’édition active. À l’import, un suivi sans identifiant d’édition correspondant est ignoré avec un avertissement. Conserver les identifiants de contacts pour mettre à jour les fiches existantes.
+
 ## Carte et ressources privées
 
 Depuis une session organisateur, ouvrir **Carte** ou `/?admin=1&map=1`. Sélectionner une trace, puis **Survol**. Utiliser le curseur pour se déplacer, changer la vitesse, masquer les commandes ou revenir à la vue d’ensemble. Le panneau permet de passer du plan au relief et de régler l’exagération verticale. Une distance commerciale arrondie peut différer de la longueur mesurée.

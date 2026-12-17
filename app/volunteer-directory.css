@@ -276,3 +276,16 @@
   .kelpost-overview .kp-directory-table :is(th, td) { padding: 12px; }
   .kelpost-overview .kp-directory-table .kp-directory-more { right: 59px; }
 }
+
+@media (max-width: 760px) {
+  .kelpost-overview .kp-directory-table :is(thead, tbody) { display: block; }
+  .kelpost-overview .kp-directory-table tr { display: grid; grid-template-columns: 35px minmax(0, 1fr) auto; align-items: center; padding: 10px; border-bottom: 1px solid var(--line); }
+  .kelpost-overview .kp-directory-table :is(td, th) { padding: 6px 3px; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .kelpost-overview .kp-directory-table th:not([aria-sort], .kp-directory-selection) { display: none; }
+  .kelpost-overview .kp-directory-table td:is([data-label="Rôle"], [data-label="Affectation"], [data-label="Statut"]) { grid-column: 2 / -1; }
+  .kelpost-overview .kp-directory-table td[data-label="Affectation"]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 11px; }
+  .kelpost-overview .kp-directory-table .kp-directory-tight { grid-column: 2 / -1; display: flex; padding: 5px 0; gap: 8px; width: auto; }
+  .kelpost-overview .kp-directory-table .kp-directory-more { position: static; opacity: 1; transform: none; translate: none; }
+  .kelpost-overview .kp-directory-table .kp-directory-empty { grid-column: 1 / -1; }
+  .kelpost-overview .kp-directory-posts .kp-visually-hidden { position: static; clip-path: none; width: auto; height: auto; margin: 0; font-size: 12px; white-space: normal; }
+}
