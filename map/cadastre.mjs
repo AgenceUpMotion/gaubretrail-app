@@ -55,7 +55,7 @@ export function createCadastreSession(map, endpoint, ownerId, canHover, existing
   }
   function stopHover() {
     clearTimeout(timer);
-    hovering?.abort();
+    hovering?.controller.abort();
     hovering = null;
     showPreview(null);
   }
@@ -82,12 +82,15 @@ export function createCadastreSession(map, endpoint, ownerId, canHover, existing
     if (parcel) return showPreview(parcel);
     timer = setTimeout(async () => {
       const controller = new AbortController();
-      hovering = controller;
+      const signal = AbortSignal.any([lifetime.signal, controller.signal]);
+      const request = lookupParcel(endpoint, event.lngLat, signal);
+      hovering = { controller, request, lngLat: event.lngLat };
       try {
-        const result = await lookupParcel(endpoint, event.lngLat, controller.signal);
-        if (!controller.signal.aborted && canHover()) showPreview(result);
+        const result = await request;
+        if (hovering?.request === request && canHover()) showPreview(result);
       } catch {
-        // A hover is optional. Only explicit clicks should report lookup errors.
+        // A failed hover must not prevent a fresh lookup on click.
+        if (hovering?.request === request) hovering = null;
       }
     }, 220);
   }
@@ -109,8 +112,19 @@ export function createCadastreSession(map, endpoint, ownerId, canHover, existing
     stopHover,
     async lookup(event) {
       const parcel = rendered(event);
+      // MapLibre may still be rendering the hover geometry at click time.
+      let request;
+      if (
+        !parcel &&
+        hovering &&
+        hovering.lngLat.lng === event.lngLat.lng &&
+        hovering.lngLat.lat === event.lngLat.lat
+      ) {
+        request = hovering.request;
+        hovering = null;
+      }
       stopHover();
-      return parcel || lookupParcel(endpoint, event.lngLat, lifetime.signal);
+      return parcel || request || lookupParcel(endpoint, event.lngLat, lifetime.signal);
     },
     toggle(parcel) {
       const id = parcel.cadastralId;

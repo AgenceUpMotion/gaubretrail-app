@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { seedState } from './helpers.mjs';
 import { validate } from '../domain.js';
 import { prepareContactImport, exportContacts } from '../contacts.js';
-import { ownerForEdition, previousParcelContacts, updateFollowUp } from '../lib/owner-followup.mjs';
+import { ownerForEdition, parcelContactHistory, updateFollowUp } from '../lib/owner-followup.mjs';
 
 test('CSV et JSON ne transfèrent pas les accords sur une autre édition', () => {
   const state = seedState();
@@ -57,6 +57,7 @@ test('La référence cadastrale propose uniquement des contacts connus des autre
   const owners = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   const state = {
     owners,
+    editions: ['2024', '2025', '2026'].map((id) => ({ id, year: Number(id) })),
     parcels: [
       { editionId: '2025', ownerId: 'a', cadastralId: 'ABC' },
       { editionId: '2024', ownerId: 'a', cadastralId: 'ABC' },
@@ -65,18 +66,26 @@ test('La référence cadastrale propose uniquement des contacts connus des autre
       { editionId: '2025', ownerId: 'c' },
     ],
   };
-  assert.deepEqual(previousParcelContacts(state, '2026', 'ABC'), owners.slice(0, 2));
-  assert.deepEqual(previousParcelContacts(state, '2026', 'DEF'), []);
-  assert.deepEqual(previousParcelContacts(state, '2026', undefined), []);
+  const history = parcelContactHistory(state, '2026');
+  assert.deepEqual(
+    history.get('ABC').map((entry) => entry.owner),
+    owners.slice(0, 2),
+  );
+  assert.deepEqual(
+    history.get('ABC').map((entry) => entry.edition.id),
+    ['2025', '2024'],
+  );
+  assert.equal(history.has('DEF'), false);
+  assert.equal(history.has(undefined), false);
 });
 
 test('Un refus de passage est propre à son édition', () => {
   const state = seedState();
-  const [a,b] = state.editions.map(e=>e.id);
-  const owner = {id:'o',lastName:'Dupont'};
-  state.owners=[owner];
-  updateFollowUp(owner,a,{agreementStatus:'refused'});
-  assert.doesNotThrow(()=>validate(state));
-  assert.equal(ownerForEdition(owner,a).agreementStatus,'refused');
-  assert.equal(ownerForEdition(owner,b).agreementStatus,'to_contact');
+  const [a, b] = state.editions.map((e) => e.id);
+  const owner = { id: 'o', lastName: 'Dupont' };
+  state.owners = [owner];
+  updateFollowUp(owner, a, { agreementStatus: 'refused' });
+  assert.doesNotThrow(() => validate(state));
+  assert.equal(ownerForEdition(owner, a).agreementStatus, 'refused');
+  assert.equal(ownerForEdition(owner, b).agreementStatus, 'to_contact');
 });

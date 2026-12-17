@@ -91,6 +91,14 @@ test('Survol cadastral différé, réponse obsolète ignorée et contour réutil
   handlers.get('mouseout')();
   assert.equal(preview().length, 0);
   assert.equal(selected().length, 1);
+  move(event);
+  t.mock.timers.tick(250);
+  const click = session.lookup(event);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].signal.aborted, false);
+  requests[2].respond('AB03');
+  assert.equal((await click).cadastralId, 'AB03');
+  assert.equal(preview().length, 0);
   session.dispose();
   assert.equal(handlers.size, 0);
   assert.equal(selected().length, 0);

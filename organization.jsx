@@ -3,6 +3,7 @@ import React, { useState, useRef } from 'react';
 import { createMapViews, LivePanel } from './components/mapViews';
 import { participates } from './lib/participation.mjs';
 import { createCadastreSession } from './map/cadastre.mjs';
+import CadastreTools from './features/organization/CadastreTools';
 import ParcelOwnerPicker from './features/organization/ParcelOwnerPicker';
 import ActionIcon from './components/ui/ActionIcon';
 import {
@@ -14,6 +15,7 @@ import {
 } from './map/kilometers.mjs';
 import {
   followUpKeys,
+  parcelContactHistory,
   ownerForEdition,
   updateFollowUp,
 } from './lib/owner-followup.mjs';
@@ -407,6 +409,7 @@ export async function initOrganization({
     return onMapRequested();
   }
   function open(nextTab = tab) {
+    if (!canDiscardParcels()) return false;
     if (parcelMode) endParcelSelection();
     if (picking?.kind === 'polygon') cancelPick();
     const changed = tab !== nextTab;
@@ -422,6 +425,7 @@ export async function initOrganization({
       root.querySelector('.org-main').scrollTop = 0;
       referenceHost.scrollTop = 0;
     }
+    return true;
   }
   function navigate(destination, postId) {
     if (['matching', 'analysis'].includes(destination) && repo.user?.role === 'viewer') return;
@@ -429,7 +433,7 @@ export async function initOrganization({
       close();
       return;
     }
-    open(destination);
+    if (!open(destination)) return;
     if (destination === 'posts' && postId) focusPostAssignments(postId);
   }
   function focusPostAssignments(postId) {
@@ -553,6 +557,10 @@ export async function initOrganization({
   }
   function selectEdition(id, focus = true) {
     if (!state.editions.some((e) => e.id === id)) return;
+    if (parcelMode && (id === editionId || !canDiscardParcels())) {
+      byId('editionSelect').value = editionId;
+      return;
+    }
     if (picking) cancelPick();
     if (parcelMode) endParcelSelection();
     if (dialog.open) dialog.close();
@@ -697,6 +705,12 @@ export async function initOrganization({
       onCreate: createEntity,
     });
   }
+  function parcelBounds(geometry) {
+    const points = geometry.coordinates.flat(geometry.type === 'Polygon' ? 1 : 2);
+    const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
+    for (const point of points) bounds.extend(point);
+    return bounds;
+  }
   function pageApi() {
     return {
       edit,
@@ -729,9 +743,7 @@ export async function initOrganization({
         await close();
         if (key === 'courses') await focusCourse(item);
         else if (key === 'parcels') {
-          const points = item.geometry.coordinates.flat(item.geometry.type === 'Polygon' ? 1 : 2);
-          const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
-          for (const point of points) bounds.extend(point);
+          const bounds = parcelBounds(item.geometry);
           if (!byId('ownersToggle').checked) {
             byId('ownersToggle').checked = true;
             await renderMap();
@@ -853,8 +865,7 @@ export async function initOrganization({
     if (key === 'volunteers') {
       volunteerCreateRequest++;
       open(key);
-    } else {
-      open(key);
+    } else if (open(key)) {
       edit(key);
     }
   }
@@ -2085,6 +2096,7 @@ export async function initOrganization({
         <button
           id="cancelOrgPick"
           onClick={() => {
+            if (!canDiscardParcels()) return;
             cancelPick();
             renderParcelTools();
           }}
@@ -2133,6 +2145,9 @@ export async function initOrganization({
       </div>
     );
   }
+  function parcelOwnerName(owner) {
+    return owner && label(owner) !== '—' ? label(owner) : 'Propriétaire inconnu';
+  }
   function openMapDetail(p, key) {
     if (!p) return;
     const c = key === 'posts' ? coverage(state, p) : null,
@@ -2152,7 +2167,7 @@ export async function initOrganization({
         : key === 'aidStations'
           ? `Ravitaillement ${p.number || ''}`.trim()
           : key === 'parcels'
-            ? 'Parcelle propriétaire'
+            ? parcelOwnerName(owner)
             : p.name || p.company || 'Point sur la carte';
     const statusText = c
       ? c.status === 'Complet'
@@ -2183,15 +2198,17 @@ export async function initOrganization({
                   : 'POINT OPÉRATIONNEL'}
           </small>
           <h2>{heading}</h2>
-          <p className="map-detail-name">
-            {key === 'parcels' ? p.name || 'Parcelle sans référence' : p.name || p.company || ''}
-          </p>
+          {key !== 'parcels' && <p className="map-detail-name">{p.name || p.company || ''}</p>}
           {owner ? (
             <>
               <dl className="map-owner-details">
                 <div>
-                  <dt>Propriétaire</dt>
-                  <dd>{label(owner)}</dd>
+                  <dt>Accord</dt>
+                  <dd>
+                    <span className="map-owner-agreement" data-owner-field="agreementStatus" data-tone={agreementTone}>
+                      {ownerAgreementLabels[agreementTone]}
+                    </span>
+                  </dd>
                 </div>
                 {owner.phone ? (
                   <div>
@@ -2213,14 +2230,6 @@ export async function initOrganization({
                 ) : (
                   ''
                 )}
-                <div>
-                  <dt>Accord</dt>
-                  <dd>
-                    <span className="map-owner-agreement" data-owner-field="agreementStatus" data-tone={agreementTone}>
-                      {ownerAgreementLabels[agreementTone]}
-                    </span>
-                  </dd>
-                </div>
               </dl>
               {owner.email ? (
                 <a
@@ -2285,8 +2294,8 @@ export async function initOrganization({
           <div className="map-detail-actions">
             <button
               onClick={() => {
+                if (!open('posts')) return;
                 hideDetail();
-                open('posts');
                 edit('posts', ref('posts', p.id));
               }}
               data-map-edit={p.id}
@@ -3124,7 +3133,7 @@ export async function initOrganization({
           ? rows('parcels').map((p) => {
               const owner = ref('owners', p.ownerId);
               const status = ownerForEdition(owner || {}, editionId).agreementStatus;
-              const ownerName = owner && label(owner) !== '—' ? label(owner) : 'Propriétaire inconnu';
+              const ownerName = parcelOwnerName(owner);
               return {
                 type: 'Feature',
                 properties: {
@@ -3643,36 +3652,61 @@ export async function initOrganization({
     if (!parcelMode || dialog.open || !repo.admin) return;
     const selection = parcelMode;
     if (selection.pending && !selection.bulk) return;
+    if (!selection.pending) selection.warnings = [];
     selection.pending++;
     renderParcelTools();
-    let message;
     try {
       const parcel = await selection.lookup(e);
       if (parcelMode !== selection) return;
       const existing = parcel.id ? parcel :
         rows('parcels').find(p => p.cadastralId === parcel.cadastralId);
       if (selection.bulk) {
-        if (existing) message = `${existing.name} est déjà associée à ${name('owners', existing.ownerId)}.`;
+        if (existing) selection.warnings.push(`${existing.name} est déjà associée à ${name('owners', existing.ownerId)}.`);
         else selection.toggle(parcel);
       } else {
         edit('parcels', existing || { ...parcel, ownerId: selection.ownerId });
       }
     } catch (e) {
-      message = e.name === 'TimeoutError' || e instanceof TypeError
+      selection.warnings.push(e.name === 'TimeoutError' || e instanceof TypeError
         ? 'Cadastre indisponible. Réessayez ou dessinez la parcelle.'
-        : e.message;
+        : e.message);
     } finally {
       selection.pending--;
-      if (selection === parcelMode) renderParcelTools(message);
+      if (selection === parcelMode) {
+        const { warnings } = selection;
+        renderParcelTools(warnings.length > 1
+          ? `${warnings.length} parcelles non ajoutées. ${warnings[0]}`
+          : warnings[0]);
+      }
     }
   });
+  function hasParcelDraft() {
+    return parcelMode && (parcelMode.pending || parcelMode.selected.size ||
+      (picking?.kind === 'polygon' && picking.points.length));
+  }
+  function canDiscardParcels() {
+    if (!hasParcelDraft()) return true;
+    return confirm(picking?.kind === 'polygon'
+      ? 'Abandonner le dessin de la parcelle ?'
+      : 'Abandonner la sélection de parcelles sans enregistrer ?');
+  }
+  function warnBeforeLeavingMap(event) {
+    if (!hasParcelDraft()) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }
   function beginParcelSelection(ownerId) {
-    if (parcelMode) endParcelSelection();
+    if (parcelMode) {
+      if (!canDiscardParcels()) return;
+      endParcelSelection();
+    }
     parcelMode = createCadastreSession(
       map, state.settings.parcelApi, ownerId,
       () => !picking && !dialog.open && !parcelMode.pending,
       id => ref('parcels', id),
     );
+    parcelMode.history = parcelContactHistory(state, editionId);
+    window.addEventListener('beforeunload', warnBeforeLeavingMap);
     mapDetail.hidden = true;
     document.querySelector('.map-stage').classList.remove('has-map-detail');
     try {
@@ -3699,49 +3733,49 @@ export async function initOrganization({
   }
   function renderParcelTools(message) {
     const selection = parcelMode;
-    const { bulk, selected, pending, ownerId } = selection;
-    const owner = ref('owners', ownerId);
-    const count = selected.size;
-    const hint = pending ? 'Recherche en cours…' : message || (bulk
-      ? 'Cliquez pour sélectionner ou retirer une parcelle.'
-      : 'Cliquez sur une parcelle du cadastre.');
-    function confirmSelection() {
-      selection.stopHover();
-      const parcels = [...selected.values()];
-      if (count === 1) edit('parcels', { ...parcels[0], ownerId });
-      else edit('parcels', { ownerId }, parcels);
-    }
-    function canDiscard() {
-      return !count || confirm('Abandonner la sélection de parcelles sans enregistrer ?');
-    }
+    const { bulk, selected, pending, ownerId, history } = selection;
+    const parcels = [...selected.values()];
     mapTools.classList.add('is-picking');
     map.getCanvas().style.cursor = 'crosshair';
     renderTools(
-      <div className="parcel-tools">
-        <div id="parcelHint" role="status">
-          {owner && <strong>Contact · {label(owner)}</strong>}
-          <span>{hint}</span>
-        </div>
-        <div className="parcel-buttons">
-          <button aria-pressed={bulk} disabled={!!pending} onClick={() => {
-            if (!canDiscard()) return;
-            selection.clear();
-            selection.bulk = !bulk;
-            renderParcelTools();
-          }}>Sélection multiple</button>
-          {bulk ? (
-            <button className="parcel-confirm" disabled={!count || !!pending} onClick={confirmSelection}>
-              Associer ({count})
-            </button>
-          ) : (
-            <button disabled={!!pending} onClick={drawParcel}>Dessiner une parcelle</button>
-          )}
-          <button onClick={() => { if (canDiscard()) endParcelSelection(); }}>Terminer</button>
-        </div>
-      </div>,
+      <CadastreTools
+        owner={ref('owners', ownerId)}
+        {...{ parcels, history, bulk, pending, message }}
+        onConfirm={() => {
+          selection.stopHover();
+          if (parcels.length === 1) edit('parcels', { ...parcels[0], ownerId });
+          else edit('parcels', { ownerId }, parcels);
+        }}
+        onToggle={() => {
+          if (!canDiscardParcels()) return;
+          selection.clear();
+          selection.bulk = !bulk;
+          renderParcelTools();
+        }}
+        onDraw={drawParcel}
+        onFinish={() => {
+          if (canDiscardParcels()) endParcelSelection();
+        }}
+        onLocate={(parcel) => {
+          selection.stopHover();
+          map.stop();
+          const height = map.getContainer()?.clientHeight || 600;
+          const bottom = Math.min(height * 0.5, mapTools.offsetHeight + (mobileViewport.matches ? 100 : 60));
+          map.fitBounds(parcelBounds(parcel.geometry), {
+            maxZoom: 18, pitch: 0,
+            padding: { top: Math.min(80, height * 0.2), left: 36, right: 36, bottom },
+          });
+        }}
+        onRemove={(parcel) => {
+          selection.stopHover();
+          selection.toggle(parcel);
+          renderParcelTools(`${parcel.cadastralId} retirée de la sélection.`);
+        }}
+      />,
     );
   }
   function endParcelSelection() {
+    window.removeEventListener('beforeunload', warnBeforeLeavingMap);
     parcelMode.dispose();
     parcelMode = false;
     if (map.getLayer('org-cadastre')) map.setLayoutProperty('org-cadastre', 'visibility', 'none');

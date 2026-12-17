@@ -420,6 +420,10 @@
   border-radius: 6px;
 }
 @media (max-width: 640px) {
+  .org-map-tools:has(.parcel-tools) {
+    width: auto;
+    max-width: none;
+  }
   .parcel-tools {
     width: 100%;
     padding: 10px;
@@ -828,3 +832,70 @@
 #orgDialog .owner-edit-parcel-actions button svg { width: 15px; height: 15px; }
 #orgDialog .owner-edit-parcels li { align-items: flex-start; }
 #orgDialog .owner-edit-remove { color: #b4232d; border-color: #b4232d; }
+.parcel-review {
+  min-width: 0;
+  font: 700 13px/1.35 var(--gt-body);
+  border-block: 1px solid var(--gt-line);
+}
+.parcel-review summary {
+  padding: 10px 2px;
+  cursor: pointer;
+}
+.parcel-review ul {
+  max-height: min(24dvh, 185px);
+  margin: 0 0 6px;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.parcel-review li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.org-map-tools .parcel-review button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  min-width: 42px;
+  padding: 5px 8px;
+  box-shadow: none;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.org-map-tools .parcel-review button:hover {
+  background: var(--gt-mint);
+  color: #151515;
+}
+.org-map-tools .parcel-review .parcel-locate {
+  justify-content: start;
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.parcel-review svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.parcel-review small {
+  display: block;
+  font-weight: 500;
+}
+.parcel-references small {
+  display: block;
+  font-size: 11px;
+}
+#orgDialog .parcel-picker .parcel-warning {
+  padding: 10px 12px;
+  background: #fff1ad;
+  color: #151515;
+  border-radius: 8px;
+  font-size: 13px;
+}

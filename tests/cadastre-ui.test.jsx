@@ -8,7 +8,13 @@ import { initOrganization } from '../organization.jsx';
 import { validate } from '../domain.js';
 import { seedState, testTrace } from './helpers.mjs';
 
-test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans dupliquer la parcelle', async (t) => {
+async function setupCadastre(t) {
+  const frame = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+  globalThis.requestAnimationFrame = (callback) => callback(0);
+  t.after(() => {
+    if (frame) Object.defineProperty(globalThis, 'requestAnimationFrame', frame);
+    else delete globalThis.requestAnimationFrame;
+  });
   const originalFetch = globalThis.fetch;
   const originalFormData = globalThis.FormData;
   globalThis.FormData = window.FormData;
@@ -100,6 +106,27 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
     act(async () => {
       for (const handler of handlers) await handler({ point: { x: 1, y: 2 }, lngLat: { lng, lat } });
     });
+  return {
+    app,
+    repo,
+    host,
+    ui,
+    tools,
+    select,
+    clickMap,
+    checkMap,
+    form,
+    handlers,
+    parcelClick,
+    setReference: (value) => {
+      reference = value;
+    },
+  };
+}
+
+test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans dupliquer la parcelle', async (t) => {
+  const { app, repo, host, ui, tools, select, clickMap, checkMap, form, setReference, parcelClick } =
+    await setupCadastre(t);
   await select();
   await clickMap();
   assert.ok(ui.getByText('Parcelle AB001'));
@@ -124,11 +151,11 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   });
   const parcelFeatures = host.map.getSource('org-parcels').options.data.features;
   assert.equal(parcelFeatures[0].properties.label, 'Martin\nEn attente');
-  reference = null;
+  setReference(null);
   checkMap();
   await clickMap();
   assert.match(document.getElementById('parcelHint').textContent, /Aucune parcelle/);
-  reference = 'AB002';
+  setReference('AB002');
   await clickMap();
   assert.equal(form().elements.ownerId.value, repo.state.owners[0].id);
   fireEvent.click(within(form()).getByRole('button', { name: 'Changer de contact' }));
@@ -159,6 +186,8 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
     lngLat: { lng: 1, lat: 45 },
   }));
   const detail = document.getElementById('mapDetailPanel');
+  assert.equal(detail.querySelector('h2').textContent, 'Martin');
+  assert.ok(!detail.textContent.includes(repo.state.parcels[0].name));
   const agreementBadge = detail.querySelector('.map-owner-agreement');
   assert.equal(agreementBadge.textContent.trim(), 'En attente');
   assert.equal(agreementBadge.dataset.tone, 'pending');
@@ -166,7 +195,7 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   await act(async () => app.open('owners'));
   assert.equal(ui.getByLabelText('Accord de Martin').dataset.tone, 'pending');
   const current = app.getEdition();
-  const next = state.editions.find((e) => e.id !== current.id);
+  const next = repo.state.editions.find((e) => e.id !== current.id);
   await act(async () => fireEvent.click(ui.getByRole('button', { name: 'Modifier Martin' })));
   const ownerForm = within(form());
   assert.ok(ownerForm.getByRole('heading', { name: 'Suivi de l’édition' }));
@@ -206,13 +235,13 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   await clickMap();
   assert.match(document.getElementById('parcelHint').textContent, /déjà associée/);
   assert.equal(selected().length, 0);
-  reference = 'AB010';
+  setReference('AB010');
   await clickMap();
   assert.equal(selected().length, 1);
   await clickMap();
   assert.equal(selected().length, 0);
   await clickMap();
-  reference = 'AB011';
+  setReference('AB011');
   await clickMap();
   assert.equal(selected().length, 2);
   assert.ok(!document.getElementById('orgDialog').open);
@@ -252,4 +281,78 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.match(document.getElementById('parcelHint').textContent, /Dupré/);
   await act(async () => app.open('owners'));
   assert.equal(document.getElementById('parcelHint'), null);
+});
+
+test('La liste permet de localiser et retirer une parcelle et de conserver le lot en cas de navigation annulée', async (t) => {
+  const { app, repo, host, tools, select, clickMap, checkMap, setReference } = await setupCadastre(t);
+  const oldConfirm = globalThis.confirm;
+  const confirmations = [];
+  let discard = false;
+  globalThis.confirm = (message) => {
+    confirmations.push(message);
+    return discard;
+  };
+  t.after(() => {
+    globalThis.confirm = oldConfirm;
+  });
+  const current = app.getEdition().id;
+  const other = repo.state.editions.find((e) => e.id !== current).id;
+  const edition = document.getElementById('editionSelect');
+  const beforeUnload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  const button = (name) => tools.getByRole('button', { name });
+  await select();
+  fireEvent.click(button('Sélection multiple'));
+  assert.ok(beforeUnload());
+  await clickMap();
+  setReference('AB003');
+  await clickMap();
+  assert.equal(beforeUnload(), false);
+  await act(async () => fireEvent.change(edition, { target: { value: other } }));
+  assert.equal(edition.value, current);
+  assert.equal(app.getEdition().id, current);
+  fireEvent.click(document.getElementById('managerButton'));
+  checkMap();
+  assert.equal(confirmations.length, 2);
+  assert.ok(button('Associer (2)'));
+  const fit = t.mock.method(host.map, 'fitBounds');
+  fireEvent.click(tools.getByText('Vérifier la sélection (2)'));
+  fireEvent.click(button('Localiser AB001'));
+  assert.deepEqual(fit.mock.calls[0].arguments[0].toArray(), [
+    [1, 45],
+    [2, 46],
+  ]);
+  fireEvent.click(tools.getByText('Vérifier la sélection (2)'));
+  fireEvent.click(button('Retirer AB003 de la sélection'));
+  assert.ok(button('Associer (1)'));
+  assert.equal(repo.state.parcels.length, 0);
+  discard = true;
+  await act(async () => fireEvent.change(edition, { target: { value: other } }));
+  assert.equal(app.getEdition().id, other);
+  assert.equal(document.getElementById('parcelHint'), null);
+  assert.equal(host.map.getSource('org-cadastre-selected').options.data.features.length, 0);
+  assert.ok(beforeUnload());
+});
+
+test('Les résultats désordonnés gardent le message d’échec et la sélection valide', async (t) => {
+  const { handlers, tools, select, checkMap } = await setupCadastre(t);
+  await select();
+  fireEvent.click(tools.getByRole('button', { name: 'Sélection multiple' }));
+  const respond = globalThis.fetch;
+  const late = Promise.withResolvers();
+  globalThis.fetch = (url, options) =>
+    JSON.parse(new URL(url).searchParams.get('geom')).coordinates[0] === 2
+      ? late.promise.then(() => respond(url, options))
+      : Promise.resolve(Response.json({ features: [] }));
+  const click = (lng) =>
+    Promise.all(handlers.map((handler) => handler({ point: { x: 1, y: 2 }, lngLat: { lng, lat: 45 } })));
+  await act(async () => {
+    const slow = click(2);
+    await click(1);
+    assert.ok(tools.getByRole('button', { name: 'Associer (0)' }).disabled);
+    late.resolve();
+    await slow;
+  });
+  assert.match(document.getElementById('parcelHint').textContent, /Aucune parcelle/);
+  assert.ok(!tools.getByRole('button', { name: 'Associer (1)' }).disabled);
+  checkMap();
 });
