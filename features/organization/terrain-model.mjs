@@ -10,13 +10,22 @@ export const types = {
   danger: ['Danger', 'Dangers', 'alert'],
   barrier: ['Barrière', 'Barrières', 'shield'],
 };
+export const terrainIcons = {
+  sign: 'panneau-terrain',
+  brush: 'debroussaillage',
+  marking: 'balisage',
+  aid: 'ravito',
+  danger: 'danger',
+  barrier: 'barriere',
+};
+export const terrainIcon = kind => '/assets/kelpost-map/' + terrainIcons[kind] + '.svg';
 export const operations = { sign: 'signs', brush: 'brushZones', marking: 'markingSections' };
 export const states = { todo: 'À faire', progress: 'En cours', done: 'Terminé' };
 export const stages = { to_mark: 'À baliser', progress: 'En cours', marked: 'Balisé', to_unmark: 'À débaliser', unmarked: 'Débalisé' };
-export const colors = { todo: '#cb353e', progress: '#c26509', done: '#087957', remove: '#626877' };
+export const colors = { todo: '#FA65A5', progress: '#FCFE47', done: '#91E0C3', remove: '#D8C8F2' };
 export const fmt = n => Number(n || 0).toLocaleString('fr-FR', {maximumFractionDigits:2});
 export const titleOf = item => item.label || item.name || 'Sans nom';
-export const dateOf = item => item.deadline || item.date || '';
+export const dateOf = item => item.status==='to_unmark' ? item.unmarkDate || item.date || '' : item.deadline || item.date || '';
 export const validPoint = p => Array.isArray(p) && coordinates({lng:p[0],lat:p[1]});
 export const isShape = kind => kind === 'brush' || kind === 'marking';
 
@@ -38,7 +47,7 @@ export function terrainRows(state,editionId,data) {
     const points = isShape(kind) ? (item.coordinates || []).filter(validPoint) :
       coordinates(item) ? [[item.lng,item.lat]] : [];
     rows.push({kind,item,status,points,key:kind+':'+item.id,
-      team: (kind === 'aid' && aidTeam(state,editionId,item)) || item.manager || '',
+      team: (item.terrainVolunteerId && state.volunteers.filter(v=>v.id===item.terrainVolunteerId).map(v=>[v.firstName,v.lastName].filter(Boolean).join(' '))[0]) || (kind === 'aid' && aidTeam(state,editionId,item)) || item.manager || '',
       note: kind === 'aid' ? item.information : operations[kind] ? item.note : item.notes});
   }
   for (const [kind,key] of Object.entries(operations)) for (const item of data[key] || []) add(kind,item);
@@ -122,4 +131,13 @@ export function geometryPatch(kind,points) {
     return {coordinates:points,lengthKm};
   }
   return {lng:points[0][0],lat:points[0][1]};
+}
+
+export function sectorKm(points,lines){
+  if(points.length<2||!lines?.length)return null;
+  try{
+    const a=snap(lines,points[0]),b=snap(lines,points.at(-1));
+    const at=anchor=>lines.slice(0,anchor.part).reduce((sum,line)=>sum+profile(line).distance,0)+profile([...lines[anchor.part].slice(0,Math.floor(anchor.index)+1),anchor.point]).distance;
+    return [at(a),at(b)].sort((x,y)=>x-y);
+  }catch{return null;}
 }

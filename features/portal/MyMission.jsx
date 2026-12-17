@@ -2,6 +2,8 @@ import React,{lazy,Suspense,useEffect,useState} from 'react';
 import {downloadMission,printMission} from '../missions/document.mjs';
 import {Header} from './PublicPortal';
 import {applyBranding} from '../../theme.js';
+import {terrainStates} from '../../lib/terrain-work.mjs';
+import {compressPhoto} from '../../lib/terrain-photo.mjs';
 
 const MissionMap=lazy(()=>import('./MissionMap.jsx'));
 const messages={
@@ -20,6 +22,14 @@ export default function MyMission({ repo }){
     finally{setBusy(false);}
   }
   useEffect(()=>{void load();},[]);
+  async function sendTerrainPhoto(task,slot,file){
+    if(!file||busy)return;
+    setBusy(true);setError('');
+    try {
+      const photo=await compressPhoto(file);
+      await load({terrainId:task.id,terrainKind:task.kind,photoSlot:slot,photo,revision:record.revision});
+    }catch(e){setError(e.message);setBusy(false);}
+  }
   const state=record?.state;
   useEffect(()=>{if(record)applyBranding(record.settings||record.state?.settings);},[record]);
   return <><Header settings={record?.settings || state?.settings}/><main className="club-setup trail-section mission-page">
@@ -30,6 +40,29 @@ export default function MyMission({ repo }){
       <h1>{state?`Bonjour ${state.volunteers[0].firstName}`:'Suivi de ma candidature'}</h1>
       <p>Ce lien personnel expire le {new Date(record.expires).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})}.</p></header>}
     {messages[record?.status]&&<p role="status">{record.status==='accepted'&&!state?'Votre candidature est acceptée. L’organisation peut vous transmettre votre lien de mission.':messages[record.status]}</p>}
+    {!!record?.terrain?.length&&<section className="mission-terrain" aria-label="Mes interventions terrain">
+      <h2>Mes interventions terrain</h2>
+      <p>{record.terrain.length} intervention(s) attribuée(s)</p>
+      {record.terrain.map(t=><article className="dashboard-card" key={t.kind+':'+t.id}>
+        <small>{t.type} · {terrainStates[t.status]}</small><h3>{t.name}</h3>
+        <p>{[t.date,t.courses.join(' · '),t.lengthKm?t.lengthKm.toFixed(2)+' km':'',t.area?Math.round(t.area)+' m²':''].filter(Boolean).join(' · ')}</p>
+        {t.unmarkDate&&<p>Débalisage : {t.unmarkDate}</p>}
+        {t.note&&<p className="mission-terrain-note">{t.note}</p>}
+        {t.agreementWarning&&<p className="mission-terrain-warning">Accord de passage à vérifier auprès de l’organisation avant intervention.</p>}
+        {!!t.equipment.length&&<p>Matériel : {t.equipment.map(n=>n.name+' × '+n.quantity).join(' · ')}</p>}
+        <details><summary>Photos avant / après</summary><div className="mission-terrain-photos">{[['before','Avant'],['after','Après']].map(([slot,title])=><figure key={slot}>
+          {t.photos[slot]&&<img src={t.photos[slot]} alt={title+' intervention'}/>}
+          <figcaption>{title}</figcaption><label>{t.photos[slot]?'Remplacer la photo':'Ajouter une photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';sendTerrainPhoto(t,slot,file);}}/></label>
+        </figure>)}</div></details>
+        <div className="race-actions">
+          {t.point&&<a href={'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(t.point[1]+','+t.point[0])} target="_blank" rel="noreferrer">Itinéraire ↗</a>}
+          {t.next&&<button type="button" className="primary-button" disabled={busy} onClick={()=>{
+            if(t.agreementWarning&&!window.confirm('Un accord de passage est à vérifier. Confirmer la mise à jour de la mission ?'))return;
+            load({terrainId:t.id,terrainKind:t.kind,status:t.next,revision:record.revision});
+          }}>{t.next==='done'?'Terminer':t.next==='marked'?'Marquer balisé':t.next==='to_unmark'?'Préparer le débalisage':'Marquer dé-balisé'}</button>}
+        </div>
+      </article>)}
+    </section>}
     {state?.assignments.length>0&&<>
       {state.assignments.map(a=>{
         const post=state.posts.find(p=>p.id===a.postId);
