@@ -229,3 +229,30 @@ test('Legacy adapter rerenders without resetting filters, then releases its DOM 
     assert.equal(container.textContent, 'Écran historique');
   } finally { container.remove(); }
 });
+
+
+test('Organization roles can be suggested or customized, searched and saved; inactive rows remain editable', async () => {
+  const props = fixture();
+  const next = structuredClone(props.repository.state);
+  next.volunteers[0].organizationMember = true;
+  await props.repository.store.save(next);
+  render(<VolunteersPage {...props} organizationOnly/>);
+  const oldRow = screen.getByRole('button', { name: 'Modifier Martin Élodie' }).closest('tr');
+  assert.equal(oldRow.querySelector('[data-label="Rôle"]').textContent, 'Membre');
+  assert.ok(oldRow.querySelector('[data-label="Statut"] .kp-ok'));
+  fireEvent.click(screen.getByRole('button', { name: 'Modifier Martin Élodie' }));
+  const dialog = within(screen.getByRole('dialog'));
+  const role = dialog.getByLabelText('Rôle');
+  assert.ok(document.getElementById(role.getAttribute('list')).querySelector('option[value="Président"]'));
+  fireEvent.change(role, { target: { value: ' Responsable de la signalétique ' } });
+  fireEvent.click(dialog.getByRole('checkbox', { name: 'Actif dans l’équipe organisation' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Enregistrer' }));
+  await screen.findByText('Modifications enregistrées.');
+  assert.equal(props.repository.state.volunteers[0].organizationRole, 'Responsable de la signalétique');
+  const row = screen.getByRole('button', { name: 'Modifier Martin Élodie' }).closest('tr');
+  assert.ok(row.classList.contains('kp-directory-inactive'));
+  assert.ok(row.querySelector('[data-label="Statut"] .kp-empty'));
+  assert.equal(row.querySelector('[data-label="Statut"]').textContent, 'Désactivé');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'signaletique' } });
+  assert.ok(screen.getByRole('button', { name: 'Modifier Martin Élodie' }));
+});

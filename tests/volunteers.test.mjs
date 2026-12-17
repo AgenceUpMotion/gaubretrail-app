@@ -172,3 +172,17 @@ test('Local recovery prefers v3, leaves browser storage unchanged and never mask
   values.set('gaubretrail-organization-v3', 'broken');
   assert.throws(() => readLocalBackup(storage));
 });
+
+
+test('Organization role survives CSV export and import without changing legacy member data', () => {
+  const state = seedState(), editionId = state.editions[0].id;
+  state.volunteers = [{id:'team',firstName:'Marie',lastName:'Test',active:true,organizationMember:true}];
+  const next = saveVolunteer(state, {id:'team',organizationRole:'  Secrétaire  '});
+  assert.equal(next.volunteers[0].organizationRole,'Secrétaire');
+  assert.equal(state.volunteers[0].organizationRole,undefined);
+  validate(next);
+  const csv=exportContacts(next.volunteers,'volunteers','csv');
+  const imported=prepareContactImport(csv,'equipe.csv','volunteers',state,editionId,{organizationOnly:true});
+  assert.equal(imported.next.volunteers[0].organizationRole,'Secrétaire');
+  assert.throws(()=>validate({...next,volunteers:[{...next.volunteers[0],organizationRole:'a'.repeat(101)}]}),/rôle/);
+});
