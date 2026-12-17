@@ -167,9 +167,18 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.equal(ui.getByLabelText('Accord de Martin').dataset.tone, 'pending');
   const current = app.getEdition();
   const next = state.editions.find((e) => e.id !== current.id);
-  await act(async () =>
-    fireEvent.change(ui.getByLabelText('Accord de Martin'), { target: { value: 'approved' } }),
-  );
+  await act(async () => fireEvent.click(ui.getByRole('button', { name: 'Modifier Martin' })));
+  const ownerForm = within(form());
+  assert.ok(ownerForm.getByRole('heading', { name: 'Suivi de l’édition' }));
+  assert.ok(ownerForm.getByRole('heading', { name: 'Identité et coordonnées' }));
+  assert.equal(ownerForm.getByLabelText('Accord').value, 'pending');
+  fireEvent.change(ownerForm.getByLabelText('Accord'), { target: { value: 'approved' } });
+  assert.equal(ownerForm.getByLabelText('Accord').dataset.tone, 'approved');
+  fireEvent.change(ownerForm.getByLabelText('Commentaire'), { target: { value: 'Passage confirmé' } });
+  await act(async () => fireEvent.submit(form()));
+  assert.equal(repo.state.owners[0].notes, 'Passage confirmé');
+  assert.equal(repo.state.owners[0].editionDetails[current.id].agreementStatus, 'approved');
+  assert.equal(ui.getByLabelText('Accord de Martin').dataset.tone, 'approved');
   await act(async () =>
     fireEvent.change(document.getElementById('editionSelect'), { target: { value: next.id } }),
   );

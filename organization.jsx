@@ -1453,6 +1453,95 @@ export async function initOrganization({
       </section>
     );
   }
+  function OwnerEditor({ record, submit }) {
+    const [saving, setSaving] = useState(false);
+    const [agreementStatus, setAgreementStatus] = useState(
+      Object.hasOwn(ownerAgreementLabels, record.agreementStatus) ? record.agreementStatus : 'to_contact',
+    );
+    const parcels = state.parcels.filter((p) => p.ownerId === record.id);
+    const current = parcels.filter((p) => p.editionId === editionId);
+    const previous = parcels.filter((p) => p.editionId !== editionId);
+    const fields = (keys) => keys.map((key) =>
+      fieldView(forms.owners.fields.find(([field]) => field === key), record, 'owners'),
+    );
+    const parcelList = (items) => (
+      <ul className="owner-edit-parcels">
+        {items.map((p) => (
+          <li key={p.id}>
+            <img src="/assets/kelpost-map/parcelle.svg" alt="" />
+            <div>
+              <strong>{p.name || p.cadastralId || 'Parcelle sans référence'}</strong>
+              <small>{[p.cadastralId !== p.name && p.cadastralId, p.kind, name('editions', p.editionId)].filter(Boolean).join(' · ')}</small>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+    return (
+      <form id="entityForm" className="org-form owner-edit-form" aria-busy={saving}
+        onSubmit={(event) => submit(event, setSaving)}>
+        <header className="owner-edit-header">
+          <div>
+            <p className="owner-edit-kicker">Agriculteurs / Propriétaires</p>
+            <h2 id="ownerEditTitle" tabIndex={-1}>{record.id ? 'Modifier le contact' : 'Ajouter un contact'}</h2>
+            {record.id && <p className="owner-edit-name">{label(record)}</p>}
+          </div>
+          <button type="button" className="owner-edit-close" aria-label="Fermer" disabled={saving}
+            onClick={() => dialog.close()}><ActionIcon name="x" /></button>
+        </header>
+        <div className="owner-edit-body">
+          <section className="owner-edit-section" aria-labelledby="ownerFollowupTitle">
+            <div className="owner-edit-section-heading">
+              <h3 id="ownerFollowupTitle">Suivi de l’édition</h3>
+              <span className="owner-edit-edition">{edition().name}</span>
+            </div>
+            <p>Ces informations concernent uniquement cette édition et toutes les parcelles de ce contact.</p>
+            <label>
+              Accord
+              <select name="agreementStatus" value={agreementStatus} data-owner-field="agreementStatus"
+                data-tone={agreementStatus} onChange={(event) => setAgreementStatus(event.target.value)}>
+                {Object.entries(ownerAgreementLabels).map(([id, title]) => (
+                  <option key={id} value={id}>{title}</option>
+                ))}
+              </select>
+            </label>
+            <div className="org-form-grid">{fields(['referentId', 'thankedStatus'])}</div>
+          </section>
+          <section className="owner-edit-section" aria-labelledby="ownerContactTitle">
+            <h3 id="ownerContactTitle">Identité et coordonnées</h3>
+            <p>Fiche commune à toutes les éditions.</p>
+            <div className="org-form-grid">{fields(['firstName', 'lastName', 'phone', 'email', 'landRole'])}</div>
+          </section>
+          <section className="owner-edit-section" aria-labelledby="ownerNotesTitle">
+            <h3 id="ownerNotesTitle">Notes et informations complémentaires</h3>
+            {fields(['notes'])}
+          </section>
+          {record.id && (
+            <section className="owner-edit-section" aria-labelledby="ownerParcelsTitle">
+              <div className="owner-edit-section-heading">
+                <h3 id="ownerParcelsTitle">Parcelles associées</h3>
+                <span className="owner-edit-edition">{current.length} · cette édition</span>
+              </div>
+              {current.length ? parcelList(current) : <p className="owner-edit-empty">Aucune parcelle associée pour cette édition.</p>}
+              {previous.length > 0 && (
+                <details className="owner-edit-history">
+                  <summary>Autres éditions ({previous.length})</summary>
+                  {parcelList(previous)}
+                </details>
+              )}
+            </section>
+          )}
+        </div>
+        <footer className="owner-edit-footer">
+          <p id="entityError" className="org-error" role="alert"></p>
+          <div className="owner-edit-actions">
+            <button type="button" id="entityCancel" disabled={saving} onClick={() => dialog.close()}>Annuler</button>
+            <button type="submit" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+          </div>
+        </footer>
+      </form>
+    );
+  }
   function EntityForm({ collection: key, record: r, submit, batch }) {
     const [terms, setTerms] = useState([]);
     const [saving, setSaving] = useState(false);
@@ -1461,7 +1550,6 @@ export async function initOrganization({
       key === 'volunteers'
         ? state.assignments.filter((a) => a.volunteerId === r.id).sort((a, b) => b.date.localeCompare(a.date))
         : [];
-    const parcels = key === 'owners' ? state.parcels.filter((p) => p.ownerId === r.id) : [];
     const search = key === 'volunteers' && !r.id;
     function query(e) {
       const form = e.currentTarget;
@@ -1550,20 +1638,6 @@ export async function initOrganization({
               {fieldView(forms.parcels.fields.find(([field]) => field === 'notes'), r, key)}
             </details>
           </>
-        ) : key === 'owners' ? (
-          <>
-            <div className="org-form-grid">
-              {forms[key].fields
-                .filter(([field]) => !followUpKeys.includes(field))
-                .map((f) => fieldView(f, r))}
-            </div>
-            <h3>Suivi · {edition().name}</h3>
-            <div className="org-form-grid">
-              {forms[key].fields
-                .filter(([field]) => followUpKeys.includes(field))
-                .map((f) => fieldView(f, r))}
-            </div>
-          </>
         ) : (
           <div className="org-form-grid">{forms[key].fields.map((f) => fieldView(f, r, key))}</div>
         )}
@@ -1636,22 +1710,6 @@ export async function initOrganization({
               )}
             </>
           )}
-          {key === 'owners' && r.id && (
-            <>
-              <h3>Parcelles associées</h3>
-              <ul>
-                {parcels.length ? (
-                  parcels.map((p) => (
-                    <li key={p.id}>
-                      {p.name} · {name('editions', p.editionId)}
-                    </li>
-                  ))
-                ) : (
-                  <li>Aucune parcelle.</li>
-                )}
-              </ul>
-            </>
-          )}
           {key === 'providers' && <ProviderDetails record={r} />}
         </div>
         <p id="entityError" className="org-error" role="alert"></p>
@@ -1704,11 +1762,14 @@ export async function initOrganization({
     };
     const isCourse = key === 'courses';
     if (isCourse) dialog.setAttribute('aria-labelledby', 'courseEditTitle');
+    else if (key === 'owners') dialog.setAttribute('aria-labelledby', 'ownerEditTitle');
     else dialog.removeAttribute('aria-labelledby');
     paint(
       dialog,
       isCourse ? (
         <CourseEditor submit={submit} key={uid()} course={r} />
+      ) : key === 'owners' ? (
+        <OwnerEditor submit={submit} key={uid()} record={r} />
       ) : (
         <EntityForm submit={submit} key={uid()} collection={key} record={r} batch={batch} />
       ),
@@ -1887,6 +1948,7 @@ export async function initOrganization({
     }
     if (!dialog.open) dialog.showModal();
     if (isCourse) form.querySelector('#courseEditTitle').focus();
+    else if (key === 'owners') form.querySelector('#ownerEditTitle').focus();
   }
   function pickCoordinates() {
     dialog.close();
