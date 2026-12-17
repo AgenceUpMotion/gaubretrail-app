@@ -365,9 +365,12 @@ export function initManagement({ map, maplibregl, initialState, onSave }) {
   function actionOperation(kind, id, action) {
     const target = operationItem(kind, id);
     if (!target?.item) return false;
-    if (action === 'done' && kind === 'brush') target.item.done = !target.item.done;
-    else if (action === 'advance' && kind === 'marking') {
+    if (action === 'done' && kind === 'brush') {
+      target.item.done = !target.item.done;
+      target.item.inProgress = false;
+    } else if (action === 'advance' && kind === 'marking') {
       const cycle = ['to_mark', 'marked', 'to_unmark', 'unmarked'];
+      target.item.inProgress = false;
       target.item.status = cycle[(cycle.indexOf(target.item.status) + 1) % cycle.length];
     } else if (action === 'delete')
       edition()[target.collection] = edition()[target.collection].filter((value) => value.id !== id);

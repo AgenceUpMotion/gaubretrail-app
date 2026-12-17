@@ -138,3 +138,47 @@ test('Organizer-issued application links show pending, accepted or rejected stat
     }
   }finally{db.close();}
 });
+
+test('Une mission terrain sans poste donne accès à son parcours et synchronise seulement son intervention', async () => {
+  const state = seedState();
+  const editionId = state.editions[0].id;
+  const [course, other] = state.courses.filter(c => c.editionId === editionId);
+  for (const item of [course, other]) {
+    item.geojson = testTrace();
+    delete item.source;
+  }
+  state.assignments = [];
+  state.volunteers = ['person', 'other'].map(id => ({
+    id, firstName: 'Test', lastName: id, active: true, editionIds: [editionId],
+  }));
+  state.operations = {[editionId]: {signs: [
+    {id: 'mine', label: 'Virage', terrainVolunteerId: 'person', courseIds: [course.id],
+      terrainEquipment: [{typeId: 'barrier', quantity: 2}]},
+    {id: 'theirs', label: 'Départ', terrainVolunteerId: 'other', courseIds: [other.id]},
+  ]}};
+  const db = createStorage(':memory:', state);
+  try {
+    const {token} = db.createVolunteerLink('person', editionId);
+    const request = client(db);
+    const initial = await (await request('my-mission', {token})).json();
+    assert.equal(initial.mapAvailable, true);
+    assert.deepEqual(initial.terrain.map(t => t.id), ['mine']);
+    assert.deepEqual(initial.terrain[0].equipment, [{name: 'Barrière', quantity: 2}]);
+    const map = await (await request('my-mission/map?editionId=' + editionId, {token})).json();
+    assert.deepEqual(map.courses.map(c => c.id), [course.id]);
+    const update = data => request('my-mission', {
+      token, method: 'POST', body: {terrainId:'mine', terrainKind:'sign', revision:initial.revision, ...data},
+    });
+    assert.equal((await update({terrainId:'theirs',status:'done'})).status,409);
+    const photo = 'data:image/jpeg;base64,AAAA';
+    const uploaded = await (await update({photoSlot:'before', photo})).json();
+    assert.equal(uploaded.terrain[0].photos.before, photo);
+    assert.equal((await update({status:'done'})).status,409);
+    const result = await update({status:'done',revision:uploaded.revision});
+    assert.equal(result.status,200);
+    const [mine, theirs] = db.read().state.operations[editionId].signs;
+    assert.equal(mine.done,true);
+    assert.equal(mine.terrainPhotos.before,photo);
+    assert.equal(theirs.done,undefined);
+  } finally { db.close(); }
+});

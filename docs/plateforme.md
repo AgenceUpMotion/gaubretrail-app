@@ -13,6 +13,14 @@
 7. Le bénévole peut consulter sa mission, la confirmer ou signaler une absence. **PC course** affiche les remplacements nécessaires et permet de relever les présences et de tenir la main courante. Deux modifications simultanées peuvent imposer un rechargement. Pour le départ, enregistrer le **Roadbook** hors connexion. La version terrain contient encore des noms et des consignes. Vérifier ces champs libres. Réserver la version avec téléphones, annuaire et incidents au PC.
 8. Suivre les quantités, conditionnements, livraisons et retours dans **Logistique**. Les consommables dépendent des effectifs, des passages par participant et des ratios saisis par l’équipe.
 
+## Vérifier la logistique et le terrain
+
+1. Dans **Logistique → Matériel → Catalogue & stock**, renseigner la quantité disponible. Un stock vide reste inconnu. Saisir zéro si tout le stock est épuisé.
+2. Dans **Postes & affectations**, modifier un poste, cocher son matériel et préciser les quantités. Enregistrer. Dans **Logistique → Livraisons & retours**, vérifier les besoins et les manques. Un poste sans besoin ni livraison enregistrée ne figure pas dans la tournée.
+3. Enregistrer le responsable, le livré et le retourné. Par exemple, pour quatre barrières demandées et trois en stock, il manque une barrière. Si trois sont livrées et une rendue, deux restent à récupérer. Recharger la page pour vérifier. Les retours restent accessibles si le besoin initial est retiré.
+4. Dans **Gestion du terrain**, ouvrir une intervention, vérifier son emplacement, sélectionner le bénévole de l’édition et renseigner le matériel. Dans **Besoins matériels**, les emplacements communs et les besoins terrain de l’édition restent distincts. La tournée des postes se consulte dans **Livraisons & retours**.
+5. Ouvrir le lien privé du bénévole et vérifier **Missions**. Sur un essai, faire progresser l’intervention, puis recharger la page terrain côté organisateur. En cas de modification simultanée, contrôler la fiche actualisée avant de renouveler l’action. Une duplication d’édition conserve les emplacements et les besoins matériels. Elle réinitialise les statuts, les photos et l’affectation des interventions aux bénévoles.
+
 ## Propriétaires et parcelles
 
 Chaque association conserve son annuaire. Les coordonnées, le rôle et les notes de la fiche sont communs aux éditions. Le référent, l’accord de passage et le remerciement concernent l’édition sélectionnée. Un accord couvre le contact pour cette édition. Si les conditions diffèrent selon les parcelles, préciser ces conditions dans les notes des parcelles avant de valider.

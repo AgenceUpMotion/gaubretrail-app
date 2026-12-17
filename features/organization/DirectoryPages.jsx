@@ -36,7 +36,13 @@ export function EquipmentPage({ state, api, headingActions }) {
   async function remove(item) {
     if (state.editions.some(e=>terrainRecords(state,e.id).some(({item:entry})=>entry.terrainEquipment?.some(n=>n.typeId===item.id)))) throw Error('Ce matériel est utilisé dans une intervention terrain. Retirez-le d’abord de sa fiche.');
     if (state.equipment.some(entry => entry.typeId === item.id) || linked(item)) throw Error(`Impossible de supprimer « ${item.name} » : retirez-le d’abord du matériel placé et des postes.`);
-    if (confirm(`Supprimer définitivement « ${item.name} » ?`)) await api.mutate(next => { next.equipmentTypes = next.equipmentTypes.filter(entry => entry.id !== item.id); });
+    if (Object.values(state.raceOperations || {}).some(ops => Object.values(ops.logistics || {}).some(stop => stop.items.some(line => line.typeId === item.id && line.delivered))))
+      throw Error('Cette référence est utilisée dans une livraison enregistrée.');
+    if (confirm(`Supprimer définitivement « ${item.name} » ?`)) await api.mutate(next => {
+      for (const ops of Object.values(next.raceOperations || {})) {
+        for (const stop of Object.values(ops.logistics || {})) stop.items = stop.items.filter(line => line.typeId !== item.id);
+      }
+      next.equipmentTypes = next.equipmentTypes.filter(entry => entry.id !== item.id); });
   }
   return <section data-react-feature="equipmentTypes"><WorkActions target={headingActions}><HeaderButton primary icon="plus" id="orgAdd" onClick={() => api.edit('equipmentTypes')}>Ajouter du matériel</HeaderButton></WorkActions><p className="edition-scope-note"><strong>Catalogue matériel</strong> · Les références sont communes à toutes les éditions.</p><Metrics items={[[all.length, 'références'], [all.reduce((total, item) => total + (item.availableQuantity || 0), 0), 'unités disponibles'], [all.filter(linked).length, 'références liées aux postes'], [equipmentGroups.length, 'groupes de matériel']]}/><PageFeedback action={action}/>
     <div className="org-toolbar volunteer-toolbar"><Search value={query} onChange={setQuery} label="Rechercher du matériel"/><Select id="equipmentGroupFilter" aria-label="Filtrer par groupe" value={group} onChange={setGroup} options={ [['', 'Tous les groupes'], ...equipmentGroups.map(name => [name, name])] }/><Sort value={sort} onChange={setSort}/></div><p>{items.length} résultat(s)</p>
@@ -63,11 +69,18 @@ export function EditionsPage({ state, editionId, api, headingActions }) {
       const posts = next.posts.filter(item => item.editionId === record.id).map(item => { const entry = copy(item); postIds.set(item.id, entry.id); entry.courseIds = (entry.courseIds || []).map(id => courseIds.get(id) || id); return entry; });
       next.courses.push(...courses); next.posts.push(...posts);
       for (const key of ['aidStations', 'parcels', 'mapElements']) next[key].push(...next[key].filter(item => item.editionId === record.id).map(item => { const entry = copy(item); entry.courseIds = (entry.courseIds || []).map(id => courseIds.get(id) || id); if (key === 'aidStations') delete entry.done; if (entry.postId) entry.postId = postIds.get(entry.postId) || entry.postId; return entry; }));
-      if (next.operations?.[record.id]) {
-        const operations = structuredClone(next.operations[record.id]);
-        for (const item of [...(operations.signs || []), ...(operations.brushZones || [])]) item.done = false;
-        for (const item of operations.markingSections || []) item.status = 'to_mark';
-        next.operations[newId] = operations;
+      if (next.operations?.[record.id]) next.operations[newId] = structuredClone(next.operations[record.id]);
+      for (const {kind, item} of terrainRecords(next, newId)) {
+        if (['sign', 'brush', 'marking'].includes(kind)) {
+          item.id = uid();
+          if (item.courseIds) item.courseIds = item.courseIds.map(id => courseIds.get(id)).filter(Boolean);
+          if (item.courseId) item.courseId = courseIds.get(item.courseId) || '';
+        }
+        if (kind === 'marking') item.status = 'to_mark';
+        delete item.done;
+        delete item.inProgress;
+        delete item.terrainVolunteerId;
+        delete item.terrainPhotos;
       }
     });
   }

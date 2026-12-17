@@ -46,3 +46,26 @@
 .pc-position-row {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--gt-line)}
 .pc-position-row>div {display:grid;gap:4px;flex:1}
 .pc-position-row small {color:var(--gt-muted)}
+
+/* Keep both quantity fields visible on a phone. */
+#organization #orgContent .logistics-stop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+#organization #orgContent .logistics-stop .org-table-wrap { min-width: 0; }
+#organization #orgContent .logistics-stop input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  max-width: 9em;
+}
+@media (max-width: 780px) {
+  #organization #orgContent .org-table-wrap table.logistics-table.volunteer-table tbody tr {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #organization #orgContent .logistics-table td[data-label="Matériel"] {
+    grid-column: 1 / -1;
+    font-weight: 800;
+  }
+}

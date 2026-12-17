@@ -61,11 +61,39 @@ export function supplyPlan(state,editionId) {
   const purchases=rules.map(rule=>{const quantity=stations.reduce((sum,station)=>sum+(station.items.find(item=>item.id===rule.id)?.quantity||0),0);return {...rule,quantity,packs:Math.ceil(Number(quantity.toFixed(8))/rule.packSize)};});
   return {stations,purchases,incomplete:stations.some(s=>s.passages===null)};
 }
-export function materialPlan(state,editionId) {
-  const posts=state.posts.filter(p=>p.editionId===editionId),ops=raceOperations(state,editionId);
-  const materials=state.equipmentTypes.map(type=>{const needed=posts.reduce((sum,p)=>sum+(p.equipmentNeeds||[]).filter(n=>n.typeId===type.id).reduce((n,item)=>n+item.quantity,0),0);return {type,needed,available:type.availableQuantity,missing:Number.isInteger(type.availableQuantity)?Math.max(0,needed-type.availableQuantity):null};}).filter(item=>item.needed>0);
-  const stops=posts.filter(p=>p.equipmentNeeds?.length).map(post=>({post,delivery:ops.logistics[post.id]||{items:[],driver:'',notes:''},items:post.equipmentNeeds.map(need=>{const actual=ops.logistics[post.id]?.items?.find(item=>item.typeId===need.typeId);return {typeId:need.typeId,name:state.equipmentTypes.find(t=>t.id===need.typeId)?.name||need.typeId,planned:need.quantity,delivered:actual?.delivered||0,returned:actual?.returned||0};})}));
-  return {materials,stops:stops.sort((a,b)=>(a.post.date||'').localeCompare(b.post.date||'')||(a.post.end||'99:99').localeCompare(b.post.end||'99:99'))};
+export function materialPlan(state, editionId) {
+  const { logistics } = raceOperations(state, editionId);
+  const names = new Map(state.equipmentTypes.map(type => [type.id, type.name]));
+  const totals = new Map();
+  const stops = [];
+  for (const post of state.posts) {
+    if (post.editionId !== editionId) continue;
+    const delivery = logistics[post.id] || { items: [], driver: '', notes: '' };
+    const planned = new Map();
+    for (const { typeId, quantity } of post.equipmentNeeds || []) {
+      planned.set(typeId, (planned.get(typeId) || 0) + quantity);
+      totals.set(typeId, (totals.get(typeId) || 0) + quantity);
+    }
+    // A changed packing list must not erase a delivery or prevent its return.
+    const actual = new Map(delivery.items.map(item => [item.typeId, item]));
+    for (const { typeId, delivered } of delivery.items) {
+      if (delivered && !planned.has(typeId)) planned.set(typeId, 0);
+    }
+    if (!planned.size) continue;
+    const items = Array.from(planned, ([typeId, quantity]) => ({
+      typeId, name: names.get(typeId) || typeId, planned: quantity,
+      delivered: actual.get(typeId)?.delivered ?? 0,
+      returned: actual.get(typeId)?.returned ?? 0,
+    }));
+    stops.push({ post, delivery, items });
+  }
+  const materials = state.equipmentTypes.filter(type => totals.has(type.id)).map(type => {
+    const needed = totals.get(type.id), available = type.availableQuantity;
+    return { type, needed, available, missing: Number.isInteger(available) ? Math.max(0, needed - available) : null };
+  });
+  const closingTime = ({ post }) => (post.endDate || post.date || '9999-12-31') + 'T' + (post.end || '99:99');
+  stops.sort((a, b) => closingTime(a).localeCompare(closingTime(b)));
+  return { materials, stops };
 }
 export const communicationTemplates = [
   {id:'call',title:'Appel à bénévoles',offset:-30,subject:'{edition} · Rejoignez notre équipe',body:'Bonjour {prenom},\n\nNous préparons {edition} le {date}. Merci de nous indiquer vos disponibilités.\n\n{signature}'},

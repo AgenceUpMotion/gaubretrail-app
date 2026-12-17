@@ -350,7 +350,9 @@ export async function initOrganization({
     );
   }
   renderTools();
+  let savedNoticeTimer;
   const status = (message, error = false) => {
+    clearTimeout(savedNoticeTimer);
     const notice = byId('orgStatus');
     notice.className = `kelpost-feedback feedback-toast ${error ? 'org-error' : 'org-notice'}`;
     notice.dataset.kind = error ? 'error' : 'success';
@@ -382,6 +384,10 @@ export async function initOrganization({
       scheduleEstimates.clear();
       scheduleLoads.clear();
       status(repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.');
+      const savedNotice = byId('orgStatus');
+      savedNoticeTimer = setTimeout(() => {
+        if (savedNotice.isConnected) paint(savedNotice, null);
+      }, 3500);
       render();
       renderMap();
     } finally {
@@ -414,6 +420,11 @@ export async function initOrganization({
     if (picking?.kind === 'polygon') cancelPick();
     const changed = tab !== nextTab;
     if (changed) {
+      const notice = byId('orgStatus');
+      if (notice.dataset.kind === 'success') {
+        clearTimeout(savedNoticeTimer);
+        paint(notice, null);
+      }
       courseSheetView?.unmount();
       courseSheetView = null;
       dialog.close();
@@ -895,10 +906,11 @@ export async function initOrganization({
         />
         <span>
           {item.name}
-          <small>{item.availableQuantity ?? 0} disponible(s)</small>
+          <small>{item.availableQuantity == null ? 'Stock à renseigner' : item.availableQuantity + ' disponible(s)'}</small>
         </span>
         <input
           ref={quantity}
+          required={checked}
           data-equipment-quantity={item.id}
           name={field + 'Quantity:' + item.id}
           type="number"
@@ -943,17 +955,14 @@ export async function initOrganization({
       const groups = equipmentGroups
         .map((group) => {
           const items = state.equipmentTypes
-            .filter(
-              (item) =>
-                equipmentGroupOf(item) === group && (group === 'Commissaire' || selected.has(item.id)),
-            )
+            .filter((item) => equipmentGroupOf(item) === group)
             .sort((a, b) =>
               String(a.name || '').localeCompare(String(b.name || ''), 'fr', { numeric: true }),
             );
           if (!items.length) return null;
           return (
             <section key={group} className="equipment-needs-group">
-              <h4>{group === 'Commissaire' ? 'Commissaire · lié au poste' : group + ' · déjà lié'}</h4>
+              <h4>{group}</h4>
               {items.map((item) => (
                 <EquipmentRow key={item.id} item={item} selected={selected} field={key} />
               ))}
@@ -965,14 +974,14 @@ export async function initOrganization({
         <fieldset key={key} className="equipment-needs">
           <legend>{title}</legend>
           <p>
-            Sélectionnez le matériel du groupe Commissaire enregistré dans Logistique → Matériel et indiquez
+            Sélectionnez le matériel du catalogue et indiquez
             la quantité nécessaire.
           </p>
           {groups.length ? (
             groups
           ) : (
             <p className="org-muted">
-              Aucun matériel Commissaire enregistré. Ajoutez-le depuis Logistique → Matériel.
+              Aucun matériel enregistré. Ajoutez-le depuis Logistique → Matériel.
             </p>
           )}
           {r.equipmentNeeded && (
@@ -1848,7 +1857,6 @@ export async function initOrganization({
       publicVisible: false,
       visible: true,
       quantity: 1,
-      availableQuantity: 0,
       required: 1,
       tables: 0,
       chairs: 0,
@@ -3824,6 +3832,7 @@ export async function initOrganization({
     setVolunteersVisible: () => renderMap(),
     refreshMap: renderMap,
     dispose() {
+      clearTimeout(savedNoticeTimer);
       if (parcelMode) endParcelSelection();
       terrain?.dispose();
       for (const id of ['staffToggle', 'ownersToggle', 'aidToggle', 'photographersToggle', 'mapPointsToggle'])

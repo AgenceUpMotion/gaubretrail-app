@@ -52,6 +52,9 @@ export default function PostsPage({ state, editionId, repo, headingActions, api,
   const clock = value => `${value.time}${value.dayOffset ? ` (+${value.dayOffset} j)` : ''}`;
   async function remove(post) {
     if (assignments.some(item => item.postId === post.id)) throw Error('Supprimez d’abord les affectations liées à ce poste.');
+    const delivery = state.raceOperations?.[editionId]?.logistics?.[post.id];
+    if (delivery?.items.some(item => item.delivered > item.returned))
+      throw Error('Du matériel reste à récupérer. Enregistrez son retour avant de supprimer ce poste.');
     if (confirm('Supprimer définitivement ce poste ?')) await api.mutate(next => { next.posts = next.posts.filter(item => item.id !== post.id); });
   }
   return <section data-react-feature="posts">

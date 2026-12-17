@@ -98,7 +98,14 @@ test('Providers combine type and contact searches with edition-specific costs', 
 
 test('Duplicating an edition remaps courses, posts and stations without copying assignments', async () => {
   let saved;
-  const initial=fixture(),screen=render(<Harness View={EditionsPage} initial={initial} onState={next=>saved=next}/>);
+  const initial=fixture();
+  const prior = {terrainVolunteerId:'person',inProgress:true,terrainPhotos:{before:'photo'},terrainEquipment:[{typeId:'radio',quantity:1}]};
+  Object.assign(initial.aidStations[0],prior);
+  initial.operations={[editionId]:{
+    signs:[{id:'sign',courseIds:['course'],...prior}],
+    markingSections:[{id:'sector',courseId:'course',status:'marked',...prior}],
+  }};
+  const screen=render(<Harness View={EditionsPage} initial={initial} onState={next=>saved=next}/>);
   try {
     const row=screen.getByText(initial.editions.find(item=>item.id===editionId).name).closest('tr');
     fireEvent.click(within(row).getByRole('button',{name:'Dupliquer'}));
@@ -107,6 +114,17 @@ test('Duplicating an edition remaps courses, posts and stations without copying 
     assert.notEqual(course.id,'course'); assert.deepEqual(post.courseIds,[course.id]);
     assert.equal(aid.postId,post.id); assert.deepEqual(aid.courseIds,[course.id]);
     assert.equal(saved.assignments.some(item=>item.editionId===copy.id),false);
+    const {signs,markingSections}=saved.operations[copy.id];
+    assert.deepEqual(signs[0].courseIds,[course.id]);
+    assert.equal(markingSections[0].courseId,course.id);
+    assert.equal(markingSections[0].status,'to_mark');
+    for (const item of [aid,signs[0],markingSections[0]]) {
+      assert.equal(item.inProgress,undefined);
+      assert.equal(item.terrainPhotos,undefined);
+      assert.equal(item.terrainVolunteerId,undefined);
+      assert.deepEqual(item.terrainEquipment,prior.terrainEquipment);
+    }
+    assert.deepEqual(saved.operations[editionId],initial.operations[editionId]);
   } finally { cleanup(); }
 });
 

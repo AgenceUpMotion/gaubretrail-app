@@ -232,7 +232,7 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(state.assignments[0].instructions, 'Rendez-vous au PC course');
     await act(async () => fireEvent.click(postActions.getByRole('button', { name: 'Créer un poste' })));
     assert.ok(postDialog.open);
-    assert.match(within(postDialog).getByRole('heading').textContent, /^Ajouter/);
+    assert.ok(within(postDialog).getByRole('heading', {name:/^Ajouter/}));
     postDialog.close();
     await act(async () => fireEvent.click(postActions.getByRole('button', { name: 'Affectation intelligente' })));
     const matching = within(document.getElementById('kelpost-overview'));
@@ -247,9 +247,16 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(state.volunteers[0].id, 'v');
     await act(async () => document.querySelector('.reference-post-card [data-edit-post]').click());
     assert.ok(document.getElementById('orgDialog').open);
-    document.getElementById('orgDialog').close();
+    const checks = [...postDialog.querySelectorAll('[data-equipment-check]')];
+    assert.deepEqual(checks.map(input => input.value).sort(), state.equipmentTypes.map(item => item.id).sort());
+    const selected = checks.find(input => input.value === 'barrier');
+    fireEvent.click(selected);
+    fireEvent.change(postDialog.querySelector('[data-equipment-quantity="barrier"]'), {target:{value:'4'}});
+    await act(async () => fireEvent.click(within(postDialog).getByRole('button', { name: 'Enregistrer' })));
+    assert.deepEqual(state.posts.find(post=>post.id===postId).equipmentNeeds,[{typeId:'barrier',quantity:4}]);
     fireEvent.click(group);
     await act(async () => nav.querySelector('[data-nav="equipmentTypes"]').click());
+    assert.equal(document.getElementById('orgStatus').textContent, '');
     assert.ok(document.querySelector('.equipment-catalog table'));
     await act(async () => document.querySelector('[data-equipment-edit]').click());
     assert.ok(document.getElementById('orgDialog').open);

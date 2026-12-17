@@ -21,7 +21,7 @@ export default function MyMission({ repo }){
   const [install,setInstall]=useState(null),[remembered,setRemembered]=useState(()=>repo.remembered?.()||false);
   const [notice,setNotice]=useState(''),[report,setReport]=useState(null),[reportText,setReportText]=useState(''),[reportLocation,setReportLocation]=useState(false);
   const [online,setOnline]=useState(()=>navigator.onLine);
-  const loadingRef=useRef(false),lastRecord=useRef(null),notifyRef=useRef(false);
+  const loadingRef=useRef(null),lastRecord=useRef(null),notifyRef=useRef(false);
   const [notifications,setNotifications]=useState(false);
   async function enableNotifications(){
     if(!('Notification' in window)){setNotice('Notifications non disponibles dans ce navigateur.');return;}
@@ -54,11 +54,16 @@ export default function MyMission({ repo }){
     if(ok){setReport(null);setReportText('');setReportLocation(false);setNotice('Message transmis au PC course.');}
   }
   async function load(data,quiet=false){
-    if(loadingRef.current)return false;
-    loadingRef.current=true;
+    // A background refresh must not swallow a confirmation, photo or report.
+    if (loadingRef.current && (!data || !loadingRef.current.quiet)) return false;
+    loadingRef.current?.controller.abort();
+    const request = {quiet, controller: new AbortController()};
+    loadingRef.current = request;
     if(!quiet){setBusy(true);setError('');}
     try{
-      const next=await repo.personal(data),before=lastRecord.current;
+      const next=await repo.personal(data, request.controller.signal),before=lastRecord.current;
+      if (loadingRef.current !== request) return false;
+      if (quiet && !before) setError('');
       if(quiet&&before&&!next.offline){
         const replies=(next.ownMessages||[]).some(m=>m.volunteerReply&&m.volunteerReply!==(before.ownMessages||[]).find(x=>x.id===m.id)?.volunteerReply);
         const newTask=(next.terrain||[]).some(t=>!(before.terrain||[]).some(old=>old.id===t.id&&old.kind===t.kind))||(next.state?.assignments||[]).some(a=>!(before.state?.assignments||[]).some(old=>old.id===a.id));
@@ -71,19 +76,52 @@ export default function MyMission({ repo }){
         }
       }
       lastRecord.current=next;setRecord(next);return true;
-    }catch(e){if(!quiet||[401,403,404].includes(e.status))setError(e.message);if([401,403,404].includes(e.status)){lastRecord.current=null;setRecord(null);setRemembered(false);}return false;}
-    finally{loadingRef.current=false;if(!quiet)setBusy(false);}
+    } catch (error) {
+      if (loadingRef.current !== request) return false;
+      let failure = error;
+      if (data && error.status === 409) {
+        // Fetch the latest assignment but never replay a write without confirmation.
+        try {
+          const latest = await repo.personal(undefined, request.controller.signal);
+          if (loadingRef.current !== request) return false;
+          lastRecord.current = latest;
+          setRecord(latest);
+          setError(latest.offline ? error.message :
+            'Modification non enregistrée. Fiche actualisée. Vérifiez votre mission avant de réessayer.');
+          return false;
+        } catch (refreshError) {
+          if (loadingRef.current !== request) return false;
+          failure = refreshError;
+        }
+      }
+      const expired = [401,403,404].includes(failure.status);
+      if (!quiet || expired) setError(failure.message);
+      if (expired) {
+        lastRecord.current = null;
+        setRecord(null);
+        setRemembered(false);
+      }
+      return false;
+    } finally {
+      if (loadingRef.current === request) {
+        loadingRef.current = null;
+        if (!quiet) setBusy(false);
+      }
+    }
   }
   useEffect(()=>{
     void load();
     const refresh=()=>{if(!document.hidden&&navigator.onLine)void load(undefined,true);};
     const timer=setInterval(refresh,45000);window.addEventListener('online',refresh);document.addEventListener('visibilitychange',refresh);
-    return()=>{clearInterval(timer);window.removeEventListener('online',refresh);document.removeEventListener('visibilitychange',refresh);};
+    return()=>{
+      loadingRef.current?.controller.abort();
+      loadingRef.current = null;
+      clearInterval(timer);window.removeEventListener('online',refresh);document.removeEventListener('visibilitychange',refresh);};
   },[]);
   useEffect(()=>{
     if(!record)return;
     const expires=Math.min(record.expires,record.offlineUntil||Infinity);
-    const timer=setTimeout(()=>{repo.forget?.();setRemembered(false);setRecord(null);setError('Votre accès local a expiré. Rouvrez votre lien personnel.');},Math.max(0,Math.min(expires-Date.now(),2147483647)));
+    const timer=setTimeout(()=>{repo.forget?.();setRemembered(false);lastRecord.current=null;setRecord(null);setError('Votre accès local a expiré. Rouvrez votre lien personnel.');},Math.max(0,Math.min(expires-Date.now(),2147483647)));
     return()=>clearTimeout(timer);
   },[record,repo]);
   async function sendTerrainPhoto(task,slot,file){

@@ -92,8 +92,149 @@ export function Supplies(props) {
 }
 
 export function Logistics(props) {
-  const {state,editionId}=props,action=useWrite(props),plan=materialPlan(state,editionId);
-  return <section aria-label="Livraison et retour du matériel"><div className="race-feature-intro"><span className="eyebrow">LOGISTIQUE</span><h1>Livraisons et récupération</h1><p>Besoins de l’édition et stock global. Les arrêts sont présentés par date puis heure de fermeture ; l’accès routier et l’ordre de tournée restent à valider.</p></div><Messages action={action}/><div className="org-table-wrap"><table><thead><tr><th>Matériel</th><th>Besoin</th><th>Stock global</th><th>Manquant</th></tr></thead><tbody>{plan.materials.map(item=><tr key={item.type.id}><td>{item.type.name}</td><td>{item.needed}</td><td>{item.available??'À renseigner'}</td><td>{item.missing??'Inconnu'}</td></tr>)}</tbody></table></div>{plan.stops.map(stop=><form className="org-form dashboard-card" key={`${stop.post.id}:${JSON.stringify(stop.delivery)}`} onSubmit={async event=>{event.preventDefault();const data=new FormData(event.currentTarget);await action.write(updateRaceOperations(state,editionId,ops=>{ops.logistics[stop.post.id]={driver:data.get('driver'),notes:data.get('notes'),items:stop.items.map(item=>({typeId:item.typeId,delivered:Number(data.get(`delivered:${item.typeId}`)),returned:Number(data.get(`returned:${item.typeId}`))}))};}));}}><h2>{stop.post.number} · {stop.post.name}</h2><p>{stop.post.date||'Date à préciser'} · fermeture {stop.post.end||'À préciser'}</p><label>Responsable du transport<input name="driver" maxLength={120} defaultValue={stop.delivery.driver}/></label><div className="org-table-wrap"><table><thead><tr><th>Matériel</th><th>Prévu</th><th>Livré</th><th>Retourné</th><th>À récupérer</th></tr></thead><tbody>{stop.items.map(item=><tr key={item.typeId}><td>{item.name}</td><td>{item.planned}</td><td><input type="number" aria-label={`Livré : ${item.name}`} name={`delivered:${item.typeId}`} required min="0" step="1" defaultValue={item.delivered}/></td><td><input type="number" aria-label={`Retourné : ${item.name}`} name={`returned:${item.typeId}`} required min="0" step="1" defaultValue={item.returned}/></td><td>{item.delivered-item.returned}</td></tr>)}</tbody></table></div><label>Notes de transport<textarea name="notes" maxLength={2000} defaultValue={stop.delivery.notes}/></label><button disabled={action.busy}>Enregistrer la livraison / le retour</button></form>)}{!plan.stops.length&&<p>Ajoutez les besoins matériels sur les fiches de poste pour préparer les livraisons.</p>}</section>;
+  const { state, editionId } = props,
+    action = useWrite(props),
+    plan = materialPlan(state, editionId);
+  const [submitted, setSubmitted] = useState(null);
+  async function save(event, stop) {
+    event.preventDefault();
+    if (action.busy) return;
+    const data = new FormData(event.currentTarget);
+    setSubmitted(stop.post.id);
+    const items = stop.items.map(({ typeId }) => ({
+      typeId,
+      delivered: Number(data.get('delivered:' + typeId)),
+      returned: Number(data.get('returned:' + typeId)),
+    }));
+    const wrong = items.findIndex((line) => line.returned > line.delivered);
+    if (wrong !== -1) {
+      action.setNotice('');
+      action.setError(
+        'La quantité retournée dépasse la quantité livrée pour ' + stop.items[wrong].name + '.',
+      );
+      return;
+    }
+    await action.write(
+      updateRaceOperations(state, editionId, (ops) => {
+        ops.logistics[stop.post.id] = { driver: data.get('driver'), notes: data.get('notes'), items };
+      }),
+    );
+  }
+  return (
+    <section aria-label="Livraison et retour du matériel">
+      <div className="race-feature-intro">
+        <span className="eyebrow">LOGISTIQUE</span>
+        <h1>Livraisons et récupération</h1>
+        <p>
+          Besoins de l’édition et stock global. Les arrêts sont présentés par date puis heure de fermeture.
+          L’accès routier et l’ordre de tournée restent à valider.
+        </p>
+      </div>
+      <div className="org-table-wrap">
+        <table className="volunteer-table logistics-table">
+          <thead>
+            <tr>
+              <th>Matériel</th>
+              <th>Besoin</th>
+              <th>Stock global</th>
+              <th>Manquant</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.materials.map((item) => (
+              <tr key={item.type.id}>
+                <td data-label="Matériel">{item.type.name}</td>
+                <td data-label="Besoin">{item.needed}</td>
+                <td data-label="Stock global">{item.available ?? 'À renseigner'}</td>
+                <td data-label="Manquant">{item.missing ?? 'Inconnu'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {plan.stops.map((stop) => (
+        <form
+          className="org-form dashboard-card logistics-stop"
+          key={`${stop.post.id}:${JSON.stringify(stop.delivery)}`}
+          onSubmit={(event) => save(event, stop)}
+        >
+          <h2>
+            {stop.post.number} · {stop.post.name}
+          </h2>
+          <p>
+            {stop.post.endDate || stop.post.date || 'Date à préciser'} · fermeture{' '}
+            {stop.post.end || 'À préciser'}
+          </p>
+          <label>
+            Responsable du transport
+            <input disabled={action.busy} name="driver" maxLength={120} defaultValue={stop.delivery.driver} />
+          </label>
+          <div className="org-table-wrap">
+            <table className="volunteer-table logistics-table">
+              <thead>
+                <tr>
+                  <th>Matériel</th>
+                  <th>Prévu</th>
+                  <th>Livré</th>
+                  <th>Retourné</th>
+                  <th>À récupérer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stop.items.map((item) => (
+                  <tr key={item.typeId}>
+                    <td data-label="Matériel">{item.name}</td>
+                    <td data-label="Prévu">{item.planned}</td>
+                    <td data-label="Livré">
+                      <input
+                        type="number"
+                        aria-label={`Livré : ${item.name}`}
+                        name={`delivered:${item.typeId}`}
+                        required
+                        min="0"
+                        max="1000000"
+                        step="1"
+                        disabled={action.busy}
+                        defaultValue={item.delivered}
+                      />
+                    </td>
+                    <td data-label="Retourné">
+                      <input
+                        type="number"
+                        aria-label={`Retourné : ${item.name}`}
+                        name={`returned:${item.typeId}`}
+                        required
+                        min="0"
+                        max="1000000"
+                        step="1"
+                        disabled={action.busy}
+                        defaultValue={item.returned}
+                      />
+                    </td>
+                    <td data-label="À récupérer">{item.delivered - item.returned}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <label>
+            Notes de transport
+            <textarea
+              disabled={action.busy}
+              name="notes"
+              maxLength={2000}
+              defaultValue={stop.delivery.notes}
+            />
+          </label>
+          {submitted === stop.post.id && <Messages action={action} />}
+          <button disabled={action.busy}>Enregistrer la livraison / le retour</button>
+        </form>
+      ))}
+      {!plan.stops.length && (
+        <p>Pour préparer une livraison, ouvrez Postes & affectations, modifiez un poste et cochez le matériel nécessaire.</p>
+      )}
+    </section>
+  );
 }
 
 const taskColumns = [['todo', 'À faire', 'pink'], ['doing', 'En cours', 'yellow'], ['done', 'Fait', 'mint']];

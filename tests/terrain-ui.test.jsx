@@ -20,6 +20,7 @@ test('Terrain drawer saves signs, escapes labels and advances marking status wit
       id: 'one',
       name: 'Secteur 1',
       status: 'to_mark',
+      inProgress: true,
       coordinates: [
         [1, 2],
         [2, 3],
@@ -48,6 +49,7 @@ test('Terrain drawer saves signs, escapes labels and advances marking status wit
     assert.equal(get('signList').querySelector('b'), null);
     fireEvent.click(get('markingList').querySelector('[data-action="advance"]'));
     assert.equal(saved.markingSections[0].status, 'marked');
+    assert.equal(saved.markingSections[0].inProgress, false);
     assert.match(get('markingList').textContent, /Balisé/);
     act(() => tools.replaceState(initialState));
     assert.equal(get('signList').querySelector('article'), null);

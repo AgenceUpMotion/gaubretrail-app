@@ -35,8 +35,12 @@ export async function findTrackedApplication(db,state,id,editionId){
   }
 }
 
-function mappedCourses(state,editionId,posts){
+function mappedCourses(state,editionId,posts,assignedTerrain){
   const ids=new Set(posts.flatMap(post=>post.courseIds||[]));
+  for (const {item} of assignedTerrain) {
+    if (item.courseId) ids.add(item.courseId);
+    for (const id of item.courseIds||[]) ids.add(id);
+  }
   return state.courses.filter(course=>course.editionId===editionId && ids.has(course.id) && (course.geojson || course.source));
 }
 
@@ -91,7 +95,8 @@ export async function personalMission(db,token,data=null){
     ({revision}=await db.save(state,revision,actor,'attendance.reply'));
   }
   const plots=terrainParcels(state,editionId);
-  const terrain=terrainRecords(state,editionId).filter(({item})=>item.terrainVolunteerId===volunteerId).map(({kind,item})=>{
+  const assignedTerrain=terrainRecords(state,editionId).filter(({item})=>item.terrainVolunteerId===volunteerId);
+  const terrain=assignedTerrain.map(({kind,item})=>{
     const points=terrainPoints(kind,item).filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
     return {id:item.id,kind,type:terrainNames[kind],name:item.name||item.label||'Intervention',status:terrainStage(kind,item),next:terrainNext(kind,item),
       date:item.deadline||item.date||'',unmarkDate:item.unmarkDate||'',note:kind==='aid'?item.information:item.note||item.notes||'',
@@ -104,7 +109,7 @@ export async function personalMission(db,token,data=null){
   const publicAssignments=assignments.map(a=>({...pick(a,['id','volunteerId','postId','editionId','date','start','end','endDate','instructions']),status:ops.attendance[a.id]?.status||'expected'}));
   const ownMessages=ops.incidents.filter(i=>i.volunteerId===volunteerId&&i.volunteerReportKind).map(i=>pick(i,['id','description','volunteerReportKind','createdAt','status','volunteerReply']));
   return {editionId,editionName:event.name,volunteerId,revision,expires:access.expires,
-    status:assignments.length||terrain.length?'assigned':'accepted',terrain,ownMessages,pcContact:pick(ops.pcContact,['name','phone']),mapAvailable:mappedCourses(state,editionId,posts).length>0||posts.some(coordinates)||terrain.some(t=>t.point),state:{
+    status:assignments.length||terrain.length?'assigned':'accepted',terrain,ownMessages,pcContact:pick(ops.pcContact,['name','phone']),mapAvailable:mappedCourses(state,editionId,posts,assignedTerrain).length>0||posts.some(coordinates)||terrain.some(t=>t.point),state:{
     settings:publicData(state).settings,
     volunteers:[pick(person,['id','firstName','lastName'])],
     editions:[pick(event,['id','name','date','site'])],
@@ -121,8 +126,7 @@ export async function personalMap(db,token,editionId,loadTrace){
   const {state}=await db.read();
   const {posts}=missionScope(state,access.volunteerId,editionId);
   const assignedTerrain=terrainRecords(state,editionId).filter(({item})=>item.terrainVolunteerId===access.volunteerId);
-  const ids=new Set(assignedTerrain.flatMap(({item})=>[item.courseId,...(item.courseIds||[])].filter(Boolean)));
-  const courses=[...new Map([...mappedCourses(state,editionId,posts),...state.courses.filter(c=>c.editionId===editionId&&ids.has(c.id)&&(c.geojson||c.source))].map(c=>[c.id,c])).values()];
+  const courses=mappedCourses(state,editionId,posts,assignedTerrain);
   const terrain=assignedTerrain.map(({kind,item})=>({id:item.id,name:item.name||item.label||'Intervention',kind,points:terrainPoints(kind,item).filter(p=>Array.isArray(p)&&coordinates({lng:p[0],lat:p[1]}))})).filter(t=>t.points.length);
   const traces=await Promise.all(courses.map(async course=>{
     try {
