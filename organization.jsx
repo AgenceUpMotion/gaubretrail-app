@@ -2833,7 +2833,6 @@ export async function initOrganization({
         'gt-post-icons',
         'gt-aid-station-icons',
         'gt-photographer-icons',
-        'gt-points',
         'gt-point-icons',
         'gt-point-areas-fill',
         'gt-point-areas-outline',
@@ -2857,7 +2856,6 @@ export async function initOrganization({
       select('gt-post-icons', 'posts');
       select('gt-aid-station-icons', 'aidStations');
       select('gt-photographer-icons', 'providers');
-      select('gt-points', 'mapElements');
       select('gt-point-icons', 'mapElements');
       select('gt-point-areas-fill', 'mapElements');
       select('gt-point-areas-outline', 'mapElements');
@@ -3069,7 +3067,6 @@ export async function initOrganization({
       'gt-post-icons',
       'gt-aid-station-icons',
       'gt-photographer-icons',
-      'gt-points',
       'gt-point-icons',
     ])
       if (map.getLayer(id)) map.moveLayer(id);
