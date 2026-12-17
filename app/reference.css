@@ -221,6 +221,7 @@
 .map-detail-panel .map-detail-instructions { margin: 15px 0 0; padding: 12px; border: 1px solid var(--gt-line); border-radius: 9px; background: var(--gt-canvas); color: var(--gt-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .map-detail-panel .map-detail-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); flex: 0 0 auto; gap: 9px; margin: 0; padding: 12px; border-top: 1px solid var(--gt-line); background: var(--gt-card); }
 .map-detail-panel .map-detail-actions button { min-width: 0; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--gt-border); border-radius: 9px; background: var(--gt-paper); color: var(--gt-ink); font: 700 12px/1.35 var(--gt-body); cursor: pointer; }
+.map-detail-panel .map-detail-actions button:only-child { grid-column: 1 / -1; }
 .map-detail-panel .map-detail-actions button:hover { background: var(--gt-soft); }
 .map-detail-panel .map-detail-actions button[data-map-assignments] { border-color: var(--gt-black); background: var(--gt-black); color: var(--gt-cream); box-shadow: 2px 2px 0 var(--gt-pink); }
 .map-detail-panel .map-detail-actions button[data-map-assignments]:hover { background: color-mix(in srgb, var(--gt-black), white 15%); }
