@@ -6,6 +6,8 @@ Gaubre’Trail est l’événement initial. Son nom se modifie dans « Mon évé
 
 Le [guide du pilote associatif](docs/plateforme.md) décrit les espaces sur invitation, le survol 3D, la connexion Njuko, les barrières horaires, les liens privés et les tests de restauration. Les fonctionnalités serveur facultatives restent désactivées tant que leur configuration est absente.
 
+[Audit de Kelpost du 17 décembre 2026](docs/audit-kelpost-2026-12-17.md)
+
 [Cahier des charges des 14 modules](docs/kelpost-cahier-des-charges.md) · [Version PDF](docs/kelpost-cahier-des-charges.pdf)
 
 ## Démarrer
