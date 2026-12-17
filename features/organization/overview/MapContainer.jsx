@@ -226,8 +226,10 @@ export default function MapContainer({
     if (!marker) return;
     const el = marker.getElement();
     el.setAttribute('aria-pressed', 'true');
+    // Zoom in when opening a review, then respect the user's zoom between points.
+    const zoom = analysis && returnCamera.current ? map.getZoom() : Math.max(map.getZoom(), 15);
     returnCamera.current ??= { center: map.getCenter(), zoom: map.getZoom() };
-    map.easeTo({ center: marker.getLngLat(), zoom: Math.max(map.getZoom(), 15), duration: 300 });
+    map.easeTo({ center: marker.getLngLat(), zoom, duration: 300 });
     return () => el.setAttribute('aria-pressed', 'false');
   }, [activeId, analysis, view, placed]);
 
