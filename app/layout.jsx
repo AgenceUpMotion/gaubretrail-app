@@ -28,6 +28,7 @@ import './applications.css';
 import './planning.css';
 import './briefing.css';
 import './land.css';
+import './aid-stations.css';
 
 export const metadata = {
   icons: { icon: '/assets/kelpost-favicon.svg' },

@@ -240,3 +240,57 @@ test('Les ravitaillements affichent les besoins du calcul des consommables et re
     assert.deepEqual(edited,['aidStations','aid']);
   } finally {cleanup()}
 });
+
+test('Le ravitaillement se place, se déplace et se sauvegarde depuis la carte sans perdre la fiche', async () => {
+  const state = fixture();
+  state.courses.push({ ...state.courses[0], id:'course-2', name:'Grande boucle' });
+  state.aidStations[0] = { ...state.aidStations[0], number:'1', lat:46.8, lng:-0.9, notes:'Note historique' };
+  let saved = state, saves = 0;
+  function MapStub({ aidStations, onMapClick, onPoint, previewPoint }) {
+    return <div>
+      <button onClick={()=>onMapClick?.({lat:46.81,lng:-0.91})}>Cliquer sur la carte</button>
+      <button onClick={()=>onMapClick?.({lat:46.82,lng:-0.92})}>Deuxième position</button>
+      {previewPoint && <output aria-label="Position provisoire">{previewPoint.lat}, {previewPoint.lng}</output>}
+      {aidStations.map(station=><button key={station.id} onClick={()=>onPoint(station)}>Repère {station.name}</button>)}
+    </div>;
+  }
+  const screen = render(<Harness View={FieldPage} initial={state} view="aidStations" MapView={MapStub} onState={next=>{saved=next;saves++;}}/>);
+  try {
+    fireEvent.click(screen.getByRole('button',{name:'Cliquer sur la carte'}));
+    assert.equal(saves,0);
+    assert.ok(screen.getByText('Position sélectionnée'));
+    const form = screen.getByRole('form',{name:'Nouveau ravitaillement'});
+    fireEvent.change(within(form).getByLabelText('Nom du ravitaillement'),{target:{value:'Ravito du pont'}});
+    fireEvent.click(within(form).getByLabelText('Grande boucle'));
+    fireEvent.click(within(form).getByRole('button',{name:'Déplacer'}));
+    fireEvent.click(screen.getByRole('button',{name:'Deuxième position'}));
+    assert.equal(within(form).getByLabelText('Nom du ravitaillement').value,'Ravito du pont');
+    assert.equal(saves,0);
+    fireEvent.click(within(form).getByRole('button',{name:'Ajouter le ravitaillement'}));
+    await waitFor(()=>assert.equal(saved.aidStations.length,2));
+    const made = saved.aidStations.find(station=>station.name==='Ravito du pont');
+    assert.equal(made.editionId,editionId);
+    assert.equal(made.number,'2');
+    assert.equal(made.lat,46.82);
+    assert.equal(made.lng,-0.92);
+    assert.deepEqual(made.courseIds,['course-2']);
+    assert.equal(made.visible,true);
+    await waitFor(()=>assert.ok(screen.getByText('Ravitaillement ajouté')));
+    fireEvent.click(screen.getByRole('button',{name:'Repère Ravito forêt'}));
+    const edit = screen.getByRole('form',{name:'Modifier le ravitaillement'});
+    fireEvent.change(within(edit).getByLabelText('Nom du ravitaillement'),{target:{value:'Ravito forêt modifié'}});
+    fireEvent.click(within(edit).getByRole('button',{name:'Déplacer'}));
+    fireEvent.click(screen.getByRole('button',{name:'Cliquer sur la carte'}));
+    fireEvent.click(within(edit).getByRole('button',{name:'Enregistrer les modifications'}));
+    await waitFor(()=>assert.equal(saved.aidStations[0].name,'Ravito forêt modifié'));
+    assert.equal(saved.aidStations[0].lat,46.81);
+    assert.equal(saved.aidStations[0].notes,'Note historique');
+    assert.equal(saved.aidStations[0].postId,'post');
+    assert.equal(saved.aidStations.length,2);
+    await waitFor(()=>assert.ok(screen.getByText('Modifications enregistrées')));
+    fireEvent.click(screen.getByRole('button',{name:'Ajouter un ravito'}));
+    fireEvent.click(screen.getByRole('button',{name:'Annuler'}));
+    assert.equal(saves,2);
+    assert.equal(screen.queryByRole('form',{name:'Nouveau ravitaillement'}),null);
+  } finally {cleanup()}
+});

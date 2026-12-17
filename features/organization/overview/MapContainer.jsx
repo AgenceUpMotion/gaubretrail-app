@@ -25,6 +25,9 @@ export default function MapContainer({
   onMapClick,
   activeId,
   analysis = false,
+  placement = false,
+  picking = false,
+  previewPoint = null,
 }) {
   const container = useRef(null);
   const [targets, setTargets] = useState([]);
@@ -61,6 +64,7 @@ export default function MapContainer({
     return placed;
   }, [posts, aidStations]);
   const hasMarkers = placed.length > 0;
+  const requiresMarkers = !placement && hasMarkers;
 
   useEffect(() => {
     let active = true;
@@ -68,7 +72,7 @@ export default function MapContainer({
     const candidates = courses.filter((course) => course.geojson || course.source);
     setView(null);
     setLegend([]);
-    if (!loadTrace || (!hasMarkers && !candidates.length && !coordinates(edition))) {
+    if (!loadTrace || (!placement && !requiresMarkers && !candidates.length && !coordinates(edition))) {
       setStatus('Aucun poste ni parcours géolocalisé pour cette édition.');
       return;
     }
@@ -96,8 +100,8 @@ export default function MapContainer({
       map = new Map({
         container: container.current,
         style,
-        center: coordinates(edition) ? point(edition) : [0, 0],
-        zoom: 13,
+        center: coordinates(edition) ? point(edition) : placement ? [2.4, 46.6] : [0, 0],
+        zoom: placement && !coordinates(edition) ? 5 : 13,
         cooperativeGestures: true,
         attributionControl: { compact: true },
         locale: {
@@ -108,7 +112,7 @@ export default function MapContainer({
           'CooperativeGesturesHandler.MobileHelpText': 'Utilisez deux doigts pour déplacer la carte',
         },
       });
-      if (analysis) map.addControl(new library.NavigationControl({ showCompass: false }), 'top-right');
+      if (analysis || placement) map.addControl(new library.NavigationControl({ showCompass: false }), 'top-right');
       map.on('click', (event) => {
         if (event.originalEvent.target.closest('.kp-map-post')) return;
         if (placePoint.current) return placePoint.current({ lat: event.lngLat.lat, lng: event.lngLat.lng });
@@ -128,7 +132,7 @@ export default function MapContainer({
       const features = traces.flatMap((item) => item.features);
       for (const feature of features)
         for (const position of feature.geometry.coordinates) bounds.extend(position.slice(0, 2));
-      setView({ map, Marker, bounds, initial: true, isActive: () => active });
+      setView({ map, Marker, bounds, LngLatBounds, initial: true, isActive: () => active });
 
       map.once('style.load', () => {
         map.addSource('dashboard-routes', { type: 'geojson', data: { type: 'FeatureCollection', features } });
@@ -159,13 +163,15 @@ export default function MapContainer({
       returnCamera.current = null;
       map?.remove();
     };
-  }, [edition, courses, hasMarkers, loadTrace, analysis]);
+  }, [edition, courses, requiresMarkers, loadTrace, analysis, placement]);
 
   // Selecting a point must not recreate MapLibre or reset the current zoom.
   const reset = useRef(null);
   useEffect(() => {
     if (!view?.isActive()) return;
-    const { map, Marker, bounds } = view;
+    const { map, Marker } = view;
+    const bounds = placement ? new view.LngLatBounds() : view.bounds;
+    if (placement && !view.bounds.isEmpty()) bounds.extend(view.bounds);
     const entries = markers.current;
     const next = [];
     for (const { item, key, icon, tone } of placed) {
@@ -192,7 +198,7 @@ export default function MapContainer({
           duration: 0,
         });
     };
-    if (view.initial || !analysis) reset.current();
+    if (view.initial || (!analysis && !placement)) reset.current();
     view.initial = false;
     const spread = () => spreadMarkers(map, entries);
     if (analysis) {
@@ -205,7 +211,7 @@ export default function MapContainer({
       entries.clear();
       reset.current = null;
     };
-  }, [view, placed, analysis]);
+  }, [view, placed, analysis, placement]);
 
   useEffect(() => {
     for (const { element, item, key } of targets) element.onclick = () => onPoint?.(item, key);
@@ -215,21 +221,48 @@ export default function MapContainer({
   }, [targets, onPoint]);
 
   useEffect(() => {
-    if (!analysis || !view?.isActive()) return;
+    if ((!analysis && !placement) || !view?.isActive()) return;
     const { map } = view;
     if (!activeId) {
       if (returnCamera.current) map.easeTo({ ...returnCamera.current, duration: 220 });
       returnCamera.current = null;
       return;
     }
-    const marker = markers.current.get('posts:' + activeId);
+    const marker = markers.current.get((placement ? 'aidStations:' : 'posts:') + activeId);
     if (!marker) return;
     const el = marker.getElement();
     el.setAttribute('aria-pressed', 'true');
     returnCamera.current ??= { center: map.getCenter(), zoom: map.getZoom() };
     map.easeTo({ center: marker.getLngLat(), zoom: Math.max(map.getZoom(), 15), duration: 300 });
     return () => el.setAttribute('aria-pressed', 'false');
-  }, [activeId, analysis, view, placed]);
+  }, [activeId, analysis, placement, view, placed]);
+
+  useEffect(() => {
+    if (!placement || !view?.isActive()) return;
+    const canvas = view.map.getCanvas();
+    canvas.style.cursor = picking ? 'crosshair' : '';
+    return () => { canvas.style.cursor = ''; };
+  }, [placement, picking, view]);
+
+  useEffect(() => {
+    if (!placement || !view?.isActive() || !previewPoint || !coordinates(previewPoint)) return;
+    const element = document.createElement('div');
+    element.className = 'kp-map-post aid-preview-marker';
+    element.setAttribute('aria-label', 'Position du ravitaillement à enregistrer');
+    const image = document.createElement('img');
+    image.src = '/assets/kelpost-map/ravito.svg';
+    image.alt = '';
+    element.append(image);
+    const marker = new view.Marker({ element, anchor: 'bottom' }).setLngLat(point(previewPoint)).addTo(view.map);
+    return () => marker.remove();
+  }, [placement, view, previewPoint?.lat, previewPoint?.lng]);
+
+  useEffect(() => {
+    if (!placement || !view?.isActive() || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => view.map.resize());
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [placement, view]);
 
   return (
     <div className="kp-map-canvas kp-mini-map">
@@ -254,7 +287,7 @@ export default function MapContainer({
         role="region"
         aria-label="Carte interactive des postes et parcours"
       />
-      {analysis ? (
+      {analysis || placement ? (
         <Button className="kp-map-label kp-sm" icon="map" onClick={() => reset.current?.()}>
           Recentrer
         </Button>
