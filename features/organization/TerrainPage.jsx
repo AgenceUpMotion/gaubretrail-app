@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { normalize } from '../../domain.js';
 import Modal from '../../components/ui/Modal';
 import { PageFeedback, Search, Select, usePageAction } from './PagePrimitives';
-import { EmptyList, FilterBar, RowButton } from './WorkList';
+import { EmptyList, FilterBar, RowButton, WorkActions, HeaderButton } from './WorkList';
 
 const kinds = { sign: 'Panneau', brush: 'Débroussaillage', marking: 'Balisage' };
 const stages = { to_mark: 'À baliser', marked: 'Balisé', to_unmark: 'À débaliser', unmarked: 'Débalisé' };
@@ -77,7 +77,7 @@ function Editor({ entry, action, close, change }) {
   );
 }
 
-export default function TerrainPage({ api, state, editionId }) {
+export default function TerrainPage({ api, state, editionId, headingActions }) {
   const [query, setQuery] = useState(''),
     [filter, setFilter] = useState(''),
     [type, setType] = useState(''),
@@ -110,17 +110,26 @@ export default function TerrainPage({ api, state, editionId }) {
   const done = base.filter(completed).length;
   return (
     <section className="work-list" data-react-feature="terrain">
+      <WorkActions target={headingActions}>
+        {Object.entries(kinds).map(([id, text]) => (
+          <HeaderButton
+            key={id}
+            icon="plus"
+            primary={id === 'marking'}
+            disabled={action.busy}
+            aria-label={'Ajouter · ' + text}
+            onClick={() => action.run(() => api.manageTerrain(id))}
+          >
+            {text}
+          </HeaderButton>
+        ))}
+      </WorkActions>
       <div className="work-tools">
         <p>
           <strong>{state.editions.find((e) => e.id === editionId)?.name}</strong> ·{' '}
           {fmt((operations.markingSections || []).reduce((sum, item) => sum + Number(item.lengthKm || 0), 0))}{' '}
           km de balisage
         </p>
-        {Object.entries(kinds).map(([id, text]) => (
-          <button key={id} disabled={action.busy} onClick={() => action.run(() => api.manageTerrain(id))}>
-            + {text}
-          </button>
-        ))}
       </div>
       {!edit && <PageFeedback action={action} />}
       <div className="work-panel">

@@ -8,8 +8,8 @@
 .reference-page-heading:not([hidden]):has(#orgPageActions > *) { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
 .reference-page-heading:has(#orgPageActions > *) > :first-child { flex: 1 1 380px; }
 #organization[data-view='posts'] .reference-page-heading > :first-child { flex-basis: 300px; }
-.post-page-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-#organization #orgPageActions .post-page-actions button { display: inline-flex; align-items: center; gap: 8px; }
+.post-page-actions, .work-page-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#organization #orgPageActions :is(.post-page-actions, .work-page-actions) button { display: inline-flex; align-items: center; gap: 8px; }
 #organization #orgPageActions button.post-matching-button { background: var(--gt-mint) !important; color: var(--gt-black) !important; border-color: var(--gt-black) !important; }
 #organization #orgPageActions button.post-matching-button:hover { background: color-mix(in srgb, var(--gt-mint), var(--gt-black) 8%) !important; }
 .reference-page-tag { display: block; margin-bottom: 10px; font: 800 10px/1.3 var(--gt-body); letter-spacing: .13em; color: var(--gt-muted); }

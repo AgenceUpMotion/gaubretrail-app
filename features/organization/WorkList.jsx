@@ -1,5 +1,20 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import ActionIcon from '../../components/ui/ActionIcon';
+
+export function WorkActions({ target, children }) {
+  const actions = <div className="work-page-actions">{children}</div>;
+  return target ? createPortal(actions, target) : actions;
+}
+
+export function HeaderButton({ icon, primary, children, ...props }) {
+  return (
+    <button type="button" className={primary ? 'primary-button' : undefined} {...props}>
+      <ActionIcon name={icon} />
+      {children}
+    </button>
+  );
+}
 
 export function FilterBar({ options, value, onChange, label }) {
   return (

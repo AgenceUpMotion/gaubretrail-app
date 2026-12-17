@@ -186,6 +186,18 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(team.queryByRole('button', { name: 'Modifier Durand Alice' }), null);
     assert.ok(team.getByRole('table').classList.contains('kp-directory-table'));
     assert.ok(team.getByRole('button', { name: 'Ajouter un membre' }).closest('.kp-page-title'));
+    const header = within(document.getElementById('orgPageActions'));
+    await act(async () => nav.querySelector('[data-nav="owners"]').click());
+    assert.ok(header.getByRole('button', {name:'Ajouter un contact'}).classList.contains('primary-button'));
+    await act(async () => header.getByRole('button', {name:'Voir les parcelles'}).click());
+    assert.ok(header.getByRole('button', {name:'Choisir au cadastre'}));
+    assert.ok(header.getByRole('button', {name:'Dessiner une parcelle'}));
+    assert.equal(header.queryByRole('button', {name:'Ajouter un contact'}),null);
+    await act(async () => nav.querySelector('[data-nav="terrain"]').click());
+    for (const kind of ['Panneau','Débroussaillage','Balisage']) {
+      assert.ok(header.getByRole('button', {name:'Ajouter · '+kind}));
+    }
+    assert.equal(header.queryByRole('button', {name:'Choisir au cadastre'}),null);
     await act(async () => nav.querySelector('[data-nav="posts"]').click());
     assert.equal(document.getElementById('overview-sidebar'), nav);
     assert.equal(sections.scrollTop, 137);

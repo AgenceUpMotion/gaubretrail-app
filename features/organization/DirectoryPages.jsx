@@ -1,30 +1,29 @@
 import React, { useState } from 'react';
 import { coordinates, label, normalize, scoped, uid } from '../../domain.js';
+import ParcelsPage from './ParcelsPage';
 import OwnersPage from './OwnersPage';
 import { equipmentGroup, equipmentGroups, globalCollections, nameOf, volunteerInEdition } from './page-model.mjs';
 import { EmptyRow, IconButton, Metrics, PageFeedback, Search, Select, Sort, Table, usePageAction } from './PagePrimitives';
 
 export function RecordsPage(props) {
-  return props.view === 'owners' ? <OwnersPage {...props}/> : <RecordList {...props}/>;
+  if (props.view === 'owners') return <OwnersPage {...props}/>;
+  if (props.view === 'parcels') return <ParcelsPage {...props}/>;
+  return <RecordList {...props}/>;
 }
 
-function RecordList({ state, editionId, view, forms, api, onNavigate }) {
+function RecordList({ state, editionId, view, forms, api }) {
   const [query, setQuery] = useState(''), [sort, setSort] = useState('asc'), action = usePageAction();
   const records = globalCollections.includes(view) ? state[view] : scoped(state, view, editionId);
-  const summary = item => view === 'parcels' ? `${nameOf(state, 'owners', item.ownerId)} · ${item.kind || 'Parcelle'}` : view === 'equipment' ? `${nameOf(state, 'equipmentTypes', item.typeId)} × ${item.quantity} · ${item.zone || 'Sans zone'} · ${item.tables || 0} tables / ${item.chairs || 0} chaises` : item.site || item.notes || item.use || item.phone || '';
+  const summary = item => view === 'equipment' ? `${nameOf(state, 'equipmentTypes', item.typeId)} × ${item.quantity} · ${item.zone || 'Sans zone'} · ${item.tables || 0} tables / ${item.chairs || 0} chaises` : item.site || item.notes || item.use || item.phone || '';
   const titleOf = item => view === 'equipment' ? item.name || nameOf(state, 'equipmentTypes', item.typeId) : label(item);
   const items = records.filter(item => normalize(`${titleOf(item)} ${summary(item)} ${item.email || ''}`).includes(normalize(query))).sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'fr', { numeric: true }) * (sort === 'asc' ? 1 : -1));
   return <section data-react-feature={view}>
     {view === 'equipment' && <p className="edition-scope-note"><strong>Matériel placé</strong> · Ces emplacements sont communs à toutes les éditions.</p>}
-    <PageFeedback action={action}/><div className="org-toolbar"><Search value={query} onChange={setQuery}/><Sort value={sort} onChange={setSort}/>{view === 'parcels' ? <>
-      <button onClick={() => onNavigate('owners')}>Propriétaires</button>
-      <button id="orgAdd" onClick={() => action.run(() => api.pickParcel())}>Choisir au cadastre</button>
-      <button id="drawParcel" onClick={() => action.run(() => api.drawParcel())}>Dessiner une parcelle</button>
-    </> : <button id="orgAdd" onClick={() => api.edit(view)}>+ Ajouter</button>}</div>
+    <PageFeedback action={action}/><div className="org-toolbar"><Search value={query} onChange={setQuery}/><Sort value={sort} onChange={setSort}/><button id="orgAdd" onClick={() => api.edit(view)}>+ Ajouter</button></div>
     <div id="orgRows"><p>{items.length} résultat(s)</p><section className="reference-data-card"><header><h2>{forms[view]?.title || 'Données'}</h2></header>
       <Table headings={['Nom / repère', 'Informations', 'Actions']}>
         {items.map(item => <tr key={item.id}><td data-label="Nom / repère"><button className="org-link" data-edit={item.id} onClick={() => api.edit(view, item)}>{titleOf(item)}</button></td><td data-label="Informations">{summary(item)}</td>
-          <td className="org-row-actions"><button onClick={() => api.edit(view, item)}>Modifier</button>{(coordinates(item) || view === 'parcels' && item.geometry) && <button onClick={() => action.run(() => api.map(item, view))}>Carte</button>}<button disabled={action.busy} data-delete={item.id} aria-label={`Supprimer ${titleOf(item)}`} onClick={() => { if (confirm('Supprimer cet élément ? Les relations existantes empêcheront une suppression incohérente.')) action.run(() => api.mutate(next => { next[view] = next[view].filter(record => record.id !== item.id); })); }}>Supprimer</button></td></tr>)}
+          <td className="org-row-actions"><button onClick={() => api.edit(view, item)}>Modifier</button>{coordinates(item) && <button onClick={() => action.run(() => api.map(item, view))}>Carte</button>}<button disabled={action.busy} data-delete={item.id} aria-label={`Supprimer ${titleOf(item)}`} onClick={() => { if (confirm('Supprimer cet élément ? Les relations existantes empêcheront une suppression incohérente.')) action.run(() => api.mutate(next => { next[view] = next[view].filter(record => record.id !== item.id); })); }}>Supprimer</button></td></tr>)}
         {!items.length && <EmptyRow columns={3}/>}
       </Table></section></div>
   </section>;

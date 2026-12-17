@@ -6,7 +6,7 @@ import Modal from '../../components/ui/Modal';
 import { ownerForEdition, updateFollowUp } from '../../lib/owner-followup.mjs';
 import { ownerFields } from './page-model.mjs';
 import { PageFeedback, Search, Select, Sort, usePageAction } from './PagePrimitives';
-import { FilterBar, EmptyList, RowButton } from './WorkList';
+import { FilterBar, EmptyList, RowButton, WorkActions, HeaderButton } from './WorkList';
 
 function ContactTransfer({ state, api, action, editionId }) {
   const [preview, setPreview] = useState(null);
@@ -80,7 +80,7 @@ function ContactTransfer({ state, api, action, editionId }) {
 const agreement = (item) => item.agreementStatus || 'to_contact';
 const agreementOptions = Object.entries(ownerFields.agreementStatus[1]);
 
-export default function OwnersPage({ state, editionId, api, onNavigate }) {
+export default function OwnersPage({ state, editionId, api, onNavigate, headingActions }) {
   const [query, setQuery] = useState(''),
     [filter, setFilter] = useState(''),
     [sort, setSort] = useState('asc'),
@@ -178,21 +178,23 @@ export default function OwnersPage({ state, editionId, api, onNavigate }) {
   }
   return (
     <section data-react-feature="owners" className="work-list">
+      <WorkActions target={headingActions}>
+        <HeaderButton icon="layers" onClick={() => onNavigate('parcels')}>
+          Voir les parcelles
+        </HeaderButton>
+        <HeaderButton icon="plus" primary id="orgAdd" onClick={() => api.edit('owners')}>
+          Ajouter un contact
+        </HeaderButton>
+      </WorkActions>
       <div className="work-tools">
         <p>
-          Annuaire commun à l’association.
-          <br />
-          Accords et parcelles · <strong>{edition.name}</strong>
+          Annuaire commun à l’association · Accords et parcelles de l’édition <strong>{edition.name}</strong>
         </p>
-        <button onClick={() => onNavigate('parcels')}>Voir les parcelles</button>
-        <button className="work-primary" id="orgAdd" onClick={() => api.edit('owners')}>
-          + Ajouter un contact
-        </button>
+        <details className="work-transfer">
+          <summary>Importer ou exporter les contacts</summary>
+          <ContactTransfer {...{ state, api, action, editionId }} />
+        </details>
       </div>
-      <details className="work-transfer">
-        <summary>Importer ou exporter les contacts</summary>
-        <ContactTransfer {...{ state, api, action, editionId }} />
-      </details>
       <PageFeedback action={action} />
       <div className="work-panel">
         <div className="work-tools">
