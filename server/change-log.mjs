@@ -2,7 +2,8 @@ import { collections, label } from '../domain.js';
 
 export function stateChanges(before, after) {
   const operations = [...new Set([...Object.keys(before.raceOperations || {}), ...Object.keys(after.raceOperations || {})])].filter(id=>JSON.stringify(before.raceOperations?.[id])!==JSON.stringify(after.raceOperations?.[id])).map(id=>({collection:'raceOperations',id,label:`PC course · ${after.editions.find(e=>e.id===id)?.name||id}`,operation:'updated'}));
-  return [...operations,...[...collections,'routeSuggestions'].flatMap(collection => {
+  const terrain=[...new Set([...Object.keys(before.operations||{}),...Object.keys(after.operations||{})])].filter(id=>JSON.stringify(before.operations?.[id])!==JSON.stringify(after.operations?.[id])).map(id=>({collection:'operations',id,label:'Interventions terrain · '+(after.editions.find(e=>e.id===id)?.name||id),operation:'updated'}));
+  return [...operations,...terrain,...[...collections,'routeSuggestions'].flatMap(collection => {
     const previous = new Map((before[collection] || []).map(record => [record.id, record]));
     const current = new Map((after[collection] || []).map(record => [record.id, record]));
     return [...new Set([...previous.keys(), ...current.keys()])].flatMap(id => {

@@ -3,6 +3,7 @@ import { updateRaceOperations,raceOperations } from '../lib/race-state.mjs';
 import { coordinates, publicData } from '../domain.js';
 import { legacyApplications } from './applications.mjs';
 import { HttpError } from './errors.mjs';
+import {terrainRecords,terrainStage,terrainNext,terrainPatch,terrainPoints,terrainNames,terrainWarnings,terrainParcels,validTerrainPhoto} from '../lib/terrain-work.mjs';
 
 export const applicationLinkPrefix = 'application:';
 
@@ -50,7 +51,15 @@ export async function personalMission(db,token,data=null){
     return {editionId,editionName:event.name,expires:access.expires,status:application.status,settings:publicData(state).settings};
   }
   const {person,event,assignments,posts}=missionScope(state,volunteerId,editionId);
-  if(data){
+  if(data && Object.hasOwn(data,'terrainId')){
+    const assigned=terrainRecords(state,editionId).find(({kind,item})=>kind===data.terrainKind&&item.id===data.terrainId&&item.terrainVolunteerId===volunteerId);
+    if(!assigned || data.revision!==revision)throw new HttpError(409,'La mission terrain a changé. Actualisez votre fiche.');
+    const {kind,item}=assigned;
+    const next=terrainNext(kind,item);
+    if(!next||data.status!==next)throw new HttpError(422,'État de mission terrain invalide.');
+    Object.assign(item,terrainPatch(kind,next));
+    ({revision}=await db.save(state,revision,{id:'volunteer:'+person.id,name:person.firstName+' '+person.lastName},'terrain.reply'));
+  }else if(data){
     const assignment=assignments.find(a=>a.id===data.assignmentId);
     if(!assignment || data.revision!==revision)throw new HttpError(409,'Le programme a changé. Actualisez votre fiche.');
     const previous=raceOperations(state,editionId).attendance[assignment.id];
@@ -62,10 +71,20 @@ export async function personalMission(db,token,data=null){
     });
     ({revision}=await db.save(state,revision,actor,'attendance.reply'));
   }
+  const plots=terrainParcels(state,editionId);
+  const terrain=terrainRecords(state,editionId).filter(({item})=>item.terrainVolunteerId===volunteerId).map(({kind,item})=>{
+    const points=terrainPoints(kind,item).filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
+    return {id:item.id,kind,type:terrainNames[kind],name:item.name||item.label||'Intervention',status:terrainStage(kind,item),next:terrainNext(kind,item),
+      date:item.deadline||item.date||'',unmarkDate:item.unmarkDate||'',note:kind==='aid'?item.information:item.note||item.notes||'',
+      point:points[0]||null,lengthKm:item.lengthKm||0,area:item.area||0,agreementWarning:terrainWarnings(kind,points,plots).length>0,
+      courses:state.courses.filter(c=>c.editionId===editionId&&(item.courseId===c.id||item.courseIds?.includes(c.id))).map(c=>c.name),
+      equipment:(item.terrainEquipment||[]).map(n=>({name:state.equipmentTypes.find(t=>t.id===n.typeId)?.name||n.typeId,quantity:n.quantity})),
+      photos:Object.fromEntries(Object.entries(item.terrainPhotos||{}).filter(([,v])=>validTerrainPhoto(v)))};
+  });
   const ops=raceOperations(state,editionId);
   const publicAssignments=assignments.map(a=>({...pick(a,['id','volunteerId','postId','editionId','date','start','end','endDate','instructions']),status:ops.attendance[a.id]?.status||'expected'}));
   return {editionId,editionName:event.name,volunteerId,revision,expires:access.expires,
-    status:assignments.length?'assigned':'accepted',mapAvailable:mappedCourses(state,editionId,posts).length>0,state:{
+    status:assignments.length||terrain.length?'assigned':'accepted',terrain,mapAvailable:mappedCourses(state,editionId,posts).length>0,state:{
     settings:publicData(state).settings,
     volunteers:[pick(person,['id','firstName','lastName'])],
     editions:[pick(event,['id','name','date','site'])],

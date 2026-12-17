@@ -480,3 +480,14 @@ body.portal-view {
   overflow: hidden;
 }
 .mission-map-legend { padding-inline-start: 1.5rem; }
+
+.mission-terrain {display:grid;gap:12px}
+.mission-terrain .dashboard-card {margin:0;display:grid;gap:8px}
+.mission-terrain h3,.mission-terrain p {margin:0;overflow-wrap:anywhere}
+.mission-terrain-note {white-space:pre-wrap}
+.mission-terrain-warning {border:1px solid #b4232d;background:#ffe4e7;color:#861d29;padding:10px;border-radius:8px;font-size:13px}
+.mission-terrain-photos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mission-terrain-photos figure {margin:0}
+.mission-terrain-photos img {width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
+.mission-terrain-photos figcaption {font-size:12px}
+.mission-terrain .race-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}

@@ -1,17 +1,22 @@
 import { HeaderButton, WorkActions } from './WorkList';
 import React, { useState } from 'react';
 import { inventory, scoped } from '../../domain.js';
+import {terrainMaterialTotals} from '../../lib/terrain-work.mjs';
 import { downloadFile } from '../../lib/download.mjs';
 import { nameOf } from './page-model.mjs';
 import { EmptyRow, PageFeedback, Select, Table, usePageAction } from './PagePrimitives';
 
-export function InventoryPage({ state, headingActions }) {
+export function InventoryPage({ state, editionId, headingActions }) {
+  const terrain=terrainMaterialTotals(state,editionId);
   const [zone, setZone] = useState(''), [type, setType] = useState(''), items = inventory(state, null, zone, type);
   function csv() {
     const cell = value => '"' + String(value).replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
-    downloadFile('materiel-global.csv', '\ufeff' + [['Périmètre','Zone','Matériel','Quantité'], ...items.map(item => ['Global',zone || 'Toutes',item.name,item.quantity])].map(row => row.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+    downloadFile('materiel-global.csv', '\ufeff' + [['Périmètre','Zone','Matériel','Quantité'], ...items.map(item => ['Global',zone || 'Toutes',item.name,item.quantity]), ...terrain.map(item=>['Terrain · '+(state.editions.find(e=>e.id===editionId)?.name||''),'Interventions',item.name,item.quantity])].map(row => row.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
   }
-  return <section data-react-feature="inventory"><WorkActions target={headingActions}><HeaderButton primary icon="download" id="inventoryCSV" onClick={csv}>Exporter CSV</HeaderButton><button id="inventoryPrint" onClick={()=>window.print()}>Imprimer</button></WorkActions><p className="edition-scope-note"><strong>Besoins matériels globaux</strong> · Cette vue est commune à toutes les éditions.</p><div className="org-toolbar"><Select id="inventoryZone" aria-label="Zone" value={zone} onChange={setZone} options={ [['','Toutes les zones'], ...[...new Set(state.equipment.map(item => item.zone).filter(Boolean))].map(zone => [zone,zone])] }/><Select id="inventoryType" aria-label="Type de matériel" value={type} onChange={setType} options={ [['','Tous les types'], ...state.equipmentTypes.map(item => [item.id,item.name])] }/></div><div id="inventoryPrintArea"><h3>Besoins matériels · {zone || 'Toutes zones'}</h3><Table headings={['Matériel','Quantité nécessaire']}>{items.map((item,index) => <tr key={item.id || index}><td data-label="Matériel">{item.name}</td><td data-label="Quantité nécessaire">{item.quantity}</td></tr>)}{!items.length && <EmptyRow columns={2}/>}</Table></div></section>;
+  return <section data-react-feature="inventory"><WorkActions target={headingActions}><HeaderButton primary icon="download" id="inventoryCSV" onClick={csv}>Exporter CSV</HeaderButton><button id="inventoryPrint" onClick={()=>window.print()}>Imprimer</button></WorkActions><p className="edition-scope-note"><strong>Besoins matériels globaux</strong> · Cette vue est commune à toutes les éditions.</p><div className="org-toolbar"><Select id="inventoryZone" aria-label="Zone" value={zone} onChange={setZone} options={ [['','Toutes les zones'], ...[...new Set(state.equipment.map(item => item.zone).filter(Boolean))].map(zone => [zone,zone])] }/><Select id="inventoryType" aria-label="Type de matériel" value={type} onChange={setType} options={ [['','Tous les types'], ...state.equipmentTypes.map(item => [item.id,item.name])] }/></div><div id="inventoryPrintArea"><h3>Besoins matériels · {zone || 'Toutes zones'}</h3><Table headings={['Matériel','Quantité nécessaire']}>{items.map((item,index) => <tr key={item.id || index}><td data-label="Matériel">{item.name}</td><td data-label="Quantité nécessaire">{item.quantity}</td></tr>)}{!items.length && <EmptyRow columns={2}/>}</Table>
+    <h3>Besoins des interventions terrain · {state.editions.find(e=>e.id===editionId)?.name}</h3>
+    <p>Quantités prévues, distinctes du matériel déjà placé, pour éviter de les compter deux fois.</p>
+    <Table headings={['Matériel','Quantité prévue','Stock disponible']}>{terrain.map(n=><tr key={n.typeId}><td data-label="Matériel">{n.name}</td><td data-label="Quantité prévue">{n.quantity}</td><td data-label="Stock disponible">{state.equipmentTypes.find(t=>t.id===n.typeId)?.availableQuantity??'À renseigner'}</td></tr>)}{!terrain.length&&<EmptyRow columns={3}>Aucun besoin terrain renseigné.</EmptyRow>}</Table></div></section>;
 }
 
 export function MessagesPage({ state, editionId, api, onReload }) {
