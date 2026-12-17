@@ -9,8 +9,8 @@ const collection = features => ({ type:'FeatureCollection', features });
 const feature = (type,coordinates,properties) => ({type:'Feature',geometry:{type,coordinates},properties});
 const color = ['get','color'];
 const layers = [
-  ['plots','fill',{'fill-color':'#73519c','fill-opacity':0.12}],
-  ['plots','line',{'line-color':'#73519c','line-width':1.8,'line-dasharray':[4,2]}],
+  ['plots','fill',{'fill-color':['get','color'],'fill-opacity':0.25}],
+  ['plots','line',{'line-color':['get','color'],'line-width':2,'line-dasharray':[4,2]}],
   ['routes','line',{'line-color':'#ffffff','line-width':6}],
   ['routes','line',{'line-color':color,'line-width':3.5}],
   ['areas','fill',{'fill-color':color,'fill-opacity':['case',['get','active'],0.48,0.24]}],
@@ -28,8 +28,8 @@ function dataFor(paths,rows,draft,active,posts,plots) {
   for (const {course,lines} of paths) {
     for (const line of lines) data.routes.push(feature('LineString',line,{color:course.color || '#27886f'}));
   }
-  for (const {geometry} of plots) {
-    if (['Polygon','MultiPolygon'].includes(geometry?.type)) data.plots.push({type:'Feature',geometry,properties:{}});
+  for (const {geometry,agreementColor} of plots) {
+    if (['Polygon','MultiPolygon'].includes(geometry?.type)) data.plots.push({type:'Feature',geometry,properties:{color:agreementColor||'#FA65A5'}});
   }
   for (const post of posts) if (coordinates(post)) data.posts.push(feature('Point',[post.lng,post.lat],{}));
   for (const row of draft ? [...rows,draft] : rows) {

@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { normalize, scoped, uid } from '../../domain.js';
+import { participates } from '../../lib/participation.mjs';
+import { terrainParcels, terrainWarnings, terrainNext, terrainStates, terrainMaterialTotals } from '../../lib/terrain-work.mjs';
+import { printTerrain, downloadTerrain } from './terrain-document.mjs';
 import { Icon, Button } from './overview/Primitives';
 import { PageFeedback, Search, Select, usePageAction } from './PagePrimitives';
 import { EmptyList, FilterBar, RowButton, WorkActions, HeaderButton } from './WorkList';
@@ -7,7 +10,7 @@ import TerrainMap from './TerrainMap';
 import { TerrainEditor, drawHint, makeDraft, placePoint } from './TerrainEditor';
 import {
   colors, dateOf, fmt, geometryPatch, operations, pathsOf, stages, states,
-  statusPatch, terrainRows, terrainIcon, titleOf, types,
+  statusPatch, terrainRows, terrainIcon, titleOf, types, sectorKm,
 } from './terrain-model.mjs';
 
 const empty=[];
@@ -51,7 +54,7 @@ const typeHints = {
   barrier: 'Positionner une barrière',
 };
 
-function Intervention({row,active,select,edit,remove,change,busy,showOnMap,courseNames}) {
+function Intervention({row,active,select,edit,remove,change,busy,showOnMap,courseNames,warnings,sector}) {
   const {kind,item,status,team,note}=row;
   const title=titleOf(item);
   const measure=kind==='brush'?fmt(Math.round(item.area || 0))+' m²':kind==='marking'?fmt(item.lengthKm)+' km':'';
@@ -64,6 +67,10 @@ function Intervention({row,active,select,edit,remove,change,busy,showOnMap,cours
         <strong>{title}</strong>
         <span>{[team || 'Non attribué',date].filter(Boolean).join(' · ')}</span>
         {courseNames && <small>{courseNames}</small>}
+        {sector && <small>Km {fmt(sector[0])} → {fmt(sector[1])}</small>}
+        {warnings.length>0 && <b>Accord de passage à vérifier ({warnings.length})</b>}
+        {!!item.terrainEquipment?.length && <small>{item.terrainEquipment.length} référence(s) matériel</small>}
+        {!!Object.keys(item.terrainPhotos||{}).length && <small>Photos disponibles</small>}
         {!row.points.length && <b>À positionner</b>}
         {kind==='brush' && item.priority==='high' && <b>Priorité haute</b>}
         {note && <span className="tf-note">{note}</span>}
@@ -74,6 +81,8 @@ function Intervention({row,active,select,edit,remove,change,busy,showOnMap,cours
         onChange={event=>change(event.target.value)}>
         {Object.entries(kind==='marking'?stages:states).map(([id,label])=><option key={id} value={id}>{label}</option>)}
       </select>
+      {kind==='marking' && terrainNext(kind,item) && <button type="button" className="tf-next-stage" disabled={busy}
+        onClick={()=>change(terrainNext(kind,item))}>{terrainStates[terrainNext(kind,item)]}</button>}
       {kind!=='marking' && <RowButton icon={status==='done'?'back':'check'} label={'Changer l’état de '+title}
         disabled={busy} onClick={()=>change(status==='done'?'todo':'done',true)}/>}
       <RowButton icon="pin" label={'Localiser '+title} onClick={showOnMap} disabled={busy || !row.points.length}/>
@@ -88,8 +97,9 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   const [query,setQuery]=useState(''), [filter,setFilter]=useState(''), [type,setType]=useState('');
   const [course,setCourse]=useState(''), [sort,setSort]=useState('date');
   const [view,setView]=useState('map');
+  const [assignee,setAssignee]=useState('');
   const [picker,setPicker]=useState(null), [draft,setDraft]=useState(null);
-  const [focus,setFocus]=useState(null), [layers,setLayers]=useState({posts:false,plots:false});
+  const [focus,setFocus]=useState(null), [layers,setLayers]=useState({posts:false,plots:true});
   const [hint,setHint]=useState(''), [feedback,setFeedback]=useState('');
   const mapRef=useRef(null), panel=useRef(null), list=useRef(null);
   const action=usePageAction();
@@ -97,14 +107,19 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   const courses=useMemo(()=>scoped(state,'courses',editionId),[state.courses,editionId]);
   const {paths,loading,failed}=usePaths(courses,api.loadTrace);
   const data=api.operations();
+  const volunteers=useMemo(()=>state.volunteers.filter(v=>participates(v,editionId)).sort((a,b)=>(a.lastName||'').localeCompare(b.lastName||'','fr')),[state.volunteers,editionId]);
+  const allPlots=useMemo(()=>terrainParcels(state,editionId),[state.parcels,state.owners,editionId]);
+  const material=useMemo(()=>terrainMaterialTotals(state,editionId),[state,editionId]);
   const items=useMemo(()=>terrainRows(state,editionId,data),[data,state,editionId]);
   const rows=useMemo(()=>items.filter(row=>{
     const {item,kind,team,note,status}=row;
     if (type && kind!==type) return false;
+    if (assignee && item.terrainVolunteerId!==assignee) return false;
     if (course && !(item.courseId===course || item.courseIds?.includes(course))) return false;
+    if (filter==='agreement' && !terrainWarnings(kind,row.points,allPlots).length) return false;
     if (filter==='unpositioned' && row.points.length) return false;
     if (filter==='unassigned' && team) return false;
-    if (filter && !['unpositioned','unassigned'].includes(filter) && (filter==='pending'?status==='done':status!==filter)) return false;
+    if (filter && !['agreement','unpositioned','unassigned'].includes(filter) && (filter==='pending'?status==='done':status!==filter)) return false;
     return normalize([titleOf(item),types[kind][0],team,note,dateOf(item),stages[item.status]].join(' ')).includes(normalize(query.trim()));
   }).sort((a,b)=>{
     if (sort==='date') {
@@ -112,7 +127,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
       if (delta) return delta;
     }
     return titleOf(a.item).localeCompare(titleOf(b.item),'fr',{numeric:true})*(sort==='desc'?-1:1);
-  }),[items,type,filter,course,query,sort]);
+  }),[items,type,filter,course,query,sort,assignee,allPlots]);
   const done=items.filter(row=>row.status==='done').length;
   const progress=items.filter(row=>row.status==='progress').length;
   const unpositioned=items.filter(row=>!row.points.length).length;
@@ -122,7 +137,8 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   const shownPaths=useMemo(()=>routeId?paths.filter(p=>p.course.id===routeId):paths,[paths,routeId]);
   const shownRows=useMemo(()=>draft?rows.filter(row=>row.key!==draft.key):rows,[rows,draft?.key]);
   const posts=useMemo(()=>layers.posts?scoped(state,'posts',editionId):empty,[state,editionId,layers.posts]);
-  const plots=useMemo(()=>layers.plots?scoped(state,'parcels',editionId):empty,[state,editionId,layers.plots]);
+  const plots=layers.plots?allPlots:empty;
+  const kmToRemove=items.filter(row=>row.kind==='marking'&&row.status==='remove').reduce((n,row)=>n+Number(row.item.lengthKm||0),0);
   const editing=!!draft || !!picker;
   const selected=rows.find(row=>row.key===focus?.key);
   useEffect(()=>{
@@ -148,7 +164,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
     if (smallScreen()) requestAnimationFrame(()=>scrollTo(panel));
   }
   function reset() {
-    setQuery('');setFilter('');setType('');setCourse('');setFocus(null);
+    setQuery('');setFilter('');setType('');setCourse('');setAssignee('');setFocus(null);
   }
   function close() {
     setDraft(null);setPicker(null);setHint('');
@@ -207,8 +223,9 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
       const changes={
         [kind==='sign'?'label':'name']:draft.title.trim(),manager:draft.manager.trim(),
         ...statusPatch(kind,draft.stage),...geometryPatch(kind,points),
+        terrainVolunteerId:draft.volunteerId,terrainEquipment:draft.equipment.map(n=>({...n,quantity:Number(n.quantity)})),terrainPhotos:draft.photos,
       };
-      if (kind==='marking') changes.courseId=draft.snapped?draft.courseId:'';
+      if (kind==='marking') {changes.courseId=draft.snapped?draft.courseId:'';changes.unmarkDate=draft.unmarkDate;}
       else changes.courseIds=draft.courseIds;
       if (kind==='aid') Object.assign(changes,{start:draft.start,end:draft.end,information:draft.note.trim()});
       else {
@@ -237,6 +254,8 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   }
   return <section className="work-list kelpost-overview tf-page" data-react-feature="terrain">
     <WorkActions target={headingActions}>
+      {!editing && <><HeaderButton icon="download" disabled={!rows.length} onClick={()=>downloadTerrain(state,editionId,rows)}>Fiches hors connexion</HeaderButton>
+        <HeaderButton icon="file" disabled={!rows.length} onClick={()=>printTerrain(state,editionId,rows)}>Imprimer / PDF</HeaderButton></>}
       <HeaderButton primary icon="plus" disabled={editing || action.busy} onClick={showPicker}>Ajouter un élément</HeaderButton>
     </WorkActions>
     {!editing && <>
@@ -258,12 +277,16 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
         </div>
         <Select aria-label="Filtrer par parcours" value={course} onChange={id=>{setCourse(id);setFocus(null);}}
           options={[[ '', 'Tous les parcours' ],...courses.map(c=>[c.id,c.name])]}/>
-        <span className="tf-count"><strong>{fmt(distance)} km</strong> à baliser · {unpositioned} à positionner</span>
+        <span className="tf-count"><strong>{fmt(distance)} km</strong> à baliser · {fmt(kmToRemove)} km à débaliser · {unpositioned} à positionner</span>
+        <Select aria-label="Filtrer par responsable" value={assignee} onChange={setAssignee}
+          options={[[ '', 'Tous les responsables' ],...volunteers.map(v=>[v.id,[v.firstName,v.lastName].filter(Boolean).join(' ')])]}/>
         <div className="tf-type-filters"><FilterBar label="Type d’intervention" value={type}
           onChange={id=>{setType(id);setFocus(null);}}
           options={[[ '', 'Tout' ],...Object.entries(types).map(([id,labels])=>[id,labels[1]])]}/></div>
       </div>
     </>}
+    {!editing && material.length>0 && <details className="tf-material-summary"><summary>Matériel prévu · {material.length} référence(s)</summary>
+      <div>{material.map(n=><span key={n.typeId}>{n.name} × {n.quantity}</span>)}</div></details>}
     {feedback && <div className="tf-success" role="status">{feedback}</div>}
     {!draft && <PageFeedback action={action}/>}
     <div className="tf-layout" data-view={editing?'map':view}>
@@ -276,6 +299,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
               <label key={key}><input type="checkbox" checked={layers[key]} onChange={()=>setLayers({...layers,[key]:!layers[key]})}/>{label}</label>)}</div>
           </details>
         </div>
+        {layers.plots && <div className="tf-plot-legend">Accords parcelles : <span>vert obtenu</span> · <span>jaune attente</span> · <span>rose à contacter</span> · <span>rouge refus</span></div>}
         <MapView edition={edition} paths={shownPaths} rows={shownRows} draft={draft}
           focus={focus} active={selected?.key} posts={posts} plots={plots} drawing={!!draft?.drawing}
           frameKey={routeId+':'+shownPaths.map(p=>p.course.id).join('/')} onSelect={select} onPlace={place}/>
@@ -297,11 +321,12 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
               <img src={terrainIcon(kind)} alt="" className="tf-type-icon"/>
               <span><strong>{name}</strong><small>{typeHints[kind]}</small></span><Icon name="chevron" small/>
             </button>)}</div>
-        </> : draft ? <TerrainEditor {...{draft,setDraft,courses,paths}} busy={action.busy} error={action.error}
+        </> : draft ? <TerrainEditor {...{draft,setDraft,courses,paths,volunteers}} equipmentTypes={state.equipmentTypes}
+          warnings={terrainWarnings(draft.kind,draft.points,allPlots)} busy={action.busy} error={action.error}
           onCancel={close} onSave={save} onDraw={()=>{setHint('');scrollTo(mapRef);}}/> : <>
           <div className="tf-heading"><h2>Interventions ({rows.length})</h2>
             <Select aria-label="Filtrer les interventions" value={filter} onChange={setFilter}
-              options={[[ '', 'Tous les états' ],['pending','À traiter'],...Object.entries(states),['remove','À débaliser'],['unpositioned','À positionner'],['unassigned','Non attribuées']]}/>
+              options={[[ '', 'Tous les états' ],['pending','À traiter'],...Object.entries(states),['remove','À débaliser'],['unpositioned','À positionner'],['unassigned','Non attribuées'],['agreement','Accords à vérifier']]}/>
           </div>
           <div className="tf-search">
             <Search placeholder="Zone, responsable, consigne…" value={query} onChange={setQuery}/>
@@ -312,6 +337,8 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
             {rows.map(row=><Intervention key={row.key} row={row} busy={action.busy} active={row.key===selected?.key}
               select={()=>view==='list'?(row.kind==='aid'?api.edit('aidStations',row.item):start(row.kind,row)):select(row.key,true)} change={(value,quick)=>change(row,value,quick)}
               courseNames={courses.filter(c=>row.item.courseId===c.id || row.item.courseIds?.includes(c.id)).map(c=>c.name).join(' · ')}
+              warnings={terrainWarnings(row.kind,row.points,allPlots)}
+              sector={row.kind==='marking'?sectorKm(row.points,paths.find(p=>p.course.id===row.item.courseId)?.lines):null}
               showOnMap={()=>locate(row)}
               edit={position=>row.kind==='aid' && position!==true ? api.edit('aidStations',row.item) : start(row.kind,row)}
               remove={()=>remove(row)}/>)}
