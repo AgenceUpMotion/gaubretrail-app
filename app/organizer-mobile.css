@@ -189,3 +189,78 @@
     text-wrap: balance;
   }
 }
+
+/* Assignment controls are flex items, outside the compact table action column. */
+#organization #orgContent .reference-post-assignments .org-row-actions {
+  width: auto;
+  gap: 8px;
+}
+
+#organization #orgContent .reference-post-assignments .icon-action {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+#organization .equipment-catalog td > small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+
+@media (max-width: 600px) {
+  #organization .reference-post-assignments li {
+    flex-direction: column;
+  }
+  #organization .reference-post-card summary {
+    min-height: 44px;
+    padding-block: 12px;
+  }
+  #organization #orgContent .reference-post-card footer [data-edit-post] {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  #organization #orgContent .reference-data-card td.org-row-actions button {
+    min-height: 44px;
+    margin: 3px;
+  }
+}
+
+/* These directories still have less than 960px available in landscape. */
+@media (min-width: 801px) and (max-width: 1140px) {
+  #organization #orgContent :is([data-react-feature="providers"], [data-react-feature="editions"], [data-react-feature="equipmentTypes"]) .volunteer-table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+
+    & thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    & tbody { display: block; }
+    & tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border-bottom: 1px solid var(--gt-line);
+    }
+    & td {
+      display: block;
+      width: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      border: 0;
+      padding: 10px 14px;
+    }
+    & td[data-label]::before {
+      display: block;
+      content: attr(data-label);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    & td[colspan] { grid-column: 1 / -1; }
+  }
+}
