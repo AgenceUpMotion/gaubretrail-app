@@ -18,13 +18,20 @@ function MapProbe({rows,onPlace,onSelect,focus,draft,posts,plots}) {
     <output data-testid="layers">{posts.length}/{plots.length}</output>
   </section>;
 }
-function setup() {
+function setup({traceUnavailable=false}={}) {
   let saved=seedState();
   saved.courses=[{id:'course',editionId,name:'Forêt',geojson:{type:'FeatureCollection',features:[
     {type:'Feature',geometry:{type:'LineString',coordinates:[[1,45],[1.01,45],[1.01,45.01]]}}
   ]}}];
   saved.operations={[editionId]:{signs:[],brushZones:[],markingSections:[]}};
   saved.aidStations=[];saved.mapElements=[];saved.posts=[{id:'p',editionId}];saved.parcels=[{id:'plot',editionId}];
+  if (traceUnavailable) {
+    saved.courses[0].geojson=null;
+    saved.courses[0].source='unavailable.gpx';
+    saved.operations[editionId].markingSections.push({id:'sector',name:'Secteur Est',courseId:'course',
+      coordinates:[[1,45],[1.01,45]],status:'to_mark'});
+  }
+  const loadTrace=async()=>{throw Error('Tracé indisponible');};
   let fail=false;
   function App() {
     const [state,setState]=useState(saved);
@@ -35,7 +42,7 @@ function setup() {
       saved=next;
       setState(next);
     }
-    const api={mutate,operations:()=>state.operations[editionId],operation:(kind,id,op,patch)=>mutate(next=>{
+    const api={mutate,loadTrace,operations:()=>state.operations[editionId],operation:(kind,id,op,patch)=>mutate(next=>{
       const list=next.operations[editionId][operations[kind]];
       if (op==='create') list.push({...patch,id});
       else Object.assign(list.find(row=>row.id===id),patch);
@@ -122,5 +129,21 @@ test('Terrain · annulation sans écriture, repères privés et ravitaillement p
     assert.equal(screen.queryByText('Repère Virage'),null);
     click('Changer l’état de Ravito du pont');
     await waitFor(()=>assert.equal(read().aidStations[0].done,true));
+  } finally {cleanup();}
+});
+
+test('Terrain · renommer un secteur sans tracé conserve son parcours et ses points',async()=>{
+  const {screen,click,fill,read}=setup({traceUnavailable:true});
+  try {
+    await screen.findByText('Tracé indisponible · Forêt');
+    fill('Filtrer par parcours','course');
+    click('Modifier Secteur Est');
+    fill('Nom','Secteur Est renommé');
+    click('Enregistrer');
+    await screen.findByText('Modifications enregistrées');
+    const sector=read().operations[editionId].markingSections[0];
+    assert.equal(sector.courseId,'course');
+    assert.deepEqual(sector.coordinates,[[1,45],[1.01,45]]);
+    assert.ok(screen.getByText('Repère Secteur Est renommé'));
   } finally {cleanup();}
 });
