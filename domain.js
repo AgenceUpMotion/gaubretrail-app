@@ -202,7 +202,26 @@ export function validate(s){
       if(r.participations!==undefined){if(!r.participations||typeof r.participations!=='object'||Array.isArray(r.participations))throw Error('Participations invalides.');for(const [editionId,details] of Object.entries(r.participations)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Participation invalide.');if(details.publicVisible!==undefined&&typeof details.publicVisible!=='boolean')throw Error('Autorisation de publication invalide.');if(details.availabilitySlots!==undefined&&!validAvailability(details.availabilitySlots))throw Error('Créneaux de disponibilité invalides.');if(details.status&&!['accepted','pending','rejected'].includes(details.status))throw Error('Statut de participation invalide.');}}
     }
     if(key==='posts')for(const field of ['publicContactName','publicContactPhone'])if(r[field]!==undefined&&(typeof r[field]!=='string'||r[field].length>200))throw Error('Contact public du poste invalide.');
-    if(key==='owners'){required(r,['lastName']);if(r.landRole&&!['owner','operator'].includes(r.landRole))throw Error('Statut foncier invalide.');if(r.referentId)ref('volunteers',r.referentId);if(r.agreementStatus&&!['to_contact','pending','approved'].includes(r.agreementStatus))throw Error('Statut d’accord propriétaire invalide.');if(r.thankedStatus&&!['todo','done'].includes(r.thankedStatus))throw Error('Statut de remerciement propriétaire invalide.');}
+    if(key==='owners'){
+      required(r,['lastName']);
+      if(r.landRole&&!['owner','operator'].includes(r.landRole))throw Error('Statut foncier invalide.');
+      const checkFollowUp = details => {
+        if(details.referentId)ref('volunteers',details.referentId);
+        if(details.agreementStatus&&!['to_contact','pending','approved'].includes(details.agreementStatus))throw Error('Statut d’accord propriétaire invalide.');
+        if(details.thankedStatus&&!['todo','done'].includes(details.thankedStatus))throw Error('Statut de remerciement propriétaire invalide.');
+      };
+      checkFollowUp(r);
+      if(r.editionDetails!==undefined){
+        if(!r.editionDetails||typeof r.editionDetails!=='object'||Array.isArray(r.editionDetails))throw Error('Historique propriétaire invalide.');
+        for(const [id,details] of Object.entries(r.editionDetails)){
+          ref('editions',id);
+          if(!details||typeof details!=='object'||Array.isArray(details)||
+            Object.keys(details).some(key=>!['referentId','agreementStatus','thankedStatus'].includes(key)||typeof details[key]!=='string'))
+            throw Error('Suivi propriétaire invalide.');
+          checkFollowUp(details);
+        }
+      }
+    }
     if(key==='providers'){required(r,['company','typeId']);ref('providerTypes',r.typeId);if(r.mapPoints!==undefined){if(!Array.isArray(r.mapPoints)||r.mapPoints.some(point=>!coordinates(point)))throw Error('Les points prestataire doivent contenir des coordonnées valides.');}if(r.editionDetails!==undefined){if(!r.editionDetails||Array.isArray(r.editionDetails))throw Error('Historique prestataire invalide.');for(const [editionId,details] of Object.entries(r.editionDetails)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Détail d’édition prestataire invalide.');if(details.cost!==undefined&&(!Number.isFinite(details.cost)||details.cost<0))throw Error('Le coût prestataire doit être positif.');if(details.validated!==undefined&&typeof details.validated!=='boolean')throw Error('Le statut prestataire doit être booléen.');}}}
     if(key==='equipment'){ref('equipmentTypes',r.typeId);for(const f of ['quantity','tables','chairs'])if(!Number.isInteger(r[f]??0)||(r[f]??0)<(f==='quantity'?1:0))throw Error('Quantités entières positives attendues.');}
     if(key==='equipmentTypes'){if(r.equipmentGroup!==undefined&&!['Sur site','Commissaire','Parcours','Ravitaillement'].includes(r.equipmentGroup))throw Error('Groupe de matériel invalide.');for(const f of ['width','depth','height'])if(r[f]!==undefined&&(!Number.isFinite(r[f])||r[f]<=0))throw Error('Dimensions positives attendues.');if(r.availableQuantity!==undefined&&(!Number.isInteger(r.availableQuantity)||r.availableQuantity<0))throw Error('La quantité disponible doit être un entier positif.');}

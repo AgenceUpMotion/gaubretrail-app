@@ -67,9 +67,9 @@ test('Owners update their agreement and referent without losing contact data or 
     fireEvent.change(search,{target:{value:'Dupont'}});
     assert.equal(document.activeElement,search);
     fireEvent.change(screen.getByLabelText('Accord de Jean Dupont'),{target:{value:'approved'}});
-    await waitFor(()=>assert.equal(saved.owners[0].agreementStatus,'approved'));
+    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'approved'));
     fireEvent.change(screen.getByLabelText('Référent de Jean Dupont'),{target:{value:'lead'}});
-    await waitFor(()=>assert.equal(saved.owners[0].referentId,'lead'));
+    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].referentId,'lead'));
     assert.equal(saved.owners[0].email,'jean@example.test');
   } finally { cleanup(); }
 });
@@ -169,4 +169,33 @@ test('Live simulation keeps the selected time in sync with the map', async () =>
     assert.match(screen.container.querySelector('.live-time output').textContent,/08:05/);
     assert.ok(screen.getByText('Boucle forêt'));
   } finally { cleanup(); }
+});
+
+test('Un contact commun garde ses suivis séparés et peut reprendre une parcelle sans ses anciens parcours',async()=>{
+  const state=fixture();
+  const prior=state.editions.find(e=>e.id!==editionId).id;
+  state.owners[0].agreementStatus='approved';
+  state.owners[0].editionDetails={[prior]:{agreementStatus:'approved',thankedStatus:'done'}};
+  state.parcels[0].editionId=prior;
+  state.parcels[0].cadastralId='AB0123';
+  state.parcels[0].courseIds=['old'];
+  let edit,saved;
+  const api={edit:(...args)=>{edit=args},mutate:async change=>{saved=structuredClone(state);change(saved)}};
+  const screen=render(<RecordsPage state={state} view="owners" editionId={editionId} api={api}/>);
+  try{
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'AB0123'}});
+    assert.ok(screen.getByText('Propriétaire · 0 parcelle'));
+    const agreement=screen.getByLabelText('Accord de Jean Dupont');
+    assert.equal(agreement.value,'to_contact');
+    fireEvent.click(screen.getByText('Reprendre et vérifier'));
+    assert.equal(edit[0],'parcels');
+    assert.equal(edit[1].ownerId,'owner');
+    assert.equal(edit[1].id,undefined);
+    assert.deepEqual(edit[1].courseIds,[]);
+    fireEvent.change(agreement,{target:{value:'pending'}});
+    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'pending'));
+    assert.equal(saved.owners[0].editionDetails[prior].agreementStatus,'approved');
+    assert.equal(saved.owners[0].agreementStatus,'approved');
+    assert.equal(saved.owners[0].editionDetails[editionId].thankedStatus,'todo');
+  } finally {cleanup()}
 });

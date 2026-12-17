@@ -737,7 +737,15 @@ export function initManagement({ map, maplibregl, initialState, onSave }) {
   refresh();
   return {
     refresh,
-    open: () => setDrawer(true),
+    open(kind = 'sign') {
+      const form = byId(kind + 'Form');
+      for (const section of drawer.querySelectorAll('.terrain-tool')) {
+        section.open = section.contains(form);
+      }
+      setDrawer(true);
+      form?.querySelector('input')?.focus({ preventScroll: true });
+      form?.closest('details')?.scrollIntoView?.({ block: 'start' });
+    },
     getState: () => state,
     focusOperation,
     actionOperation,

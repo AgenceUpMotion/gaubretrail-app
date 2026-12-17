@@ -1,42 +1,31 @@
 import React, { useState } from 'react';
 import { coordinates, label, normalize, scoped, uid } from '../../domain.js';
-import { exportContacts, prepareContactImport } from '../../contacts.js';
-import { downloadFile } from '../../lib/download.mjs';
-import Modal from '../../components/ui/Modal';
-import { equipmentGroup, equipmentGroups, globalCollections, nameOf, ownerFields, volunteerInEdition } from './page-model.mjs';
+import OwnersPage from './OwnersPage';
+import { equipmentGroup, equipmentGroups, globalCollections, nameOf, volunteerInEdition } from './page-model.mjs';
 import { EmptyRow, IconButton, Metrics, PageFeedback, Search, Select, Sort, Table, usePageAction } from './PagePrimitives';
 
-function ContactTransfer({ state, api, action }) {
-  const [preview, setPreview] = useState(null);
-  const save = format => downloadFile(`owners.${format}`, exportContacts(state.owners, 'owners', format), format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json');
-  return <div className="contact-tools"><span>Transférer cet annuaire</span><button onClick={() => save('csv')}>Exporter CSV</button><button onClick={() => save('json')}>Exporter JSON</button>
-    <label className="file-button">Importer CSV / JSON<input type="file" accept=".csv,.json" aria-label="Importer cet annuaire" onChange={event => {
-      const file = event.target.files?.[0]; event.target.value = '';
-      if (file) action.run(async () => { if (file.size > 10 * 1024 * 1024) throw Error('Fichier trop volumineux (10 Mo maximum).'); setPreview({ ...prepareContactImport(await file.text(), file.name, 'owners', state), base: state }); });
-    }}/></label>
-    {preview && <Modal title="Vérifier l’import" busy={action.busy} onClose={() => setPreview(null)}><div className="import-totals"><strong>{preview.added} nouvelles fiches</strong><strong>{preview.updated} mises à jour</strong></div><p>Aucune fiche n’est supprimée.</p>{preview.warnings.map((warning, index) => <p key={index}>{warning}</p>)}<PageFeedback action={action}/><button disabled={action.busy} onClick={() => action.run(async () => { if (api.getState() !== preview.base) throw Error('Les données ont changé. Sélectionnez à nouveau le fichier.'); await api.save(preview.next); setPreview(null); })}>Valider l’import</button></Modal>}
-  </div>;
+export function RecordsPage(props) {
+  return props.view === 'owners' ? <OwnersPage {...props}/> : <RecordList {...props}/>;
 }
 
-export function RecordsPage({ state, editionId, view, forms, api }) {
+function RecordList({ state, editionId, view, forms, api, onNavigate }) {
   const [query, setQuery] = useState(''), [sort, setSort] = useState('asc'), action = usePageAction();
   const records = globalCollections.includes(view) ? state[view] : scoped(state, view, editionId);
-  const summary = item => view === 'owners' ? `${item.phone || ''} · ${item.email || ''} · ${state.parcels.filter(parcel => parcel.ownerId === item.id).length} parcelle(s)` : view === 'parcels' ? `${nameOf(state, 'owners', item.ownerId)} · ${item.kind || 'Parcelle'}` : view === 'equipment' ? `${nameOf(state, 'equipmentTypes', item.typeId)} × ${item.quantity} · ${item.zone || 'Sans zone'} · ${item.tables || 0} tables / ${item.chairs || 0} chaises` : item.site || item.notes || item.use || item.phone || '';
+  const summary = item => view === 'parcels' ? `${nameOf(state, 'owners', item.ownerId)} · ${item.kind || 'Parcelle'}` : view === 'equipment' ? `${nameOf(state, 'equipmentTypes', item.typeId)} × ${item.quantity} · ${item.zone || 'Sans zone'} · ${item.tables || 0} tables / ${item.chairs || 0} chaises` : item.site || item.notes || item.use || item.phone || '';
   const titleOf = item => view === 'equipment' ? item.name || nameOf(state, 'equipmentTypes', item.typeId) : label(item);
   const items = records.filter(item => normalize(`${titleOf(item)} ${summary(item)} ${item.email || ''}`).includes(normalize(query))).sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'fr', { numeric: true }) * (sort === 'asc' ? 1 : -1));
-  const updateOwner = (item, field, value) => action.run(() => api.mutate(next => { next.owners.find(owner => owner.id === item.id)[field] = value; }));
-  const ownerSelect = (item, field, title, options, fallback = '') => <select className="owner-status" data-owner-id={item.id} data-owner-field={field} aria-label={`${title} de ${titleOf(item)}`} disabled={action.busy} value={item[field] || fallback} onChange={event => updateOwner(item, field, event.target.value)}>{Object.entries(options).map(([id, text]) => <option key={id} value={id}>{text}</option>)}</select>;
   return <section data-react-feature={view}>
     {view === 'equipment' && <p className="edition-scope-note"><strong>Matériel placé</strong> · Ces emplacements sont communs à toutes les éditions.</p>}
-    <PageFeedback action={action}/><div className="org-toolbar"><Search value={query} onChange={setQuery}/><Sort value={sort} onChange={setSort}/><button id="orgAdd" onClick={() => view === 'parcels' ? api.drawParcel() : api.edit(view)}>+ Ajouter</button></div>
-    {view === 'parcels' && <><p>Activez « Associer une parcelle », puis cliquez sur le cadastre ou dessinez une emprise.</p><button id="drawParcel" onClick={api.drawParcel}>Dessiner une parcelle</button></>}
-    {view === 'owners' && <ContactTransfer {...{ state, api, action }}/>}
+    <PageFeedback action={action}/><div className="org-toolbar"><Search value={query} onChange={setQuery}/><Sort value={sort} onChange={setSort}/>{view === 'parcels' ? <>
+      <button onClick={() => onNavigate('owners')}>Propriétaires</button>
+      <button id="orgAdd" onClick={() => action.run(() => api.pickParcel())}>Choisir au cadastre</button>
+      <button id="drawParcel" onClick={() => action.run(() => api.drawParcel())}>Dessiner une parcelle</button>
+    </> : <button id="orgAdd" onClick={() => api.edit(view)}>+ Ajouter</button>}</div>
     <div id="orgRows"><p>{items.length} résultat(s)</p><section className="reference-data-card"><header><h2>{forms[view]?.title || 'Données'}</h2></header>
-      <Table headings={['Nom / repère', 'Informations', ...(view === 'owners' ? ['Statut', 'Référent', 'Accord', 'Remercié'] : []), 'Actions']}>
+      <Table headings={['Nom / repère', 'Informations', 'Actions']}>
         {items.map(item => <tr key={item.id}><td data-label="Nom / repère"><button className="org-link" data-edit={item.id} onClick={() => api.edit(view, item)}>{titleOf(item)}</button></td><td data-label="Informations">{summary(item)}</td>
-          {view === 'owners' && <><td>{ownerSelect(item, 'landRole', ...ownerFields.landRole)}</td><td>{ownerSelect(item, 'referentId', 'Référent', { '': 'Non attribué', ...Object.fromEntries(state.volunteers.filter(person => person.active && person.organizationMember || person.id === item.referentId).sort((a, b) => label(a).localeCompare(label(b), 'fr')).map(person => [person.id, label(person)])) })}</td><td>{ownerSelect(item, 'agreementStatus', ...ownerFields.agreementStatus)}</td><td>{ownerSelect(item, 'thankedStatus', ...ownerFields.thankedStatus)}</td></>}
-          <td className="org-row-actions"><button onClick={() => api.edit(view, item)}>Modifier</button>{coordinates(item) && <button onClick={() => action.run(() => api.map(item, view))}>Carte</button>}<button disabled={action.busy} data-delete={item.id} aria-label={`Supprimer ${titleOf(item)}`} onClick={() => { if (confirm('Supprimer cet élément ? Les relations existantes empêcheront une suppression incohérente.')) action.run(() => api.mutate(next => { next[view] = next[view].filter(record => record.id !== item.id); })); }}>Supprimer</button></td></tr>)}
-        {!items.length && <EmptyRow columns={view === 'owners' ? 7 : 3}/>}
+          <td className="org-row-actions"><button onClick={() => api.edit(view, item)}>Modifier</button>{(coordinates(item) || view === 'parcels' && item.geometry) && <button onClick={() => action.run(() => api.map(item, view))}>Carte</button>}<button disabled={action.busy} data-delete={item.id} aria-label={`Supprimer ${titleOf(item)}`} onClick={() => { if (confirm('Supprimer cet élément ? Les relations existantes empêcheront une suppression incohérente.')) action.run(() => api.mutate(next => { next[view] = next[view].filter(record => record.id !== item.id); })); }}>Supprimer</button></td></tr>)}
+        {!items.length && <EmptyRow columns={3}/>}
       </Table></section></div>
   </section>;
 }

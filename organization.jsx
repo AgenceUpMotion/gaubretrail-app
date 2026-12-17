@@ -2,7 +2,19 @@ import { createPortal } from 'react-dom';
 import React, { useState, useRef } from 'react';
 import { createMapViews, LivePanel } from './components/mapViews';
 import ActionIcon from './components/ui/ActionIcon';
-import { kilometerFeatures, courseColor, traceSegments, routeProfile, nearestProfileIndex } from './map/kilometers.mjs';
+import {
+  kilometerFeatures,
+  courseColor,
+  traceSegments,
+  routeProfile,
+  nearestProfileIndex,
+} from './map/kilometers.mjs';
+import {
+  followUpKeys,
+  ownerForEdition,
+  previousParcelContacts,
+  updateFollowUp,
+} from './lib/owner-followup.mjs';
 import { pictograms } from './map/pictograms.mjs';
 import { applyTerrainOptions } from './map/terrain-controls.mjs';
 import { OVERVIEW_LABEL } from './lib/organization-pages.mjs';
@@ -326,11 +338,15 @@ export async function initOrganization({
         {repo.admin && (
           <>
             <button id="cadastreToggle" onClick={toggleCadastre}>
-              Afficher le cadastre
+              {map.getLayer('org-cadastre') && map.getLayoutProperty('org-cadastre', 'visibility') !== 'none'
+                ? 'Masquer le cadastre'
+                : 'Afficher le cadastre'}
             </button>
-            <button id="parcelPick" onClick={toggleParcelPick}>
-              Associer une parcelle
-            </button>
+            {!parcelMode && !actions && (
+              <button id="parcelPick" onClick={toggleParcelPick}>
+                Associer une parcelle
+              </button>
+            )}
           </>
         )}
         {actions}
@@ -397,6 +413,8 @@ export async function initOrganization({
     return onMapRequested();
   }
   function open(nextTab = tab) {
+    if (parcelMode) endParcelSelection();
+    if (picking?.kind === 'polygon') cancelPick();
     const changed = tab !== nextTab;
     if (changed) {
       courseSheetView?.unmount();
@@ -531,6 +549,7 @@ export async function initOrganization({
   }
   async function reloadOrganization() {
     state = await repo.reload();
+    terrain?.replaceState(legacyState(state, editionId));
     if (!state.editions.some((item) => item.id === editionId)) {
       updateEditionOptions();
       selectEdition(state.editions[0].id, false);
@@ -542,6 +561,7 @@ export async function initOrganization({
   function selectEdition(id, focus = true) {
     if (!state.editions.some((e) => e.id === id)) return;
     if (picking) cancelPick();
+    if (parcelMode) endParcelSelection();
     if (dialog.open) dialog.close();
     editionId = id;
     localStorage.setItem('gaubretrail-edition', id);
@@ -693,6 +713,13 @@ export async function initOrganization({
       isVisible,
       closeMap: close,
       drawParcel,
+      pickParcel: async (ownerId) => {
+        if (!state.owners.length) throw Error('Créez d’abord la fiche du propriétaire.');
+        await close();
+        if (!map.getLayer('org-cadastre') || map.getLayoutProperty('org-cadastre', 'visibility') === 'none')
+          toggleCadastre();
+        if (map.getLayer('org-cadastre')) beginParcelSelection(ownerId);
+      },
       importTrace,
       applySchedules: applyEstimatedSchedules,
       estimate: (id) => scheduleEstimates.get(id),
@@ -705,7 +732,26 @@ export async function initOrganization({
       map: async (item, key) => {
         await close();
         if (key === 'courses') await focusCourse(item);
-        else showPoint(item, key, key === 'posts' ? 16 : undefined);
+        else if (key === 'parcels') {
+          const points = item.geometry.coordinates.flat(item.geometry.type === 'Polygon' ? 1 : 2);
+          const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
+          for (const point of points) bounds.extend(point);
+          if (!byId('ownersToggle').checked) {
+            byId('ownersToggle').checked = true;
+            await renderMap();
+          }
+          map.stop();
+          const [[west, south], [east, north]] = bounds.toArray();
+          openMapDetail({ ...item, lng: (west + east) / 2, lat: (north + south) / 2 }, key);
+          const compact = window.matchMedia('(max-width: 800px)').matches;
+          map.fitBounds(bounds, {
+            maxZoom: 18,
+            pitch: 0,
+            padding: compact
+              ? { top: 60, left: 30, right: 30, bottom: 220 }
+              : { top: 80, left: 60, right: 390, bottom: 80 },
+          });
+        } else showPoint(item, key, key === 'posts' ? 16 : undefined);
       },
       profile: async (course) => {
         await close();
@@ -760,18 +806,28 @@ export async function initOrganization({
           );
           next.posts.push(...structuredClone(missing));
         }),
-      operations: () =>
-        terrain?.getState()?.editions?.[edition().season] || {
-          signs: [],
-          brushZones: [],
-          markingSections: [],
-        },
-      manageTerrain: () => terrain?.open('signs'),
+      operations: () => state.operations?.[editionId] || {},
+      manageTerrain: async (kind) => {
+        await close();
+        terrain?.open(kind);
+      },
       focusOperation: async (kind, id) => {
         await close();
         terrain?.focusOperation(kind, id);
       },
-      operation: (kind, id, action) => terrain?.actionOperation(kind, id, action),
+      operation: async (kind, id, action, changes) => {
+        const collection = { sign: 'signs', brush: 'brushZones', marking: 'markingSections' }[kind];
+        await mutate((next) => {
+          const list = next.operations?.[editionId]?.[collection];
+          const item = list?.find((entry) => entry.id === id);
+          if (!item) throw Error('Cette intervention n’est plus disponible.');
+          if (action === 'delete') list.splice(list.indexOf(item), 1);
+          else if (action === 'done' && kind === 'brush') item.done = !item.done;
+          else if (action === 'edit') Object.assign(item, changes);
+          else throw Error('Action terrain inconnue.');
+        });
+        terrain?.replaceState(legacyState(state, editionId));
+      },
       getLive: () => ({ time: liveTime, courseId: liveCourseId }),
       setLive: (time, id) => {
         liveTime = time;
@@ -946,7 +1002,9 @@ export async function initOrganization({
         <>
           <input name={key} list="pointKinds" defaultValue={value} required={!!required} />
           <datalist id="pointKinds">
-            {pictograms.map(([id, label]) => <option key={id} value={label} />)}
+            {pictograms.map(([id, label]) => (
+              <option key={id} value={label} />
+            ))}
           </datalist>
         </>
       );
@@ -1385,6 +1443,8 @@ export async function initOrganization({
         ? state.assignments.filter((a) => a.volunteerId === r.id).sort((a, b) => b.date.localeCompare(a.date))
         : [];
     const parcels = key === 'owners' ? state.parcels.filter((p) => p.ownerId === r.id) : [];
+    const previousContacts =
+      key === 'parcels' && !r.id ? previousParcelContacts(state, editionId, r.cadastralId) : [];
     const search = key === 'volunteers' && !r.id;
     function query(e) {
       const form = e.currentTarget;
@@ -1453,7 +1513,53 @@ export async function initOrganization({
               ? 'Fiche commune aux éditions'
               : edition().name}
         </p>
-        <div className="org-form-grid">{forms[key].fields.map((f) => fieldView(f, r, key))}</div>
+        {key === 'parcels' && !r.id && r.cadastralId && (
+          <section className="org-location-links">
+            <p>Référence cadastrale · {r.cadastralId}</p>
+            {previousContacts.length ? (
+              <>
+                <p>
+                  Contacts associés par votre association lors d’autres éditions. Vérifiez qui exploite ou
+                  possède encore cette parcelle.
+                </p>
+                {previousContacts.map((person) => (
+                  <button
+                    type="button"
+                    key={person.id}
+                    onClick={(event) => {
+                      const field = event.currentTarget.form.elements.ownerId;
+                      field.value = person.id;
+                      field.focus();
+                    }}
+                  >
+                    Choisir {label(person)}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <p>
+                Le cadastre public indique les limites du terrain. Sélectionnez un contact de votre annuaire.
+              </p>
+            )}
+          </section>
+        )}
+        {key === 'owners' ? (
+          <>
+            <div className="org-form-grid">
+              {forms[key].fields
+                .filter(([field]) => !followUpKeys.includes(field))
+                .map((f) => fieldView(f, r))}
+            </div>
+            <h3>Suivi · {edition().name}</h3>
+            <div className="org-form-grid">
+              {forms[key].fields
+                .filter(([field]) => followUpKeys.includes(field))
+                .map((f) => fieldView(f, r))}
+            </div>
+          </>
+        ) : (
+          <div className="org-form-grid">{forms[key].fields.map((f) => fieldView(f, r, key))}</div>
+        )}
         {forms[key].fields.some((f) => f[0] === 'lat') && (
           <button id="pickCoordinates" type="button" onClick={pickCoordinates}>
             Choisir sur la carte
@@ -1584,7 +1690,7 @@ export async function initOrganization({
       ...(key === 'equipmentTypes'
         ? { equipmentGroup: record.equipmentGroup || inferEquipmentGroup(record) }
         : {}),
-      ...record,
+      ...(key === 'owners' ? ownerForEdition(record, editionId) : record),
     };
     const isCourse = key === 'courses';
     if (isCourse) dialog.setAttribute('aria-labelledby', 'courseEditTitle');
@@ -1643,6 +1749,13 @@ export async function initOrganization({
         details[editing.editionId] = current;
         next.editionDetails = details;
       }
+      if (key === 'owners') {
+        updateFollowUp(next, editing.editionId, next);
+        for (const field of followUpKeys) {
+          if (editing.record[field] === undefined) delete next[field];
+          else next[field] = editing.record[field];
+        }
+      }
       if (!globalKeys.includes(key)) next.editionId = editing.editionId;
       else delete next.editionId;
       if (key === 'posts' && next.equipmentNeeds?.length) delete next.equipmentNeeded;
@@ -1685,6 +1798,14 @@ export async function initOrganization({
             s.courses.some((c) => c.editionId === next.id)
           )
             throw Error('Créez une nouvelle édition pour changer de saison sans mélanger les parcours.');
+          if (
+            key === 'parcels' &&
+            next.cadastralId &&
+            s.parcels.some(
+              (p) => p.id !== next.id && p.editionId === next.editionId && p.cadastralId === next.cadastralId,
+            )
+          )
+            throw Error('Cette parcelle est déjà associée dans cette édition.');
           if (i < 0) {
             if (key === 'editions') next.registration = 'draft';
             s[key].push(next);
@@ -1749,12 +1870,12 @@ export async function initOrganization({
     map.doubleClickZoom.enable();
     map.getSource('org-draft')?.setData({ type: 'FeatureCollection', features: [] });
   }
-  function drawParcel() {
+  async function drawParcel(ownerId) {
     if (!state.owners.length) {
       status('Créez d’abord la fiche du propriétaire.', true);
       return;
     }
-    close();
+    await close();
     picking = { kind: 'polygon', points: [] };
     mapTools.classList.add('is-picking');
     map.doubleClickZoom.disable();
@@ -1764,7 +1885,13 @@ export async function initOrganization({
         <button id="finishParcel" onClick={finishParcel}>
           Terminer la parcelle
         </button>
-        <button id="cancelOrgPick" onClick={cancelPick}>
+        <button
+          id="cancelOrgPick"
+          onClick={() => {
+            cancelPick();
+            open();
+          }}
+        >
           Annuler
         </button>
       </>,
@@ -1776,8 +1903,8 @@ export async function initOrganization({
       }
       const geometry = { type: 'Polygon', coordinates: [[...picking.points, picking.points[0]]] };
       cancelPick();
-      open('parcels');
-      edit('parcels', { geometry });
+      open();
+      edit('parcels', { geometry, ownerId });
     }
   }
   function links(p) {
@@ -1889,7 +2016,9 @@ export async function initOrganization({
                 )}
                 <div>
                   <dt>Accord</dt>
-                  <dd>{ownerAgreementLabels[owner.agreementStatus || 'to_contact'] || 'À contacter'}</dd>
+                  <dd>
+                    {ownerAgreementLabels[ownerForEdition(owner, editionId).agreementStatus] || 'À contacter'}
+                  </dd>
                 </div>
               </dl>
               {owner.email ? (
@@ -2266,8 +2395,11 @@ export async function initOrganization({
                 .map((value) => value.split(',').map((part) => (part.trim() ? Number(part) : NaN)))
             : [];
         } else {
-          if (elements('trkseg').length > 1 || elements('trk').length > 1 ||
-              (!elements('trkpt').length && elements('rte').length > 1))
+          if (
+            elements('trkseg').length > 1 ||
+            elements('trk').length > 1 ||
+            (!elements('trkpt').length && elements('rte').length > 1)
+          )
             throw Error(
               'Ce GPX contient plusieurs segments ou itinéraires. Exportez une trace continue pour éviter des liaisons artificielles.',
             );
@@ -2283,7 +2415,9 @@ export async function initOrganization({
           coords.length < 2 ||
           coords.some(
             ([lng, lat, ...extra]) =>
-              !coordinates({ lng, lat }) || extra.length > 1 || extra.some((value) => !Number.isFinite(value)),
+              !coordinates({ lng, lat }) ||
+              extra.length > 1 ||
+              extra.some((value) => !Number.isFinite(value)),
           )
         ) {
           throw Error('Trace vide ou coordonnées invalides.');
@@ -2364,11 +2498,13 @@ export async function initOrganization({
       }
       if (estimate) {
         const factor = Number(map.getTerrain?.()?.exaggeration) || 1;
-        segments = segments.map((segment) => segment.map((c) => {
-          if (Number.isFinite(c[2])) return c;
-          const height = map.queryTerrainElevation(c.slice(0, 2));
-          return Number.isFinite(height) ? [c[0], c[1], height / factor] : c;
-        }));
+        segments = segments.map((segment) =>
+          segment.map((c) => {
+            if (Number.isFinite(c[2])) return c;
+            const height = map.queryTerrainElevation(c.slice(0, 2));
+            return Number.isFinite(height) ? [c[0], c[1], height / factor] : c;
+          }),
+        );
       }
       const stats = routeProfile(segments),
         values = stats.points.filter((p) => p.elevation !== null),
@@ -2785,7 +2921,8 @@ export async function initOrganization({
       features:
         repo.admin && toggleEnabled('ownersToggle')
           ? rows('parcels').map((p) => {
-              const status = ref('owners', p.ownerId)?.agreementStatus || 'to_contact';
+              const status =
+                ref('owners', p.ownerId)?.editionDetails?.[editionId]?.agreementStatus || 'to_contact';
               return {
                 type: 'Feature',
                 properties: {
@@ -2827,7 +2964,7 @@ export async function initOrganization({
         if (p) {
           showPoint({ lng: e.lngLat.lng, lat: e.lngLat.lat, ...p }, 'parcels');
           if (parcelMode) {
-            open('parcels');
+            open(parcelMode.tab);
             edit('parcels', p);
           }
         }
@@ -3313,7 +3450,7 @@ export async function initOrganization({
     }
     if (!parcelMode || !repo.admin) return;
     if (map.queryRenderedFeatures(e.point, { layers: ['org-parcels-fill'] }).length) return;
-    const capturedEdition = editionId;
+    const selection = parcelMode;
     try {
       const url = new URL(state.settings.parcelApi);
       url.searchParams.set(
@@ -3324,17 +3461,25 @@ export async function initOrganization({
       if (!response.ok) throw Error('Service cadastral indisponible. Vous pouvez dessiner une parcelle.');
       const data = await response.json(),
         f = data.features?.[0];
-      if (editionId !== capturedEdition || !parcelMode) return;
+      if (parcelMode !== selection) return;
       if (!f) throw Error('Aucune parcelle trouvée ici.');
-      const reference =
-          f.properties.id || `${f.properties.code_insee}-${f.properties.section}-${f.properties.numero}`,
-        existing = rows('parcels').find((p) => p.cadastralId === reference);
-      parcelMode = false;
-      byId('parcelPick').textContent = 'Associer une parcelle';
-      open('parcels');
-      edit('parcels', existing || { name: reference, cadastralId: reference, geometry: f.geometry });
+      const { id, code_insee, section, numero } = f.properties || {};
+      const reference = id || (code_insee && section && numero && `${code_insee}-${section}-${numero}`);
+      if (!reference) throw Error('Référence cadastrale manquante. Vous pouvez dessiner une parcelle.');
+      const existing = rows('parcels').find((p) => p.cadastralId === reference);
+      open(selection.tab);
+      edit(
+        'parcels',
+        existing || {
+          name: reference,
+          cadastralId: reference,
+          geometry: f.geometry,
+          ownerId: selection.ownerId,
+        },
+      );
     } catch (e) {
-      open('parcels');
+      if (parcelMode !== selection) return;
+      open(selection.tab);
       status(e.message, true);
     }
   });
@@ -3375,9 +3520,23 @@ export async function initOrganization({
       status('Créez une fiche propriétaire avant d’associer une parcelle.');
       return;
     }
-    parcelMode = !parcelMode;
-    byId('parcelPick').textContent = parcelMode ? 'Annuler la sélection' : 'Associer une parcelle';
-    close();
+    beginParcelSelection();
+  }
+  function beginParcelSelection(ownerId) {
+    parcelMode = { ownerId, tab: ownerId ? 'owners' : 'parcels' };
+    mapTools.classList.add('is-picking');
+    map.getCanvas().style.cursor = 'crosshair';
+    renderTools(
+      <button onClick={() => (ownerId ? open('owners') : endParcelSelection())}>
+        Sélection cadastrale · Annuler
+      </button>,
+    );
+  }
+  function endParcelSelection() {
+    parcelMode = false;
+    mapTools.classList.remove('is-picking');
+    map.getCanvas().style.cursor = '';
+    renderTools();
   }
   if (repo.admin) {
     terrain = initTerrain({

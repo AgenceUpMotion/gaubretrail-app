@@ -66,7 +66,10 @@ test('Deux associations ont des bases, comptes, candidatures et sessions sépar�
       {id:'legacy',editionId,name:'Trace héritée',distance:42,source:'./data/routes/42.geojson'});
     state.posts.push({id:'post',editionId,number:'1',name:'Poste',required:1,courseIds:['course']});
     state.assignments.push({id:'assignment',editionId,volunteerId:'volunteer',postId:'post',date:'2027-05-01'});
+    state.owners.push({id:'owner',lastName:'Contact',editionDetails:{[editionId]:{agreementStatus:'approved'}}});
     db.save(state,revision);
+    assert.equal(db.read().state.owners[0].editionDetails[editionId].agreementStatus,'approved');
+    assert.deepEqual(clubs.storage(clubs.resolveHost('trail.clubs.test')).read().state.owners,[]);
     const {token}=db.createVolunteerLink('volunteer',editionId);
     const map=`my-mission/map?editionId=${editionId}`;
     assert.equal((await request('marche',map,null,'',token)).status,200);
