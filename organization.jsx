@@ -2831,9 +2831,7 @@ export async function initOrganization({
         'gt-post-clusters',
         'gt-post-cluster-count',
         'gt-post-icons',
-        'gt-aid-stations',
         'gt-aid-station-icons',
-        'gt-aid-station-labels',
         'gt-photographers',
         'gt-photographer-icons',
         'gt-points',
@@ -2858,9 +2856,7 @@ export async function initOrganization({
       expandCluster('gt-post-clusters');
       expandCluster('gt-post-cluster-count');
       select('gt-post-icons', 'posts');
-      select('gt-aid-stations', 'aidStations');
       select('gt-aid-station-icons', 'aidStations');
-      select('gt-aid-station-labels', 'aidStations');
       select('gt-photographers', 'providers');
       select('gt-photographer-icons', 'providers');
       select('gt-points', 'mapElements');
@@ -3073,9 +3069,7 @@ export async function initOrganization({
       'gt-post-clusters',
       'gt-post-cluster-count',
       'gt-post-icons',
-      'gt-aid-stations',
       'gt-aid-station-icons',
-      'gt-aid-station-labels',
       'gt-photographers',
       'gt-photographer-icons',
       'gt-points',
