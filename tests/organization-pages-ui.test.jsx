@@ -58,7 +58,7 @@ test('React map workspace preserves the map runtime controls and initial values'
   } finally { cleanup(); }
 });
 
-test('Owners update their agreement and referent without losing contact data or search focus', async () => {
+test('Owners update their agreement without losing contact data or search focus', async () => {
   const initial = fixture(); initial.volunteers.push({id:'lead',firstName:'Louise',lastName:'Durand',active:true,organizationMember:true});
   let saved;
   const screen = render(<Harness View={RecordsPage} view="owners" forms={{owners:{title:'Propriétaires'}}} initial={initial} onState={next=>saved=next}/>);
@@ -68,8 +68,7 @@ test('Owners update their agreement and referent without losing contact data or 
     assert.equal(document.activeElement,search);
     fireEvent.change(screen.getByLabelText('Accord de Jean Dupont'),{target:{value:'approved'}});
     await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'approved'));
-    fireEvent.change(screen.getByLabelText('Référent de Jean Dupont'),{target:{value:'lead'}});
-    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].referentId,'lead'));
+    assert.equal(screen.queryByLabelText('Référent de Jean Dupont'), null);
     assert.equal(saved.owners[0].email,'jean@example.test');
   } finally { cleanup(); }
 });
@@ -171,7 +170,7 @@ test('Live simulation keeps the selected time in sync with the map', async () =>
   } finally { cleanup(); }
 });
 
-test('Un contact commun garde ses suivis séparés et peut reprendre une parcelle sans ses anciens parcours',async()=>{
+test('Un contact commun garde ses suivis séparés et ouvre sa fiche pour reprendre une parcelle',async()=>{
   const state=fixture();
   const prior=state.editions.find(e=>e.id!==editionId).id;
   state.owners[0].agreementStatus='approved';
@@ -184,14 +183,13 @@ test('Un contact commun garde ses suivis séparés et peut reprendre une parcell
   const screen=render(<RecordsPage state={state} view="owners" editionId={editionId} api={api}/>);
   try{
     fireEvent.change(screen.getByRole('searchbox'),{target:{value:'AB0123'}});
-    assert.ok(screen.getByText('Propriétaire · 0 parcelle'));
+    assert.ok(screen.getByText('Parcelle à reprendre'));
     const agreement=screen.getByLabelText('Accord de Jean Dupont');
     assert.equal(agreement.value,'to_contact');
-    fireEvent.click(screen.getByText('Reprendre et vérifier'));
-    assert.equal(edit[0],'parcels');
-    assert.equal(edit[1].ownerId,'owner');
-    assert.equal(edit[1].id,undefined);
-    assert.deepEqual(edit[1].courseIds,[]);
+    fireEvent.click(screen.getByRole('button',{name:'Modifier Jean Dupont'}));
+    assert.equal(edit[0],'owners');
+    assert.equal(edit[1].id,'owner');
+    assert.equal(screen.queryByText('Reprendre et vérifier'),null);
     fireEvent.change(agreement,{target:{value:'pending'}});
     await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'pending'));
     assert.equal(saved.owners[0].editionDetails[prior].agreementStatus,'approved');
@@ -211,8 +209,9 @@ test('Une seule ligne et un seul accord par propriétaire pour plusieurs parcell
     assert.ok(screen.getByRole('button',{name:'Prairie'}));
     assert.ok(screen.getByRole('button',{name:'Bois'}));
     assert.ok(screen.getByText('Boucle forêt',{selector:'td'}));
-    fireEvent.click(screen.getByRole('button',{name:'Parcelles et suivi de Jean Dupont'}));
-    assert.ok(screen.getByRole('button',{name:'Supprimer Bois'}));
+    assert.equal(screen.queryByRole('button',{name:'Parcelles et suivi de Jean Dupont'}),null);
+    assert.equal(screen.queryByRole('button',{name:'Supprimer Bois'}),null);
+    assert.equal(screen.container.querySelectorAll('.work-table tbody tr').length,1);
     fireEvent.change(screen.getByLabelText('Accord de Jean Dupont'),{target:{value:'refused'}});
     await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'refused'));
   } finally {cleanup()}

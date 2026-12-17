@@ -1453,6 +1453,187 @@ export async function initOrganization({
       </section>
     );
   }
+  function OwnerEditor({ record, submit }) {
+    const [saving, setSaving] = useState(false);
+    const [agreementStatus, setAgreementStatus] = useState(
+      Object.hasOwn(ownerAgreementLabels, record.agreementStatus) ? record.agreementStatus : 'to_contact',
+    );
+    const parcels = state.parcels.filter((p) => p.ownerId === record.id);
+    const current = parcels.filter((p) => p.editionId === editionId);
+    const previous = parcels.filter((p) => p.editionId !== editionId);
+    const existingReferences = new Set(rows('parcels').map((p) => p.cadastralId).filter(Boolean));
+    const reusable = [...new Map(previous.filter((p) => !existingReferences.has(p.cadastralId))
+      .map((p) => [p.cadastralId || p.id, p])).values()];
+    const contact = ref('owners', record.id);
+    const legacy = contact && ((contact.agreementStatus && contact.agreementStatus !== 'to_contact') ||
+      contact.thankedStatus === 'done' || contact.referentId);
+    const history = state.editions.filter((e) => e.id !== editionId && contact?.editionDetails?.[e.id]);
+    const [dirty, setDirty] = useState(false);
+    const [managing, setManaging] = useState(false);
+    const busy = saving || managing;
+    async function manage(task) {
+      if (busy) return;
+      if (dirty && !confirm('Quitter la fiche sans enregistrer les modifications en cours ?')) return;
+      const error = byId('entityError');
+      error.textContent = '';
+      setManaging(true);
+      try { await task(); }
+      catch (failure) { if (error.isConnected) error.textContent = failure.message; }
+      finally { setManaging(false); }
+    }
+    const reopen = () => edit('owners', ref('owners', record.id));
+    const fields = (keys) => keys.map((key) =>
+      fieldView(forms.owners.fields.find(([field]) => field === key), record, 'owners'),
+    );
+    const parcelList = (items, editable = false) => (
+      <ul className="owner-edit-parcels">
+        {items.map((p) => (
+          <li key={p.id}>
+            <img src="/assets/kelpost-map/parcelle.svg" alt="" />
+            <div>
+              <strong>{p.name || p.cadastralId || 'Parcelle sans référence'}</strong>
+              <small>{[p.cadastralId !== p.name && p.cadastralId, p.kind, name('editions', p.editionId)].filter(Boolean).join(' · ')}</small>
+              {editable && <div className="owner-edit-parcel-actions">
+                {p.geometry && <button type="button" disabled={busy} onClick={() => manage(async () => {
+                  await pageApi().map(p, 'parcels');
+                  dialog.close();
+                })}>Carte</button>}
+                <button type="button" disabled={busy} onClick={() => manage(() => edit('parcels', p))}>Modifier la parcelle</button>
+                <button type="button" disabled={busy} aria-label={'Supprimer ' + p.name} onClick={() => {
+                  if (confirm('Supprimer la parcelle « ' + p.name + ' » de cette édition ?'))
+                    manage(async () => {
+                      await mutate((next) => { next.parcels = next.parcels.filter((item) => item.id !== p.id); });
+                      reopen();
+                    });
+                }}><ActionIcon name="delete" /></button>
+              </div>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+    return (
+      <form id="entityForm" className="org-form owner-edit-form" aria-busy={busy}
+        onChange={() => setDirty(true)} onSubmit={(event) => submit(event, setSaving)}>
+        <header className="owner-edit-header">
+          <div>
+            <p className="owner-edit-kicker">Agriculteurs / Propriétaires</p>
+            <h2 id="ownerEditTitle" tabIndex={-1}>{record.id ? 'Modifier le contact' : 'Ajouter un contact'}</h2>
+            {record.id && <p className="owner-edit-name">{label(record)}</p>}
+          </div>
+          <button type="button" className="owner-edit-close" aria-label="Fermer" disabled={busy}
+            onClick={() => dialog.close()}><ActionIcon name="x" /></button>
+        </header>
+        <div className="owner-edit-body">
+          <section className="owner-edit-section" aria-labelledby="ownerFollowupTitle">
+            <div className="owner-edit-section-heading">
+              <h3 id="ownerFollowupTitle">Suivi de l’édition</h3>
+              <span className="owner-edit-edition">{edition().name}</span>
+            </div>
+            <p>Ces informations concernent uniquement cette édition et toutes les parcelles de ce contact.</p>
+            <label>
+              Accord
+              <select name="agreementStatus" value={agreementStatus} data-owner-field="agreementStatus"
+                data-tone={agreementStatus} onChange={(event) => setAgreementStatus(event.target.value)}>
+                {Object.entries(ownerAgreementLabels).map(([id, title]) => (
+                  <option key={id} value={id}>{title}</option>
+                ))}
+              </select>
+            </label>
+            <div className="org-form-grid">{fields(['referentId', 'thankedStatus'])}</div>
+            {(legacy || history.length > 0) && (
+              <details className="owner-edit-history">
+                <summary>Historique du suivi</summary>
+                {legacy && <div className="owner-edit-section">
+                  <p>Ancien suivi sans édition · {ownerAgreementLabels[contact.agreementStatus || 'to_contact']} · Remerciement {ownerThankedLabels[contact.thankedStatus || 'todo']}
+                    {contact.referentId && ' · ' + name('volunteers', contact.referentId)}</p>
+                  {!contact.editionDetails?.[editionId] && <button type="button" disabled={busy} onClick={() => {
+                    if (confirm('Confirmer que ce suivi concerne ' + edition().name + ' ?'))
+                      manage(async () => {
+                        await mutate((next) => updateFollowUp(next.owners.find((o) => o.id === record.id), editionId, contact));
+                        reopen();
+                      });
+                  }}>Rattacher à cette édition</button>}
+                </div>}
+                {history.map((e) => {
+                  const value = ownerForEdition(contact, e.id);
+                  return <p key={e.id}>{e.name} · {ownerAgreementLabels[value.agreementStatus]} · Remerciement {ownerThankedLabels[value.thankedStatus]}
+                    {value.referentId && ' · ' + name('volunteers', value.referentId)}</p>;
+                })}
+              </details>
+            )}
+          </section>
+          <section className="owner-edit-section" aria-labelledby="ownerContactTitle">
+            <h3 id="ownerContactTitle">Identité et coordonnées</h3>
+            <p>Fiche commune à toutes les éditions.</p>
+            <div className="org-form-grid">{fields(['firstName', 'lastName', 'phone', 'email', 'landRole'])}</div>
+          </section>
+          <section className="owner-edit-section" aria-labelledby="ownerNotesTitle">
+            <h3 id="ownerNotesTitle">Notes et informations complémentaires</h3>
+            {fields(['notes'])}
+          </section>
+          {record.id && (
+            <section className="owner-edit-section" aria-labelledby="ownerParcelsTitle">
+              <div className="owner-edit-section-heading">
+                <h3 id="ownerParcelsTitle">Parcelles associées</h3>
+                <span className="owner-edit-edition">{current.length} · cette édition</span>
+              </div>
+              <div className="owner-edit-parcel-actions">
+                <button type="button" disabled={busy} onClick={() => manage(async () => {
+                  await pageApi().pickParcel(record.id);
+                  dialog.close();
+                })}>Choisir au cadastre</button>
+                <button type="button" disabled={busy} onClick={() => manage(async () => {
+                  await pageApi().drawParcel(record.id);
+                  dialog.close();
+                })}>Dessiner une parcelle</button>
+              </div>
+              {current.length ? parcelList(current, true) : <p className="owner-edit-empty">Aucune parcelle associée pour cette édition.</p>}
+              {previous.length > 0 && (
+                <details className="owner-edit-history">
+                  <summary>Autres éditions ({previous.length})</summary>
+                  {parcelList(previous)}
+                </details>
+              )}
+              {reusable.length > 0 && (
+                <details className="owner-edit-history">
+                  <summary>Reprendre une parcelle d’une autre édition</summary>
+                  {reusable.map((p) => <div key={p.id} className="owner-edit-section">
+                    <p>{p.name} · {name('editions', p.editionId)}</p>
+                    <button type="button" disabled={busy} onClick={() => manage(() => edit('parcels', {
+                      name: p.name, ownerId: record.id, cadastralId: p.cadastralId,
+                      kind: p.kind, geometry: p.geometry, courseIds: [],
+                    }))}>Reprendre et vérifier</button>
+                  </div>)}
+                </details>
+              )}
+            </section>
+          )}
+          {record.id && <details className="owner-edit-section owner-edit-history">
+            <summary>Gestion du contact</summary>
+            {parcels.length > 0 ? <p>Réattribuez ou supprimez les parcelles de ce contact dans chaque édition avant de supprimer la fiche.</p> :
+              <button type="button" className="owner-edit-remove" disabled={busy} onClick={() => {
+                if (confirm('Supprimer la fiche de ' + label(record) + ' pour toutes les éditions ?'))
+                  manage(async () => {
+                    await mutate((next) => {
+                      if (next.parcels.some((p) => p.ownerId === record.id)) throw Error('Réattribuez les parcelles avant de supprimer ce contact.');
+                      next.owners = next.owners.filter((o) => o.id !== record.id);
+                    });
+                    dialog.close();
+                  });
+              }}>Supprimer le contact</button>}
+          </details>}
+        </div>
+        <footer className="owner-edit-footer">
+          <p id="entityError" className="org-error" role="alert"></p>
+          <div className="owner-edit-actions">
+            <button type="button" id="entityCancel" disabled={busy} onClick={() => dialog.close()}>Annuler</button>
+            <button type="submit" disabled={busy}>{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+          </div>
+        </footer>
+      </form>
+    );
+  }
   function EntityForm({ collection: key, record: r, submit, batch }) {
     const [terms, setTerms] = useState([]);
     const [saving, setSaving] = useState(false);
@@ -1461,7 +1642,6 @@ export async function initOrganization({
       key === 'volunteers'
         ? state.assignments.filter((a) => a.volunteerId === r.id).sort((a, b) => b.date.localeCompare(a.date))
         : [];
-    const parcels = key === 'owners' ? state.parcels.filter((p) => p.ownerId === r.id) : [];
     const search = key === 'volunteers' && !r.id;
     function query(e) {
       const form = e.currentTarget;
@@ -1550,20 +1730,6 @@ export async function initOrganization({
               {fieldView(forms.parcels.fields.find(([field]) => field === 'notes'), r, key)}
             </details>
           </>
-        ) : key === 'owners' ? (
-          <>
-            <div className="org-form-grid">
-              {forms[key].fields
-                .filter(([field]) => !followUpKeys.includes(field))
-                .map((f) => fieldView(f, r))}
-            </div>
-            <h3>Suivi · {edition().name}</h3>
-            <div className="org-form-grid">
-              {forms[key].fields
-                .filter(([field]) => followUpKeys.includes(field))
-                .map((f) => fieldView(f, r))}
-            </div>
-          </>
         ) : (
           <div className="org-form-grid">{forms[key].fields.map((f) => fieldView(f, r, key))}</div>
         )}
@@ -1636,22 +1802,6 @@ export async function initOrganization({
               )}
             </>
           )}
-          {key === 'owners' && r.id && (
-            <>
-              <h3>Parcelles associées</h3>
-              <ul>
-                {parcels.length ? (
-                  parcels.map((p) => (
-                    <li key={p.id}>
-                      {p.name} · {name('editions', p.editionId)}
-                    </li>
-                  ))
-                ) : (
-                  <li>Aucune parcelle.</li>
-                )}
-              </ul>
-            </>
-          )}
           {key === 'providers' && <ProviderDetails record={r} />}
         </div>
         <p id="entityError" className="org-error" role="alert"></p>
@@ -1704,11 +1854,14 @@ export async function initOrganization({
     };
     const isCourse = key === 'courses';
     if (isCourse) dialog.setAttribute('aria-labelledby', 'courseEditTitle');
+    else if (key === 'owners') dialog.setAttribute('aria-labelledby', 'ownerEditTitle');
     else dialog.removeAttribute('aria-labelledby');
     paint(
       dialog,
       isCourse ? (
         <CourseEditor submit={submit} key={uid()} course={r} />
+      ) : key === 'owners' ? (
+        <OwnerEditor submit={submit} key={uid()} record={r} />
       ) : (
         <EntityForm submit={submit} key={uid()} collection={key} record={r} batch={batch} />
       ),
@@ -1887,6 +2040,7 @@ export async function initOrganization({
     }
     if (!dialog.open) dialog.showModal();
     if (isCourse) form.querySelector('#courseEditTitle').focus();
+    else if (key === 'owners') form.querySelector('#ownerEditTitle').focus();
   }
   function pickCoordinates() {
     dialog.close();

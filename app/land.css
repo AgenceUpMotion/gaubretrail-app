@@ -749,3 +749,94 @@
     position: static;
   }
 }
+
+/* Owner editor: separate edition follow-up from the shared directory. */
+#orgDialog:has(.owner-edit-form) {
+  width: min(580px, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+#orgDialog .owner-edit-form {
+  display: grid;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  min-width: 0;
+}
+.owner-edit-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: max(18px, env(safe-area-inset-top)) 24px 16px;
+  border-bottom: 1px solid var(--gt-line);
+}
+#orgDialog .owner-edit-header :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+#orgDialog .owner-edit-header h2 { margin-block: 4px; font-size: clamp(22px, 4vw, 27px); }
+.owner-edit-kicker { color: var(--gt-muted); font-size: 11px; font-weight: 750; }
+.owner-edit-name { font-size: 15px; font-weight: 700; }
+#orgDialog .owner-edit-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+.owner-edit-close svg { width: 19px; height: 19px; }
+.owner-edit-body {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 24px;
+  background: var(--gt-canvas);
+}
+.owner-edit-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--gt-line);
+  border-radius: 12px;
+  background: var(--gt-card);
+}
+#orgDialog .owner-edit-section h3 { margin: 0; font-size: 16px; }
+.owner-edit-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+#orgDialog .owner-edit-section p { margin: 0; color: var(--gt-muted); font-size: 12px; line-height: 1.45; }
+.owner-edit-edition { border: 1px solid var(--gt-line); border-radius: 6px; background: var(--gt-soft); padding: 4px 7px; font-size: 11px; font-weight: 700; }
+#orgDialog .owner-edit-section .org-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#orgDialog .owner-edit-section :is(input, select, textarea) { width: 100%; min-width: 0; }
+#orgDialog .owner-edit-section :is(input, select) { min-height: 44px; }
+#orgDialog .owner-edit-section select[data-owner-field='agreementStatus'][data-tone] {
+  background: var(--agreement-bg) !important;
+  color: var(--agreement-fg) !important;
+}
+#orgDialog .owner-edit-section textarea { min-height: 140px; resize: vertical; line-height: 1.5; }
+.owner-edit-parcels { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.owner-edit-parcels li { display: flex; align-items: center; gap: 10px; padding: 9px; border: 1px solid var(--gt-line); border-radius: 8px; overflow-wrap: anywhere; }
+.owner-edit-parcels img { width: 25px; flex: 0 0 25px; }
+.owner-edit-parcels li > div { display: grid; min-width: 0; gap: 3px; }
+.owner-edit-parcels small { color: var(--gt-muted); font-size: 12px; }
+.owner-edit-history summary { cursor: pointer; font-size: 13px; font-weight: 700; padding-block: 6px; }
+.owner-edit-empty { padding: 10px; border: 1px dashed var(--gt-line); border-radius: 8px; }
+.owner-edit-footer { padding: 12px 24px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--gt-line); background: var(--gt-card); }
+.owner-edit-actions { display: flex; justify-content: end; gap: 10px; }
+#orgDialog .owner-edit-footer #entityError { margin: 0 0 10px; overflow-wrap: anywhere; }
+#orgDialog .owner-edit-footer #entityError:empty { display: none; }
+@media (max-width: 460px) {
+  .owner-edit-header, .owner-edit-body, .owner-edit-footer { padding-inline: 14px; }
+  #orgDialog .owner-edit-section .org-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .owner-edit-actions button { flex: 1; }
+}
+
+/* Parcel actions now live inside the owner editor instead of the expandable table row. */
+.owner-edit-parcel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+#orgDialog .owner-edit-parcel-actions button { min-height: 36px; padding: 6px 9px; font-size: 12px; }
+#orgDialog .owner-edit-parcel-actions button svg { width: 15px; height: 15px; }
+#orgDialog .owner-edit-parcels li { align-items: flex-start; }
+#orgDialog .owner-edit-remove { color: #b4232d; border-color: #b4232d; }
