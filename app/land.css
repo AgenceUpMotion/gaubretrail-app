@@ -721,32 +721,20 @@
   background: currentColor;
 }
 
-/* Stick the entire header as a single opaque row, not each cell independently.
-   Use separate borders to avoid sticky table border painting artefacts. */
-#organization #orgContent [data-react-feature='owners'] .work-table {
-  border-collapse: separate;
-  border-spacing: 0;
-}
+/* Owners: keep column headings in the table's normal flow.
+   Sticky table groups/cells overlap rows in the organizer scroll container.
+   On narrow containers, preserve the existing visually hidden mobile header. */
 #organization #orgContent [data-react-feature='owners'] .work-table thead th {
   position: static;
+  top: auto;
+  z-index: auto;
   background: var(--gt-card);
-  border-bottom: 1px solid var(--gt-line);
-}
-#organization #orgContent [data-react-feature='owners'] .work-table tbody td {
-  border-top: 0;
 }
 @container (min-width: 781px) {
   #organization #orgContent [data-react-feature='owners'] .work-table thead {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    background: var(--gt-card);
-    box-shadow: 0 1px 0 var(--gt-line);
-  }
-}
-@media print {
-  #organization #orgContent [data-react-feature='owners'] .work-table thead {
     position: static;
+    top: auto;
+    z-index: auto;
   }
 }
 
