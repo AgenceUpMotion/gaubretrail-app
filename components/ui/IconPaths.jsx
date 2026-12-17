@@ -204,6 +204,7 @@ export const iconPaths = Object.freeze({
       <path d="m12 2 5 7h-3l5 7H5l5-7H7zm0 14v6" />
     </>
   ),
+  transfer: (<path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/>),
   external: (
     <>
       <path d="M13 5h6v6m0-6-9 9m9-1v6H5V5h6" />

@@ -23,6 +23,7 @@ export default function MyMission({ repo }){
   const [online,setOnline]=useState(()=>navigator.onLine);
   const pending=useRef(null),userBusy=useRef(false),lastRecord=useRef(null),notifyRef=useRef(false);
   const [locating,setLocating]=useState(false);
+  useEffect(()=>{if(!position)setReportLocation(false);},[position]);
   const [notifications,setNotifications]=useState(false);
   async function enableNotifications(){
     if(!('Notification' in window)){setNotice('Notifications non disponibles dans ce navigateur.');return;}
@@ -141,11 +142,11 @@ export default function MyMission({ repo }){
       <section hidden={tab!=='home'&&tab!=='map'} className="volunteer-home">
         {tab==='home'&&<div className="dashboard-card volunteer-welcome">
           <h2>Mon espace terrain</h2><p>{(record.terrain?.length||0)+state.assignments.length} mission(s) attribuée(s)</p>
-          <div className="race-actions"><button className="primary-button" onClick={()=>setTab('missions')}>Mes missions</button><button onClick={()=>{setReport('incident');setTab('messages');}}>Signaler un problème</button></div>
+          <div className="race-actions"><button className="primary-button" onClick={()=>setTab('missions')}>Mes missions</button><button disabled={disabled} onClick={()=>{setReport('incident');setTab('messages');}}>Signaler un problème</button></div>
         </div>}
-        {tab==='home'&&<div className="dashboard-card"><h2>Sur mon téléphone</h2>
+        {tab==='home'&&<div className="dashboard-card volunteer-device-settings"><h2>Sur mon téléphone</h2>
           {!installed&&<button type="button" disabled={readOnly} onClick={installApp}>Installer Kelpost Bénévole</button>}
-          {!remembered?<button type="button" disabled={readOnly} onClick={()=>{if(window.confirm('Conserver votre accès et vos missions sur cet appareil personnel ?'))remember();}}>Garder mes missions hors connexion</button>:<button type="button" onClick={()=>{repo.forget();setRemembered(false);setNotice('Copie locale supprimée.');}}>Effacer les données de cet appareil</button>}
+          {!remembered?<button type="button" disabled={readOnly} onClick={()=>{if(window.confirm('Conserver votre accès et vos missions sur cet appareil personnel ?'))remember();}}>Garder mes missions hors connexion</button>:<button type="button" onClick={()=>{repo.forget();setRemembered(false);setNotice('Copie hors connexion supprimée.');}}>Effacer la copie hors connexion</button>}
           <small>La copie privée expire après 24 h sans actualisation, ou plus tôt si le lien expire. Ne pas activer sur un appareil partagé.</small>
           {!notifications&&<button type="button" disabled={readOnly} onClick={enableNotifications}>Activer les alertes dans l’application</button>}
           {notifications&&<small>Alertes actives pendant l’ouverture de Kelpost.</small>}

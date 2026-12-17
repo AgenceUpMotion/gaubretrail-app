@@ -76,11 +76,13 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
       <section className="tf-form-section">
       <h3><span>1</span> Emplacement</h3>
       {kind==='marking' && <label>Tracé à suivre
-        <select value={draft.snapped?draft.courseId:''} onChange={e=>restart({courseId:e.target.value,snapped:!!e.target.value})}>
+        <select value={draft.courseId||''} onChange={e=>restart({courseId:e.target.value,snapped:!!e.target.value})}>
+          {draft.courseId&&!courseOptions.some(c=>c.id===draft.courseId)&&<option value={draft.courseId} disabled>{courses.find(c=>c.id===draft.courseId)?.name||'Parcours associé'} · tracé indisponible</option>}
           {courseOptions.map(course=><option key={course.id} value={course.id}>{course.name}</option>)}
           <option value="">Dessin libre</option>
         </select>
       </label>}
+      {kind==='marking'&&draft.courseId&&!draft.snapped&&<p className="tf-help">Le parcours associé est conservé. Le tracé n’est pas disponible pour l’accrochage automatique.</p>}
       <div className="tf-location">
         <div><Icon name="pin" small/><strong>{drawHint(draft)}</strong></div>
         {!!points.length && <div>
@@ -110,15 +112,15 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
       </section>
       <section className="tf-form-section">
       <h3><span>3</span> Organisation</h3>
-      <label>Responsable<input {...field('manager')} placeholder="Nom ou équipe"/></label>
-      <label>Attribuer à un bénévole
+      <label>Équipe ou contact terrain<input {...field('manager')} placeholder="Nom ou équipe"/></label>
+      <label>Mission dans l’application bénévole
         <select {...field('volunteerId')}>
           <option value="">Non attribué</option>
           {draft.volunteerId&&!volunteers.some(v=>v.id===draft.volunteerId)&&<option value={draft.volunteerId}>Ancien responsable</option>}
           {volunteers.map(v=><option key={v.id} value={v.id}>{[v.firstName,v.lastName].filter(Boolean).join(' ')}</option>)}
         </select>
       </label>
-      {draft.volunteerId&&<small>La mission apparaîtra dans le lien privé du bénévole.</small>}
+      <small>{draft.volunteerId?'La mission apparaîtra dans le lien privé du bénévole.':'Sans bénévole attribué, cette intervention reste uniquement dans l’organisation.'}</small>
       {kind==='aid' ? <div className="tf-fields">
         <label>Ouverture<input type="time" {...field('start')}/></label>
         <label>Fermeture<input type="time" {...field('end')}/></label>
