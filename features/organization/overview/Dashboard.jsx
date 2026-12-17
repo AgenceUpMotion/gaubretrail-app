@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { coverage, label } from '../../../domain.js';
 import { eventName } from '../../../lib/event-name.mjs';
 import { participates, participationDetails } from '../../../lib/participation.mjs';
-import { planningOverview } from '../../planning/model.mjs';
+import { planningOverview, staffingTotals } from '../../planning/model.mjs';
 import { operationalOverview } from '../../race/model.mjs';
 import VolunteerForm from '../../volunteers/VolunteerForm';
 import { editionIds } from '../../volunteers/model.mjs';
@@ -38,7 +38,7 @@ function CoverageCard({ posts, courses, assigned, required, percent, onNavigate,
   const priorities = posts.filter(row => row.tone !== 'full').slice(0, 3);
   return <Card className="kp-accent kp-coverage">
     <div className="kp-row kp-between">
-      <div><h2>Couverture des postes</h2><p className="kp-small kp-muted kp-caption">{assigned} affectations pour {required} places prévues</p></div>
+      <div><h2>Couverture des postes</h2><p className="kp-small kp-muted kp-caption">{assigned} places couvertes sur {required} par relève</p></div>
       <strong className="kp-coverage-rate">{percent}%</strong>
     </div>
     <ProgressBar value={assigned} max={required} label="Places couvertes"/>
@@ -91,14 +91,14 @@ function RecentVolunteers({ volunteers, assignments, editionId, onNavigate }) {
 
 function TerrainPreparation({ operations = {}, aidStations, onNavigate }) {
   const items = [
-    ...(operations.signs || []).map(item => ({ item, icon: 'flag', status: 'Positionné', ready: true })),
+    ...(operations.signs || []).map(item => ({ item, icon: 'flag', status: item.done ? 'Prêt' : 'À préparer', ready: !!item.done })),
     ...(operations.brushZones || []).map(item => ({ item, icon: 'tree', status: item.done ? 'Terminé' : 'À faire', ready: item.done })),
     ...(operations.markingSections || []).map(item => ({
       item, icon: 'flag', status: terrainStatuses[item.status] || 'À baliser', ready: ['marked', 'unmarked'].includes(item.status),
     })),
     ...aidStations.map(item => ({
-      item, icon: 'water', status: item.start && item.end ? 'Horaires renseignés' : 'Horaires à préciser',
-      ready: Boolean(item.start && item.end), time: [item.start, item.end].filter(Boolean).join(' – '),
+      item, icon: 'water', status: item.done ? 'Prêt' : 'À préparer',
+      ready: !!item.done, time: [item.start, item.end].filter(Boolean).join(' – '),
     })),
   ];
   return <Card>
@@ -175,8 +175,7 @@ export function Dashboard({ repo, state, editionId, applications: sharedApplicat
   const mapCourses = useMemo(() => courses.filter(course => visibleCourses ? visibleCourses(course) : course.visible !== false), [courses, visibleCourses]);
   const aidStations = useMemo(() => state.aidStations.filter(item => item.editionId === editionId), [state, editionId]);
   const operations = operationalOverview(state, editionId);
-  const required = posts.reduce((sum, { result }) => sum + result.required, 0);
-  const assigned = posts.reduce((sum, { result }) => sum + Math.min(result.required, result.assigned), 0);
+  const { required, assigned } = staffingTotals(state,editionId);
   const percent = required ? Math.round(100 * assigned / required) : 0;
   const volunteers = state.volunteers.filter(volunteer => !volunteer.organizationMember && editionIds(state, volunteer).includes(editionId));
   const active = volunteers.filter(volunteer => participates(volunteer, editionId));

@@ -1,10 +1,10 @@
 import React from 'react';
-import { iconPaths } from '../../../lib/ui-icons.mjs';
+import { iconPaths } from '../../../components/ui/IconPaths';
 
 export function Icon({ name, small }) {
   return <svg className={small ? 'kp-ico kp-small' : 'kp-ico'} viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-    dangerouslySetInnerHTML={{ __html: iconPaths[name] || iconPaths.info }}/>;
+    >{iconPaths[name] || iconPaths.info}</svg>;
 }
 
 export function Button({ icon, className = '', children, ...props }) {

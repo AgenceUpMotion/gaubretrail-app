@@ -1,6 +1,7 @@
+import { followUpKeys, updateFollowUp } from './lib/owner-followup.mjs';
 import {uid,validate,normalize} from './domain.js';
-export const contactFields={volunteers:['id','firstName','lastName','editionIds','phone','email','notes','active','organizationMember','publicVisible','history'],owners:['id','firstName','lastName','phone','email','landRole','referentId','agreementStatus','thankedStatus','notes']};
-export const headings={id:'Identifiant',firstName:'Prénom',lastName:'Nom',editionIds:'Éditions',phone:'Téléphone',email:'Email',notes:'Notes',active:'Actif',organizationMember:'Membre organisation',publicVisible:'Visible publiquement',history:'Historique',landRole:'Statut',referentId:'Référent',agreementStatus:'Accord',thankedStatus:'Remercié'};
+export const contactFields={volunteers:['id','firstName','lastName','editionIds','phone','email','notes','active','organizationMember','publicVisible','history'],owners:['id','firstName','lastName','phone','email','landRole','referentId','agreementStatus','thankedStatus','notes','followUpEditionId']};
+export const headings={id:'Identifiant',firstName:'Prénom',lastName:'Nom',editionIds:'Éditions',phone:'Téléphone',email:'Email',notes:'Notes',active:'Actif',organizationMember:'Membre organisation',publicVisible:'Visible publiquement',history:'Historique',landRole:'Statut',referentId:'Référent',agreementStatus:'Accord',thankedStatus:'Remercié',followUpEditionId:'Édition du suivi'};
 export function exportCSV(rows) {
   const cell = value => '"' + String(value ?? '').replace(/^[=+@\-\t\r]/, "'$&").replaceAll('"', '""') + '"';
   return '\ufeff' + rows.map(row => row.map(cell).join(';')).join('\r\n');
@@ -22,9 +23,20 @@ export function prepareContactImport(text,fileName,key,state,editionId='',{ orga
   if (importingTeam && existing && !existing.organizationMember) throw Error(`Fiche ${index+1} : transférez d’abord ce contact depuis l’annuaire des bénévoles.`);
   const defaults = key === 'volunteers'
     ? { active: true, organizationMember: false, publicVisible: false, history: [] }
-    : { landRole: 'owner', referentId: '', agreementStatus: 'to_contact', thankedStatus: 'todo' };
+    : { landRole: 'owner' };
   if (key === 'volunteers' && !importingTeam) defaults.editionIds = editionId ? [editionId] : state.editions.map(edition => edition.id);
   const record = { ...defaults, ...existing, ...row, id };
+  if (key === 'owners' && editionId) {
+    delete record.followUpEditionId;
+    for (const field of followUpKeys) {
+      if (existing?.[field] === undefined) delete record[field];
+      else record[field] = existing[field];
+    }
+    if (row.followUpEditionId === editionId) updateFollowUp(record, editionId, row);
+    else if (followUpKeys.some(field => row[field])) {
+      warnings.push(`Fiche ${index+1} · suivi sans édition ou d’une autre édition. Seules les coordonnées et informations communes seront importées.`);
+    }
+  }
   if (importingTeam) record.organizationMember = true;
   if(existing){next[key][next[key].indexOf(existing)]=record;updated++;}else {next[key].push(record);added++;}
  }

@@ -6,6 +6,8 @@ Gaubre’Trail est l’événement initial. Son nom se modifie dans « Mon évé
 
 Le [guide du pilote associatif](docs/plateforme.md) décrit les espaces sur invitation, le survol 3D, la connexion Njuko, les barrières horaires, les liens privés et les tests de restauration. Les fonctionnalités serveur facultatives restent désactivées tant que leur configuration est absente.
 
+[Cahier des charges des 14 modules](docs/kelpost-cahier-des-charges.md) · [Version PDF](docs/kelpost-cahier-des-charges.pdf)
+
 ## Démarrer
 
 Node.js 26.x (version de référence : 26.8.2), puis :
@@ -55,4 +57,4 @@ Pour Render, utiliser le Blueprint [render.yaml](render.yaml) et suivre [docs/re
 
 Voir [docs/architecture.md](docs/architecture.md) pour les frontières entre React, règles métier, stockage et code historique, et [DEPLOIEMENT.md](DEPLOIEMENT.md) pour l’hébergement Node.js et la reprise des données.
 
-L’annuaire, l’accueil, la connexion et les principaux écrans de suivi utilisent React. Les formulaires historiques, la logistique et la carte restent fonctionnels via un adaptateur temporaire ; leur conversion React se poursuit progressivement.
+React gère les pages publiques et organisateur, les formulaires, la messagerie et les panneaux cartographiques. MapLibre et Three.js pilotent la carte et le relief. Les règles métier, les calculs géographiques et le serveur restent des modules JavaScript indépendants de React.

@@ -67,9 +67,9 @@ test('Owners update their agreement and referent without losing contact data or 
     fireEvent.change(search,{target:{value:'Dupont'}});
     assert.equal(document.activeElement,search);
     fireEvent.change(screen.getByLabelText('Accord de Jean Dupont'),{target:{value:'approved'}});
-    await waitFor(()=>assert.equal(saved.owners[0].agreementStatus,'approved'));
+    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'approved'));
     fireEvent.change(screen.getByLabelText('Référent de Jean Dupont'),{target:{value:'lead'}});
-    await waitFor(()=>assert.equal(saved.owners[0].referentId,'lead'));
+    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].referentId,'lead'));
     assert.equal(saved.owners[0].email,'jean@example.test');
   } finally { cleanup(); }
 });
@@ -169,4 +169,74 @@ test('Live simulation keeps the selected time in sync with the map', async () =>
     assert.match(screen.container.querySelector('.live-time output').textContent,/08:05/);
     assert.ok(screen.getByText('Boucle forêt'));
   } finally { cleanup(); }
+});
+
+test('Un contact commun garde ses suivis séparés et peut reprendre une parcelle sans ses anciens parcours',async()=>{
+  const state=fixture();
+  const prior=state.editions.find(e=>e.id!==editionId).id;
+  state.owners[0].agreementStatus='approved';
+  state.owners[0].editionDetails={[prior]:{agreementStatus:'approved',thankedStatus:'done'}};
+  state.parcels[0].editionId=prior;
+  state.parcels[0].cadastralId='AB0123';
+  state.parcels[0].courseIds=['old'];
+  let edit,saved;
+  const api={edit:(...args)=>{edit=args},mutate:async change=>{saved=structuredClone(state);change(saved)}};
+  const screen=render(<RecordsPage state={state} view="owners" editionId={editionId} api={api}/>);
+  try{
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'AB0123'}});
+    assert.ok(screen.getByText('Propriétaire · 0 parcelle'));
+    const agreement=screen.getByLabelText('Accord de Jean Dupont');
+    assert.equal(agreement.value,'to_contact');
+    fireEvent.click(screen.getByText('Reprendre et vérifier'));
+    assert.equal(edit[0],'parcels');
+    assert.equal(edit[1].ownerId,'owner');
+    assert.equal(edit[1].id,undefined);
+    assert.deepEqual(edit[1].courseIds,[]);
+    fireEvent.change(agreement,{target:{value:'pending'}});
+    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'pending'));
+    assert.equal(saved.owners[0].editionDetails[prior].agreementStatus,'approved');
+    assert.equal(saved.owners[0].agreementStatus,'approved');
+    assert.equal(saved.owners[0].editionDetails[editionId].thankedStatus,'todo');
+  } finally {cleanup()}
+});
+
+test('Une seule ligne et un seul accord par propriétaire pour plusieurs parcelles', async () => {
+  const state = fixture();
+  state.parcels.push({...state.parcels[0],id:'bois',name:'Bois',cadastralId:'XY123',courseIds:['course']});
+  let saved;
+  const screen = render(<Harness View={RecordsPage} view="owners" initial={state} onState={next=>saved=next}/>);
+  try {
+    assert.equal(screen.getAllByLabelText('Accord de Jean Dupont').length,1);
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'XY123'}});
+    assert.ok(screen.getByRole('button',{name:'Prairie'}));
+    assert.ok(screen.getByRole('button',{name:'Bois'}));
+    assert.ok(screen.getByText('Boucle forêt',{selector:'td'}));
+    fireEvent.click(screen.getByRole('button',{name:'Parcelles et suivi de Jean Dupont'}));
+    assert.ok(screen.getByRole('button',{name:'Supprimer Bois'}));
+    fireEvent.change(screen.getByLabelText('Accord de Jean Dupont'),{target:{value:'refused'}});
+    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'refused'));
+  } finally {cleanup()}
+});
+
+test('Les ravitaillements affichent les besoins du calcul des consommables et restent éditables depuis le terrain', async () => {
+  const state=fixture();
+  state.courses[0].participants=120;
+  state.raceOperations={[editionId]:{supplyRules:[
+    {name:'Eau plate',unit:'L',perPassage:0.25,marginPercent:10,packSize:1},
+    {name:'Gobelets',unit:'pièce',perPassage:1,marginPercent:10,packSize:10},
+  ]}};
+  let destination, edited;
+  const api={operations:()=>({}),edit:(key,item)=>edited=[key,item.id]};
+  const screen=render(<FieldPage state={state} editionId={editionId} view="aidStations" api={api} onNavigate={id=>destination=id}/>);
+  try {
+    assert.ok(screen.getByText('33'));
+    assert.ok(screen.getByText('132'));
+    assert.ok(screen.getByText('Alice Martin'));
+    fireEvent.click(screen.getByRole('button',{name:'Calcul des consommables'}));
+    assert.equal(destination,'supplies');
+    screen.rerender(<TerrainPage state={state} editionId={editionId} api={api}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Ravitaillements'}));
+    fireEvent.click(screen.getByRole('button',{name:'Modifier Ravito forêt'}));
+    assert.deepEqual(edited,['aidStations','aid']);
+  } finally {cleanup()}
 });

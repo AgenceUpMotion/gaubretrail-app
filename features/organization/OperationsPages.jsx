@@ -1,16 +1,17 @@
+import { HeaderButton, WorkActions } from './WorkList';
 import React, { useState } from 'react';
 import { inventory, scoped } from '../../domain.js';
 import { downloadFile } from '../../lib/download.mjs';
 import { nameOf } from './page-model.mjs';
 import { EmptyRow, PageFeedback, Select, Table, usePageAction } from './PagePrimitives';
 
-export function InventoryPage({ state }) {
+export function InventoryPage({ state, headingActions }) {
   const [zone, setZone] = useState(''), [type, setType] = useState(''), items = inventory(state, null, zone, type);
   function csv() {
     const cell = value => '"' + String(value).replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
     downloadFile('materiel-global.csv', '\ufeff' + [['Périmètre','Zone','Matériel','Quantité'], ...items.map(item => ['Global',zone || 'Toutes',item.name,item.quantity])].map(row => row.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
   }
-  return <section data-react-feature="inventory"><p className="edition-scope-note"><strong>Besoins matériels globaux</strong> · Cette vue est commune à toutes les éditions.</p><div className="org-toolbar"><Select id="inventoryZone" aria-label="Zone" value={zone} onChange={setZone} options={ [['','Toutes les zones'], ...[...new Set(state.equipment.map(item => item.zone).filter(Boolean))].map(zone => [zone,zone])] }/><Select id="inventoryType" aria-label="Type de matériel" value={type} onChange={setType} options={ [['','Tous les types'], ...state.equipmentTypes.map(item => [item.id,item.name])] }/><button id="inventoryCSV" onClick={csv}>Exporter CSV</button><button id="inventoryPrint" onClick={() => window.print()}>Imprimer</button></div><div id="inventoryPrintArea"><h3>Besoins matériels · {zone || 'Toutes zones'}</h3><Table headings={['Matériel','Quantité nécessaire']}>{items.map((item,index) => <tr key={item.id || index}><td>{item.name}</td><td>{item.quantity}</td></tr>)}{!items.length && <EmptyRow columns={2}/>}</Table></div></section>;
+  return <section data-react-feature="inventory"><WorkActions target={headingActions}><HeaderButton primary icon="download" id="inventoryCSV" onClick={csv}>Exporter CSV</HeaderButton><button id="inventoryPrint" onClick={()=>window.print()}>Imprimer</button></WorkActions><p className="edition-scope-note"><strong>Besoins matériels globaux</strong> · Cette vue est commune à toutes les éditions.</p><div className="org-toolbar"><Select id="inventoryZone" aria-label="Zone" value={zone} onChange={setZone} options={ [['','Toutes les zones'], ...[...new Set(state.equipment.map(item => item.zone).filter(Boolean))].map(zone => [zone,zone])] }/><Select id="inventoryType" aria-label="Type de matériel" value={type} onChange={setType} options={ [['','Tous les types'], ...state.equipmentTypes.map(item => [item.id,item.name])] }/></div><div id="inventoryPrintArea"><h3>Besoins matériels · {zone || 'Toutes zones'}</h3><Table headings={['Matériel','Quantité nécessaire']}>{items.map((item,index) => <tr key={item.id || index}><td data-label="Matériel">{item.name}</td><td data-label="Quantité nécessaire">{item.quantity}</td></tr>)}{!items.length && <EmptyRow columns={2}/>}</Table></div></section>;
 }
 
 export function MessagesPage({ state, editionId, api, onReload }) {
