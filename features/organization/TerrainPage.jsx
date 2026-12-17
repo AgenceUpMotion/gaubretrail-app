@@ -65,7 +65,8 @@ function Intervention({row,active,select,edit,remove,change,busy,showOnMap,cours
       <span className="tf-label">
         <small>{[types[kind][0],measure].filter(Boolean).join(' · ')}</small>
         <strong>{title}</strong>
-        <span>{[team || 'Non attribué',date].filter(Boolean).join(' · ')}</span>
+        <span>{[team || 'Sans responsable',date].filter(Boolean).join(' · ')}</span>
+        {!item.terrainVolunteerId&&<small>Pas de mission dans l’application bénévole</small>}
         {(courseNames||sector) && <small>{[courseNames,sector?'Km '+fmt(sector[0])+' → '+fmt(sector[1]):''].filter(Boolean).join(' · ')}</small>}
         {(warnings.length>0||!row.points.length||(kind==='brush'&&item.priority==='high'))&&<span className="tf-flags">
           {warnings.length>0&&<b className="tf-warning"><Icon name="alert" small/>Accord à vérifier ({warnings.length})</b>}
@@ -111,14 +112,15 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   const allPlots=useMemo(()=>terrainParcels(state,editionId),[state.parcels,state.owners,editionId]);
   const material=useMemo(()=>terrainMaterialTotals(state,editionId),[state,editionId]);
   const items=useMemo(()=>terrainRows(state,editionId,data),[data,state,editionId]);
+  const warningsByKey=useMemo(()=>new Map(items.map(row=>[row.key,terrainWarnings(row.kind,row.points,allPlots)])),[items,allPlots]);
   const rows=useMemo(()=>items.filter(row=>{
     const {item,kind,team,note,status}=row;
     if (type && kind!==type) return false;
     if (assignee && item.terrainVolunteerId!==assignee) return false;
     if (course && !(item.courseId===course || item.courseIds?.includes(course))) return false;
-    if (filter==='agreement' && !terrainWarnings(kind,row.points,allPlots).length) return false;
+    if (filter==='agreement' && !warningsByKey.get(row.key)?.length) return false;
     if (filter==='unpositioned' && row.points.length) return false;
-    if (filter==='unassigned' && team) return false;
+    if (filter==='unassigned' && item.terrainVolunteerId) return false;
     if (filter && !['agreement','unpositioned','unassigned'].includes(filter) && (filter==='pending'?status==='done':status!==filter)) return false;
     return normalize([titleOf(item),types[kind][0],team,note,dateOf(item),stages[item.status]].join(' ')).includes(normalize(query.trim()));
   }).sort((a,b)=>{
@@ -127,7 +129,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
       if (delta) return delta;
     }
     return titleOf(a.item).localeCompare(titleOf(b.item),'fr',{numeric:true})*(sort==='desc'?-1:1);
-  }),[items,type,filter,course,query,sort,assignee,allPlots]);
+  }),[items,type,filter,course,query,sort,assignee,warningsByKey]);
   const done=items.filter(row=>row.status==='done').length;
   const progress=items.filter(row=>row.status==='progress').length;
   const unpositioned=items.filter(row=>!row.points.length).length;
@@ -225,7 +227,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
         ...statusPatch(kind,draft.stage),...geometryPatch(kind,points),
         terrainVolunteerId:draft.volunteerId,terrainEquipment:draft.equipment.map(n=>({...n,quantity:Number(n.quantity)})),terrainPhotos:draft.photos,
       };
-      if (kind==='marking') {changes.courseId=draft.snapped?draft.courseId:'';changes.unmarkDate=draft.unmarkDate;}
+      if (kind==='marking') {changes.courseId=draft.courseId||'';changes.unmarkDate=draft.unmarkDate;}
       else changes.courseIds=draft.courseIds;
       if (kind==='aid') Object.assign(changes,{start:draft.start,end:draft.end,information:draft.note.trim()});
       else {
@@ -289,7 +291,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
           <label>Responsable<Select aria-label="Filtrer par responsable" value={assignee} onChange={setAssignee}
             options={[[ '', 'Tous les responsables' ],...volunteers.map(v=>[v.id,[v.firstName,v.lastName].filter(Boolean).join(' ')])]}/></label>
           <label>État<Select aria-label="Filtrer les interventions" value={filter} onChange={id=>{setFilter(id);setFocus(null);}}
-            options={[[ '', 'Tous les états' ],['pending','À traiter'],...Object.entries(states),['remove','À débaliser'],['unpositioned','À positionner'],['unassigned','Non attribuées'],['agreement','Accords à vérifier']]}/></label>
+            options={[[ '', 'Tous les états' ],['pending','À traiter'],...Object.entries(states),['remove','À débaliser'],['unpositioned','À positionner'],['unassigned','Sans bénévole attribué'],['agreement','Accords à vérifier']]}/></label>
           <label>Tri<Select aria-label="Trier les interventions" value={sort} onChange={setSort}
             options={[['date','Échéance'],['asc','Nom A → Z'],['desc','Nom Z → A']]}/></label>
           <button type="button" onClick={reset}>Réinitialiser</button>
@@ -347,7 +349,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
             {rows.map(row=><Intervention key={row.key} row={row} busy={action.busy} active={row.key===selected?.key}
               select={()=>view==='list'?(row.kind==='aid'?api.edit('aidStations',row.item):start(row.kind,row)):select(row.key,true)} change={(value,quick)=>change(row,value,quick)}
               courseNames={courses.filter(c=>row.item.courseId===c.id || row.item.courseIds?.includes(c.id)).map(c=>c.name).join(' · ')}
-              warnings={terrainWarnings(row.kind,row.points,allPlots)}
+              warnings={warningsByKey.get(row.key)||empty}
               sector={row.kind==='marking'?sectorKm(row.points,paths.find(p=>p.course.id===row.item.courseId)?.lines):null}
               showOnMap={()=>locate(row)}
               edit={position=>row.kind==='aid' && position!==true ? api.edit('aidStations',row.item) : start(row.kind,row)}

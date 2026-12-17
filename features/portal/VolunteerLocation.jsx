@@ -1,8 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
-function gps(p){return {lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};}
+function gps(p){return {lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,capturedAt:p.timestamp};}
 export default function VolunteerLocation({repo,enabled,onPosition,compact=false}){
   const [mode,setMode]=useState('off'),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
-  const watch=useRef(null),timer=useRef(null),heartbeat=useRef(null),last=useRef(0),session=useRef(0),active=useRef('off'),sending=useRef(false);
+  const watch=useRef(null),timer=useRef(null),heartbeat=useRef(null),last=useRef(0),session=useRef(0),active=useRef('off'),sending=useRef(false),stopping=useRef(false);
   function clear(){
     session.current++;active.current='off';
     if(watch.current!==null)navigator.geolocation?.clearWatch(watch.current);
@@ -10,13 +10,13 @@ export default function VolunteerLocation({repo,enabled,onPosition,compact=false
   }
   async function stop(){
     const shared=['live','once'].includes(active.current);
-    clear();setMode('off');setBusy(false);
-    if(shared){try{await repo.stopPosition();setStatus('Partage arrêté.');}catch{setStatus('Partage arrêté sur ce téléphone. La dernière position expirera automatiquement.');}}
+    clear();onPosition(null);setMode('off');setBusy(false);
+    if(shared){stopping.current=true;try{await repo.stopPosition();setStatus('Partage arrêté.');}catch{setStatus('Partage arrêté sur ce téléphone. La dernière position expirera automatiquement.');}finally{stopping.current=false;}}
     else setStatus('Localisation arrêtée.');
   }
   useEffect(()=>{
     const hide=()=>{if(document.hidden&&active.current==='live')void stop();};
-    const leave=()=>{clear();};
+    const leave=()=>{if(active.current==='live')void stop();else if(active.current==='local'){clear();onPosition(null);setMode('off');setBusy(false);}};
     document.addEventListener('visibilitychange',hide);window.addEventListener('pagehide',leave);
     return ()=>{document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',leave);clear();};
   },[]);
@@ -26,15 +26,18 @@ export default function VolunteerLocation({repo,enabled,onPosition,compact=false
     sending.current=true;
     try{
       const answer=await repo.position({...point,mode:kind});
-      if(id===session.current)setStatus('Position transmise à '+new Date(answer.at).toLocaleTimeString('fr-FR')+'.');
+      if(id===session.current){
+        setStatus('Position transmise à '+new Date(answer.at).toLocaleTimeString('fr-FR')+'.');
+        if(kind==='once')timer.current=setTimeout(()=>{clear();setMode('off');setStatus('Partage ponctuel expiré.');},Math.max(0,answer.expires-Date.now()));
+      }
       else if(active.current==='off')await repo.stopPosition();
-    }catch(e){if(id===session.current)setStatus(e.message);}
+    }catch(e){if(id===session.current){setStatus(e.message);if(kind==='once'){clear();setMode('off');}}}
     finally{sending.current=false;}
   }
   function start(kind){
     if(!navigator.geolocation||!window.isSecureContext){setStatus('GPS indisponible : connexion HTTPS et autorisation nécessaires.');return;}
     if(kind!=='local'&&!enabled)return;
-    if(active.current!=='off'||sending.current)return;
+    if(active.current!=='off'||sending.current||stopping.current)return;
     if(kind!=='local'&&!window.confirm(kind==='once'?'Transmettre votre position actuelle au PC course pendant 15 minutes ?':'Partager votre position avec le PC course pendant une heure maximum, uniquement tant que cette page reste visible ?'))return;
     const id=++session.current;active.current=kind;setMode(kind);setBusy(true);setStatus('Recherche de votre position…');last.current=0;
     const success=p=>{
@@ -43,7 +46,7 @@ export default function VolunteerLocation({repo,enabled,onPosition,compact=false
       if(kind==='local')setStatus('Position personnelle · non transmise.');
       else if(kind==='once'||Date.now()-last.current>=15000){last.current=Date.now();void send(point,kind,id);}
     };
-    const error=e=>{if(id!==session.current)return;clear();setMode('off');setBusy(false);setStatus(e.code===1?'Autorisation GPS refusée. Vous pouvez continuer sans localisation.':'Position indisponible. Réessayez en extérieur.');};
+    const error=e=>{if(id!==session.current)return;const shared=active.current==='live';clear();onPosition(null);setMode('off');setBusy(false);if(shared)repo.stopPosition().catch(()=>{});setStatus(e.code===1?'Autorisation GPS refusée. Vous pouvez continuer sans localisation.':'Position indisponible. Réessayez en extérieur.');};
     const options={enableHighAccuracy:true,maximumAge:5000,timeout:15000};
     if(kind==='live'){
       watch.current=navigator.geolocation.watchPosition(success,error,options);

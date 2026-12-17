@@ -76,9 +76,10 @@ function Sidebar({ groups, repo, state, edition, pending, current, openGroup, on
           <div className="kp-nav-submenu" id={groupId} hidden={!open}>
             {section.entries.map(entry=>{
               const active=entry.tabs.some(tab=>tab.id===current);
+              const destination=active?current:entry.id;
               return <button type="button" key={entry.id} className={'kp-nav-item'+(active?' kp-active':'')}
-                data-nav={entry.id} title={entry.title} aria-current={active?(entry.id===current?'page':'location'):undefined}
-                onClick={()=>choose(entry.id)}>
+                data-nav={destination} title={entry.title} aria-current={active?'location':undefined}
+                onClick={()=>choose(destination)}>
                 <Icon name={entry.icon}/><span className="kp-nav-label">{entry.title}</span>
                 {entry.tabs.some(tab=>tab.id==='applications')&&pending>0&&<b className="kp-nav-count">{pending}</b>}
                 {entry.tabs.some(tab=>tab.id==='messages')&&<small className="kp-nav-message-count">{entry.tabs.find(tab=>tab.id==='messages').original.match(/\d+$/)?.[0]||''}</small>}

@@ -29,7 +29,7 @@ export function RaceControl(props) {
   const [section,setSection]=useState('overview');
   const messageCount=ops.incidents.filter(i=>i.volunteerReportKind==='message'&&i.status!=='closed').length;
   const incidentCount=ops.incidents.filter(i=>i.volunteerReportKind!=='message'&&i.status!=='closed').length;
-  const sections=[['overview','Supervision'],['presence','Présences'],...(props.repo.remote?[['gps','Positions GPS']]:[]),['incidents','Main courante'+(incidentCount?' · '+incidentCount:'')],['messages','Messages'+(messageCount?' · '+messageCount:'')]];
+  const sections=[['overview','Supervision'],['presence','Présences'],...(props.repo?.remote&&props.repo.user?.role!=='viewer'?[['gps','Positions GPS']]:[]),['incidents','Main courante'+(incidentCount?' · '+incidentCount:'')],['messages','Messages'+(messageCount?' · '+messageCount:'')]];
   function selectSection(id){if(!action.busy)setSection(id);}
   const latest=useRef({onReload,busy:false,dirty:false});latest.current={onReload,busy:action.busy,dirty};
   useEffect(()=>{setSynced(new Date());},[state]);
@@ -40,23 +40,19 @@ export function RaceControl(props) {
     if(await change(ops=>{const index=ops.incidents.findIndex(i=>i.id===record.id);if(index>=0)ops.incidents[index]=record;else ops.incidents.unshift(record);})){setEditing(null);setDirty(false);}
   }
   return <section className="race-desk" aria-label="PC course" onInput={event=>{if(event.target.closest('form'))setDirty(true);}}>
-    <div className="race-feature-intro">
-      <h1>PC course</h1>
-      <p>Suivez les présences, les remplacements et les événements de l’édition.</p>
-    </div>
-    <div className="reference-live-hero"><div><span className="eyebrow">KELPOST LIVE · SUIVI OPÉRATIONNEL</span><h2>Tout le terrain, en un coup d’œil.</h2><p>La couverture distingue les personnes prévues, présentes et absentes. Le pointage se renseigne mission par mission.</p></div><button onClick={()=>props.onNavigate('live')}><ActionIcon name="clock"/>Simulation des passages</button></div>
-    <div className="race-actions race-desk-actions">
+    <div className="race-actions race-desk-actions pc-toolbar">
+      <button onClick={()=>props.onNavigate('live')}><ActionIcon name="clock"/>Simulation des passages</button>
       <button onClick={()=>props.onNavigate('roadbook')}><ActionIcon name="file"/>Consulter le roadbook</button>
       <button disabled={action.busy||dirty} onClick={()=>onReload().catch(error=>action.setError(error.message))}><ActionIcon name="refresh"/>Actualiser le PC</button>
       <label className="org-check"><input type="checkbox" checked={auto} onChange={event=>setAuto(event.target.checked)}/>Actualisation toutes les 30 secondes</label>
-      <small>Dernière synchronisation · {synced.toLocaleTimeString('fr-FR')}{dirty?' · suspendue pendant la saisie':''}</small>
+      <small role="status">Dernière synchronisation · {synced.toLocaleTimeString('fr-FR')}{dirty?' · suspendue pendant la saisie':''}</small>
     </div>
     <nav className="kp-section-tabs pc-section-tabs" aria-label="Navigation du PC course">
       {sections.map(([id,title])=><button type="button" key={id} disabled={action.busy} aria-current={section===id?'page':undefined} onClick={()=>selectSection(id)}>{title}</button>)}
     </nav>
     <Messages action={action}/>
     <div className="pc-nav-panel" hidden={section!=='overview'}>
-    <div className="org-kpis">{[[`${overview.present} / ${overview.active.length}`,'Affectations sur place'],[overview.confirmed,'Présences confirmées'],[overview.absent,'Absences signalées'],[overview.incidents.length,'Événements ouverts']].map(([value,title])=><article key={title}><span>{title}</span><b>{value}</b></article>)}</div>
+    <div className="org-kpis">{[[`${overview.present} / ${overview.active.length}`,'Affectations sur place'],[overview.confirmed,'Présences confirmées'],[overview.absent,'Absences signalées'],[incidentCount,'Incidents ouverts'],[messageCount,'Messages ouverts']].map(([value,title])=><article key={title}><span>{title}</span><b>{value}</b></article>)}</div>
     {overview.replacements.length > 0 && <section className="dashboard-card relief-alert">
       <h2>Remplacements à trouver</h2>
       {overview.replacements.map(({post,slot,missing}) => <p key={post.id+slot.date+slot.start}>
@@ -66,7 +62,7 @@ export function RaceControl(props) {
     </section>}
     <form className="org-form dashboard-card" key={JSON.stringify(ops.pcContact)} onSubmit={async event=>{event.preventDefault();const values=new FormData(event.currentTarget);if(await change(ops=>{ops.pcContact={name:values.get('name'),phone:values.get('phone')};}))setDirty(false);}}><h2>Contact du PC</h2><div className="org-form-grid"><label>Nom du responsable<input name="name" maxLength={120} defaultValue={ops.pcContact.name||''}/></label><label>Téléphone<input name="phone" type="tel" maxLength={50} defaultValue={ops.pcContact.phone||''}/></label></div><button disabled={action.busy}>Enregistrer le contact</button></form>
     </div>
-    {section==='gps'&&props.repo.remote&&<VolunteerPositions repo={props.repo} editionId={editionId}/>}
+    {section==='gps'&&props.repo?.remote&&props.repo.user?.role!=='viewer'&&<VolunteerPositions repo={props.repo} editionId={editionId}/>}
     {['incidents','messages'].map(mode=>{
       const isMessage=mode==='messages';
       const entries=ops.incidents.filter(i=>(i.volunteerReportKind==='message')===isMessage);

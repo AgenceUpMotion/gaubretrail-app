@@ -505,3 +505,13 @@ body.portal-view {
 .volunteer-notice {border:1px solid #d5bd35;border-radius:8px;padding:10px;background:#fff9c9;color:#151515}
 .volunteer-app textarea {width:100%;min-height:90px}
 @media(min-width:850px){.volunteer-tabs{left:50%;right:auto;transform:translateX(-50%);width:min(740px,100%);border:1px solid #aaa;border-bottom:0;border-radius:12px 12px 0 0}}
+
+/* Private mobile workspace: shared Kelpost colors and controls in both themes. */
+.volunteer-app .dashboard-card{background:var(--gt-card);color:var(--gt-ink);border:1.5px solid var(--gt-border);border-radius:15px;box-shadow:none;padding:16px;min-width:0}
+.volunteer-app .dashboard-card h2,.volunteer-app .dashboard-card h3{margin:0;font-family:var(--gt-display);line-height:1.3}
+.volunteer-device-settings{display:grid;gap:10px}
+.volunteer-app .dashboard-card small{color:var(--gt-muted);line-height:1.5}
+.volunteer-tabs{background:var(--gt-card,#fffdf9);color:var(--gt-ink,#151515);border-color:var(--gt-border,#151515)}
+#portal .volunteer-app :is(.dashboard-card,.race-actions) button{min-height:44px;white-space:normal}
+.volunteer-app :is(input[type=file],textarea){min-width:0;max-width:100%}
+.volunteer-app .mission-terrain-photos figure{min-width:0;overflow-wrap:anywhere}
