@@ -8,7 +8,7 @@
 .aid-stations-page .aid-map-hint { display: flex; gap: 9px; align-items: center; border-radius: 9px; background: #f2f5f3; font-size: 13px; padding: 11px 12px; }
 .aid-stations-page .aid-map-hint.is-picking { background: #fffcd0; border: 1px solid #d5cf58; }
 .aid-stations-page .aid-map-hint svg { flex: 0 0 18px; width: 18px; height: 18px; }
-#organization #orgContent .aid-stations-page .kp-mini-map { height: clamp(365px, 50vh, 550px); min-height: 365px; }
+#organization #orgContent .aid-stations-page .aid-map-panel .kp-mini-map { height: clamp(365px, 50vh, 550px); min-height: 365px; }
 .aid-stations-page .aid-map-help { font-size: 12px; color: #64716c; margin: 0; }
 .aid-stations-page .aid-preview-marker { pointer-events: none; width: 36px; height: 43px; filter: drop-shadow(0 0 5px #16875f); }
 .aid-stations-page .kp-map-post[aria-pressed="true"] { filter: drop-shadow(0 0 4px #16875f); }
@@ -35,15 +35,122 @@
 .aid-stations-page .aid-details summary { font-size: 13px; font-weight: 700; cursor: pointer; }
 .aid-stations-page .aid-detail-fields { display: grid; gap: 12px; padding-top: 12px; }
 #organization #orgContent .aid-stations-page .aid-save { width: 100%; justify-content: center; padding: 12px; }
-.aid-stations-page .aid-list-heading { margin: 3px 0 0; font-size: 19px; }
 .aid-stations-page .aid-success { display: flex; align-items: center; gap: 9px; color: #165c38; background: #e6f7eb; border: 1px solid #9ed5b0; border-radius: 9px; padding: 12px 15px; font-size: 14px; font-weight: 700; }
 .aid-stations-page .aid-success svg { width: 18px; height: 18px; }
 @media (max-width: 900px) {
   .aid-stations-page .aid-workspace.is-editing { grid-template-columns: minmax(0, 1fr); }
-  #organization #orgContent .aid-stations-page .kp-mini-map { height: 365px; min-height: 365px; }
+  #organization #orgContent .aid-stations-page .aid-map-panel .kp-mini-map { height: 365px; min-height: 365px; }
 }
 @media (max-width: 480px) {
   .aid-stations-page .aid-map-heading { flex-wrap: wrap; }
   .aid-stations-page .aid-map-hint { align-items: flex-start; }
-  #organization #orgContent .aid-stations-page .kp-mini-map { height: 315px; min-height: 315px; }
+  #organization #orgContent .aid-stations-page .aid-map-panel .kp-mini-map { height: 315px; min-height: 315px; }
 }
+
+/* Une fiche par ligne. Le fond de carte reste centré sur le ravito. */
+.aid-stations-page .work-aid-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.aid-stations-page .aid-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 20px;
+}
+.aid-stations-page .aid-info {
+  min-width: 0;
+  display: grid;
+  align-content: space-between;
+  gap: 16px;
+}
+.aid-stations-page .aid-info :is(h2, p) { margin: 0; }
+.aid-stations-page .aid-info .work-element > .work-title { flex: 1 1 150px; }
+.aid-stations-page .aid-info .work-transfer { margin-left: auto; }
+.aid-stations-page .aid-preview,
+#organization #orgContent .aid-stations-page .aid-map-empty {
+  position: relative;
+  min-width: 0;
+  min-height: 176px;
+  max-height: 245px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+}
+#organization #orgContent .aid-stations-page .aid-map-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-style: dashed;
+  color: var(--ink);
+  box-shadow: none;
+}
+#organization #orgContent .aid-stations-page .aid-map-empty:hover { background: var(--mint); }
+#organization #orgContent .aid-preview .kp-mini-map {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.aid-stations-page .aid-preview .aid-map-pin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px #15151540);
+}
+.aid-stations-page .aid-preview .kp-map-message {
+  top: auto;
+  bottom: 30px;
+  left: 10px;
+  right: 10px;
+  max-width: none;
+  text-align: center;
+}
+/* Leave the attribution controls at the bottom of the map accessible. */
+#organization #orgContent .aid-preview button.aid-preview-open {
+  position: absolute;
+  inset: 0 0 30px;
+  width: 100%;
+  height: auto;
+  padding: 9px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  transform: none;
+  cursor: zoom-in;
+}
+.aid-stations-page .aid-preview-open > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.aid-stations-page .aid-preview-open svg { width: 14px; height: 14px; }
+.aid-stations-page .aid-preview-open:is(:hover, :focus-visible) > span { background: var(--mint); }
+.aid-stations-page .aid-preview-open:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px; }
+@container (max-width: 660px) {
+  .aid-stations-page .aid-summary { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .aid-stations-page .aid-info { gap: 12px; }
+  #organization #orgContent .aid-stations-page .aid-map-empty { min-height: 76px; }
+  .aid-stations-page .work-estimates > div { min-width: 0; padding: 12px; }
+}
+
+[data-theme="dark"] #organization #orgContent .aid-stations-page .aid-map-empty:not(:hover),
+[data-theme="dark"] .aid-stations-page .aid-preview-open:not(:hover, :focus-visible) > span { color: var(--text); }
+.aid-stations-page :is(.aid-position, .aid-map-hint) { color: #151515; }

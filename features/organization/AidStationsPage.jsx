@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { coordinates, label, normalize, scoped, uid } from '../../domain.js';
 import { supplyPlan } from '../race/model.mjs';
 import ActionIcon from '../../components/ui/ActionIcon';
@@ -8,7 +8,7 @@ import MapContainer from './overview/MapContainer';
 import { nameOf, aidTeam } from './page-model.mjs';
 import { IconButton, PageFeedback, Search, Select, Sort, usePageAction } from './PagePrimitives';
 
-const noPosts = [];
+const emptyMarkers = [];
 const asNumber = (value) => value == null || String(value).trim() === '' ? undefined : Number(value);
 const toPoint = (draft) => ({ lat: asNumber(draft.lat), lng: asNumber(draft.lng) });
 
@@ -32,6 +32,44 @@ function initialDraft(station, all, courses) {
     ...station,
     courseIds: station ? station.courseIds || [] : courses.length === 1 ? [courses[0].id] : [],
   };
+}
+
+function StationPreview({ item, courses, loadTrace, onOpen, disabled, MapView }) {
+  const panel = useRef(null);
+  const [nearby, setNearby] = useState(typeof IntersectionObserver === 'undefined');
+  const linked = useMemo(() => courses.filter((course) => item.courseIds?.includes(course.id)), [courses, item]);
+  const located = coordinates(item);
+
+  // Release off-screen MapLibre contexts on editions with many stations.
+  useEffect(() => {
+    if (!located || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setNearby(entry.isIntersecting), {
+      rootMargin: '180px 0px',
+    });
+    observer.observe(panel.current);
+    return () => observer.disconnect();
+  }, [located]);
+
+  if (!located) {
+    return (
+      <button type="button" className="aid-map-empty" disabled={disabled} onClick={onOpen}
+        aria-label={`Placer ${item.name} sur la carte`}>
+        <ActionIcon name="pin" /> Placer sur la carte
+      </button>
+    );
+  }
+  return (
+    <div className="aid-preview" ref={panel}>
+      {nearby && (
+        <MapView thumbnail={item} edition={item} courses={linked} posts={emptyMarkers}
+          aidStations={emptyMarkers} loadTrace={loadTrace} />
+      )}
+      <button type="button" className="aid-preview-open" disabled={disabled} onClick={onOpen}
+        aria-label={`Agrandir la carte de ${item.name}`}>
+        <span><ActionIcon name="arrowUpRight" /> Agrandir</span>
+      </button>
+    </div>
+  );
 }
 
 function AidEditor({ draft, setDraft, courses, posts, picking, setPicking, save, cancel, busy, error, editorRef }) {
@@ -132,15 +170,20 @@ export default function AidStationsPage({ state, editionId, api, onNavigate, hea
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const workspace = useRef(null), editor = useRef(null);
+  const editing = !!draft;
+  useEffect(() => {
+    if (!editing) return;
+    const mobile = window.matchMedia?.('(max-width: 900px)')?.matches;
+    const target = mobile && !picking ? editor : workspace;
+    target.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [editing, picking]);
+
   const openEditor = (item) => {
     if (draft || action.busy || saving) return;
     setFeedback('');
     setError('');
     setDraft(initialDraft(item, all, courseList));
     setPicking(!item || !coordinates(item));
-    workspace.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    if (item && coordinates(item) && window.matchMedia?.('(max-width: 900px)')?.matches)
-      window.requestAnimationFrame(() => editor.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
   };
   const cancel = () => { setDraft(null); setPicking(false); setError(''); };
   const handleMapClick = (point) => {
@@ -149,8 +192,6 @@ export default function AidStationsPage({ state, editionId, api, onNavigate, hea
     setError('');
     setDraft((current) => ({ ...(current || initialDraft(null, all, courseList)), lat: Number(point.lat.toFixed(6)), lng: Number(point.lng.toFixed(6)) }));
     setPicking(false);
-    if (window.matchMedia?.('(max-width: 900px)')?.matches)
-      window.requestAnimationFrame(() => editor.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
   };
   const save = async (event) => {
     event.preventDefault();
@@ -182,6 +223,7 @@ export default function AidStationsPage({ state, editionId, api, onNavigate, hea
         }
       });
       setFeedback(draft.id ? 'Modifications enregistrées' : 'Ravitaillement ajouté');
+      if (!draft.id) { setFilter(''); setQuery(''); }
       cancel();
     } catch (failure) { setError(failure.message || 'Impossible d’enregistrer le ravitaillement.'); }
     finally { setSaving(false); }
@@ -189,16 +231,10 @@ export default function AidStationsPage({ state, editionId, api, onNavigate, hea
   const original = draft?.id ? all.find((item) => item.id === draft.id) : null;
   const draftPoint = draft ? toPoint(draft) : null;
   const preview = draftPoint && coordinates(draftPoint) && (!original || original.lat !== draftPoint.lat || original.lng !== draftPoint.lng) ? draftPoint : null;
+  const hideOriginal = original && (!draftPoint || !coordinates(draftPoint) || !!preview) ? original.id : null;
+  const editorStations = useMemo(() => hideOriginal ? all.filter((item) => item.id !== hideOriginal) : all, [all, hideOriginal]);
   const controls = (item) => (
     <>
-      <IconButton
-        icon="map"
-        className="map-action"
-        data-field-map={item.id}
-        aria-label={`Voir ${item.name} sur la carte`}
-        disabled={!coordinates(item) || !!draft || action.busy}
-        onClick={() => openEditor(item)}
-      />
       <IconButton
         icon="eye"
         className={`post-visibility-action ${item.visible !== false ? 'is-visible' : 'is-hidden'}`}
@@ -245,27 +281,30 @@ export default function AidStationsPage({ state, editionId, api, onNavigate, hea
       </WorkActions>
       <PageFeedback action={action} />
       {feedback && <div className="aid-success" role="status"><ActionIcon name="mission" />{feedback}</div>}
-      <div ref={workspace} className={'aid-workspace' + (draft ? ' is-editing' : '')}>
-        <div className="kp-card aid-map-panel">
-          <div className="aid-map-heading">
-            <h2>Carte des ravitaillements</h2>
-            <span>{all.filter(coordinates).length} / {all.length} positionnés</span>
+      {(draft || !all.length) && (
+        <div ref={workspace} className={'aid-workspace' + (draft ? ' is-editing' : '')}>
+          <div className="kp-card aid-map-panel">
+            <div className="aid-map-heading">
+              <h2>{draft?.id ? 'Position du ravitaillement' : 'Placer un ravitaillement'}</h2>
+              <span>{all.filter(coordinates).length} / {all.length} positionnés</span>
+            </div>
+            <div className={'aid-map-hint' + (picking ? ' is-picking' : '')}>
+              <ActionIcon name="map" />
+              <span>{picking || !draft ? 'Cliquez sur la carte pour placer le ravitaillement.' : 'Utilisez « Déplacer » pour changer la position.'}</span>
+            </div>
+            <MapView edition={edition} courses={courseList} posts={emptyMarkers} aidStations={editorStations}
+              loadTrace={api.loadTrace} placement picking={picking || !draft} previewPoint={preview}
+              activeId={draft?.id} onPoint={picking ? handleMapClick : undefined}
+              onMapClick={!draft || picking ? handleMapClick : undefined} />
+            {picking && <p className="aid-map-help">Vous pouvez aussi saisir les coordonnées GPS dans les options complémentaires.</p>}
           </div>
-          <div className={'aid-map-hint' + (picking ? ' is-picking' : '')}>
-            <ActionIcon name="map" />
-            <span>{picking ? 'Cliquez sur la carte pour placer le ravitaillement.' : draft ? 'Position modifiable depuis la fiche.' : 'Cliquez sur la carte pour ajouter un ravito, ou sur un repère pour le modifier.'}</span>
-          </div>
-          <MapView edition={edition} courses={courseList} posts={noPosts} aidStations={all}
-            loadTrace={api.loadTrace} placement picking={picking || !draft} previewPoint={preview}
-            activeId={draft?.id} onPoint={(item) => openEditor(item)}
-            onMapClick={!draft || picking ? handleMapClick : undefined} />
-          {picking && <p className="aid-map-help">Vous pouvez aussi saisir les coordonnées GPS dans les options complémentaires.</p>}
+          {draft && <AidEditor draft={draft} setDraft={setDraft} courses={courseList} posts={posts}
+            picking={picking} setPicking={setPicking} save={save} cancel={cancel} busy={saving}
+            error={error} editorRef={editor} />}
         </div>
-        {draft && <AidEditor draft={draft} setDraft={setDraft} courses={courseList} posts={posts}
-          picking={picking} setPicking={setPicking} save={save} cancel={cancel} busy={saving}
-          error={error} editorRef={editor} />}
-      </div>
-      <h2 className="aid-list-heading">Ravitaillements ({all.length})</h2>
+      )}
+      {!draft && all.length > 0 && (
+        <>
           {(all.length > 1 || filter || query) && (
             <details className="work-transfer">
               <summary>Rechercher et filtrer ({items.length})</summary>
@@ -280,38 +319,43 @@ export default function AidStationsPage({ state, editionId, api, onNavigate, hea
               const team = aidTeam(state, editionId, item);
               return (
                 <article className="kp-card work-aid" key={item.id}>
-                  <div className="work-element">
-                    <img src="/assets/kelpost-map/ravito.svg" alt="" width="52" height="62" />
-                    <div>
-                      <span className="kp-eyebrow">
-                        {courses(item) || 'Parcours à préciser'}
-                        {item.km != null && ' · KM ' + item.km}
-                      </span>
-                      <h2>{item.name || 'Ravitaillement ' + item.number}</h2>
+                  <div className="aid-summary">
+                    <div className="aid-info">
+                      <div className="work-element">
+                        <img src="/assets/kelpost-map/ravito.svg" alt="" width="52" height="62" />
+                        <div>
+                          <span className="kp-eyebrow">
+                            {courses(item) || 'Parcours à préciser'}
+                            {item.km != null && ' · KM ' + item.km}
+                          </span>
+                          <h2>{item.name || 'Ravitaillement ' + item.number}</h2>
+                        </div>
+                      </div>
+                      <div className="work-tools">
+                        <StatusBadge tone={item.start && item.end ? 'ok' : 'warn'}>
+                          {item.start || item.end
+                            ? [item.start || '…', item.end || '…'].join(' – ')
+                            : 'Horaires à préciser'}
+                        </StatusBadge>
+                        <StatusBadge tone="neutral">{forecast.passages ?? '—'} passages estimés</StatusBadge>
+                        {item.visible === false && <StatusBadge tone="neutral">Masqué</StatusBadge>}
+                      </div>
+                      <div className="work-element">
+                        <ActionIcon name="users" />
+                        <div className="work-title">
+                          <strong>{team || 'Équipe à affecter'}</strong>
+                          <small>Responsable / équipe</small>
+                        </div>
+                        <details className="work-transfer">
+                          <summary>Actions</summary>
+                          <div className="work-actions">{controls(item)}</div>
+                        </details>
+                      </div>
+                      {item.information && <p>{item.information}</p>}
                     </div>
+                    <StationPreview item={item} courses={courseList} loadTrace={api.loadTrace}
+                      onOpen={() => openEditor(item)} disabled={action.busy} MapView={MapView} />
                   </div>
-                  <div className="work-tools">
-                    <StatusBadge tone={item.start && item.end ? 'ok' : 'warn'}>
-                      {item.start || item.end
-                        ? [item.start || '…', item.end || '…'].join(' – ')
-                        : 'Horaires à préciser'}
-                    </StatusBadge>
-                    <StatusBadge tone="neutral">{forecast.passages ?? '—'} passages estimés</StatusBadge>
-                    {!coordinates(item) && <StatusBadge tone="warn">Sans position</StatusBadge>}
-                    {item.visible === false && <StatusBadge tone="neutral">Masqué</StatusBadge>}
-                  </div>
-                  <div className="work-element">
-                    <ActionIcon name="users" />
-                    <div className="work-title">
-                      <strong>{team || 'Équipe à affecter'}</strong>
-                      <small>Responsable / équipe</small>
-                    </div>
-                    <details className="work-transfer">
-                      <summary>Actions</summary>
-                      <div className="work-actions">{controls(item)}</div>
-                    </details>
-                  </div>
-                  {item.information && <p>{item.information}</p>}
                   <div className="work-estimates">
                     <div>
                       <strong>{water}</strong>
@@ -337,20 +381,19 @@ export default function AidStationsPage({ state, editionId, api, onNavigate, hea
           </div>
           {!items.length && (
             <EmptyList
-              filtered={!!all.length}
+              filtered
               reset={() => {
                 setFilter('');
                 setQuery('');
               }}
-            >
-              <strong>Aucun ravitaillement</strong>Placez votre premier ravitaillement sur la carte.
-            </EmptyList>
+            />
           )}
           <Notice>
             Les volumes sont calculés à partir des ratios choisis par l’organisateur. Ajustez-les selon les
             conditions réelles et les passages. Un tiret indique un effectif ou un ratio manquant.
           </Notice>
-
+        </>
+      )}
     </section>
   );
 }

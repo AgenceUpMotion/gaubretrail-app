@@ -28,6 +28,7 @@ export default function MapContainer({
   placement = false,
   picking = false,
   previewPoint = null,
+  thumbnail = null,
 }) {
   const container = useRef(null);
   const [targets, setTargets] = useState([]);
@@ -101,8 +102,9 @@ export default function MapContainer({
         container: container.current,
         style,
         center: coordinates(edition) ? point(edition) : placement ? [2.4, 46.6] : [0, 0],
-        zoom: placement && !coordinates(edition) ? 5 : 13,
-        cooperativeGestures: true,
+        zoom: thumbnail ? 14.5 : placement && !coordinates(edition) ? 5 : 13,
+        interactive: !thumbnail,
+        cooperativeGestures: !thumbnail,
         attributionControl: { compact: true },
         locale: {
           'AttributionControl.ToggleAttribution': 'Crédits cartographiques',
@@ -130,8 +132,11 @@ export default function MapContainer({
       });
       const bounds = new LngLatBounds();
       const features = traces.flatMap((item) => item.features);
-      for (const feature of features)
-        for (const position of feature.geometry.coordinates) bounds.extend(position.slice(0, 2));
+      // Card previews stay centered on the station, even for long routes.
+      if (!thumbnail) {
+        for (const feature of features)
+          for (const position of feature.geometry.coordinates) bounds.extend(position.slice(0, 2));
+      }
       setView({ map, Marker, bounds, LngLatBounds, initial: true, isActive: () => active });
 
       map.once('style.load', () => {
@@ -163,7 +168,7 @@ export default function MapContainer({
       returnCamera.current = null;
       map?.remove();
     };
-  }, [edition, courses, requiresMarkers, loadTrace, analysis, placement]);
+  }, [edition, courses, requiresMarkers, loadTrace, analysis, placement, thumbnail]);
 
   // Selecting a point must not recreate MapLibre or reset the current zoom.
   const reset = useRef(null);
@@ -258,11 +263,11 @@ export default function MapContainer({
   }, [placement, view, previewPoint?.lat, previewPoint?.lng]);
 
   useEffect(() => {
-    if (!placement || !view?.isActive() || typeof ResizeObserver === 'undefined') return;
+    if ((!placement && !thumbnail) || !view?.isActive() || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => view.map.resize());
     observer.observe(container.current);
     return () => observer.disconnect();
-  }, [placement, view]);
+  }, [placement, thumbnail, view]);
 
   return (
     <div className="kp-map-canvas kp-mini-map">
@@ -285,16 +290,18 @@ export default function MapContainer({
         className="kp-map-host"
         ref={container}
         role="region"
-        aria-label="Carte interactive des postes et parcours"
+        aria-label={thumbnail ? `Carte de ${thumbnail.name}` : 'Carte interactive des postes et parcours'}
       />
-      {analysis || placement ? (
+      {thumbnail ? (
+        view && <img className="aid-map-pin" src="/assets/kelpost-map/ravito.svg" alt="" width="34" height="41" />
+      ) : analysis || placement ? (
         <Button className="kp-map-label kp-sm" icon="map" onClick={() => reset.current?.()}>
           Recentrer
         </Button>
       ) : (
         <span className="kp-map-label">CARTE TERRAIN</span>
       )}
-      {legend.length > 0 && (
+      {!thumbnail && legend.length > 0 && (
         <div className="kp-map-legend" aria-label="Parcours affichés">
           {legend.map((course) => (
             <span key={course.id}>
@@ -306,7 +313,9 @@ export default function MapContainer({
       )}
       {status && (
         <div className="kp-map-message" role="status">
-          <EmptyState>{status}</EmptyState>
+          <EmptyState>{thumbnail && !view && !status.startsWith('Chargement')
+            ? `GPS · ${thumbnail.lat.toFixed(5)}, ${thumbnail.lng.toFixed(5)}`
+            : status}</EmptyState>
         </div>
       )}
     </div>
