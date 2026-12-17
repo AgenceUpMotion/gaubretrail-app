@@ -3,11 +3,11 @@ import { loadEditionTraces } from './model.mjs';
 
 export function useWrite({ state, repo, onSave, onReload }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const write = async next => {
+  const write = async (next, operation) => {
     setBusy(true); setError(''); setNotice('');
     try {
       if (repo.state && repo.state !== state) throw Error('Les données ont changé. Actualisez avant de réessayer.');
-      await onSave(next); setNotice('Modifications enregistrées.');
+      await onSave(next, operation); setNotice('Modifications enregistrées.');
       try { await onReload?.(); } catch { setError('Enregistrement confirmé. Actualisation impossible, rechargez avant de poursuivre.'); }
       return true;
     } catch (failure) { setError(failure.message); return false; }

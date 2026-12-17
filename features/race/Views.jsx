@@ -118,6 +118,7 @@ export function Logistics(props) {
       updateRaceOperations(state, editionId, (ops) => {
         ops.logistics[stop.post.id] = { driver: data.get('driver'), notes: data.get('notes'), items };
       }),
+      { editionId, collection: 'logistics', id: stop.post.id },
     );
   }
   return (

@@ -2,8 +2,14 @@ const KEY='kelpost-volunteer-device-v1';
 export function volunteerDevice(){
   const clear=()=>{try{localStorage.removeItem(KEY);}catch{}};
   function read(){
-    try{const item=JSON.parse(localStorage.getItem(KEY)||'null');
-      if(!item||item.until<=Date.now()||!/^([a-f0-9]{64})$/.test(item.token)){clear();return null;}return item;
+    try {
+      const item = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (!item?.record?.state || !Number.isFinite(item.until) || !Number.isFinite(item.record.expires)
+          || Math.min(item.until,item.record.expires) <= Date.now() || !/^[a-f0-9]{64}$/.test(item.token)) {
+        clear();
+        return null;
+      }
+      return item;
     }catch{clear();return null;}
   }
   return {clear,token:()=>read()?.token,record:()=>{const item=read();return item?{...item.record,offlineUntil:item.until}:null;},

@@ -64,6 +64,7 @@ export default function MyMission({ repo }){
       const next=await repo.personal(data, request.controller.signal),before=lastRecord.current;
       if (loadingRef.current !== request) return false;
       if (quiet && !before) setError('');
+      if (repo.remembered) setRemembered(repo.remembered());
       if(quiet&&before&&!next.offline){
         const replies=(next.ownMessages||[]).some(m=>m.volunteerReply&&m.volunteerReply!==(before.ownMessages||[]).find(x=>x.id===m.id)?.volunteerReply);
         const newTask=(next.terrain||[]).some(t=>!(before.terrain||[]).some(old=>old.id===t.id&&old.kind===t.kind))||(next.state?.assignments||[]).some(a=>!(before.state?.assignments||[]).some(old=>old.id===a.id));
@@ -121,8 +122,21 @@ export default function MyMission({ repo }){
   useEffect(()=>{
     if(!record)return;
     const expires=Math.min(record.expires,record.offlineUntil||Infinity);
-    const timer=setTimeout(()=>{repo.forget?.();setRemembered(false);lastRecord.current=null;setRecord(null);setError('Votre accès local a expiré. Rouvrez votre lien personnel.');},Math.max(0,Math.min(expires-Date.now(),2147483647)));
-    return()=>clearTimeout(timer);
+    let timer;
+    function expire() {
+      const remaining = expires - Date.now();
+      if (remaining > 0) {
+        timer = setTimeout(expire, Math.min(remaining, 2147483647));
+        return;
+      }
+      repo.forget?.();
+      setRemembered(false);
+      lastRecord.current = null;
+      setRecord(null);
+      setError('Votre accès local a expiré. Rouvrez votre lien personnel.');
+    }
+    expire();
+    return () => clearTimeout(timer);
   },[record,repo]);
   async function sendTerrainPhoto(task,slot,file){
     if(!file||busy)return;
@@ -141,7 +155,7 @@ export default function MyMission({ repo }){
     {error&&<p role="alert">{error}</p>}
     {busy&&<p role="status">Synchronisation…</p>}
     {notice&&<p role="status" className="volunteer-notice">{notice}</p>}
-    {readOnly&&<p className="volunteer-notice" role="status">Hors connexion · dernière copie des missions. Reconnectez-vous pour envoyer des modifications.</p>}
+    {readOnly&&state&&<p className="volunteer-notice" role="status">Hors connexion · dernière copie des missions. Les modifications seront possibles après reconnexion au serveur.</p>}
     {record&&<header className="mission-heading"><p className="mission-context">{record.editionName}</p>
       <h1>{state?`Bonjour ${state.volunteers[0].firstName}`:'Suivi de ma candidature'}</h1>
       <p>Ce lien personnel expire le {new Date(record.expires).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})}.</p></header>}

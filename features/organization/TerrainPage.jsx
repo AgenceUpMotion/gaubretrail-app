@@ -210,7 +210,7 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
       if (index<0) throw Error('Cette intervention n’est plus disponible.');
       if (operation==='delete') records.splice(index,1);
       else Object.assign(records[index],changes);
-    });
+    }, operation === 'delete' ? undefined : { editionId, collection, id });
   }
   async function save(event) {
     event.preventDefault();

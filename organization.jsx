@@ -375,12 +375,14 @@ export async function initOrganization({
       ) : null,
     );
   };
-  async function commit(next) {
+  async function commit(next, operation) {
     if (busy) throw Error('Enregistrement en cours.');
     busy = true;
     try {
-      await repo.save(next);
+      const saved = await repo.save(next, operation);
       state = repo.state;
+      // The map drawer also holds a copy of the active edition's interventions.
+      if (saved?.snapshot || operation?.refreshTerrain) terrain?.replaceState(legacyState(state, editionId));
       scheduleEstimates.clear();
       scheduleLoads.clear();
       status(repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.');
@@ -394,10 +396,10 @@ export async function initOrganization({
       busy = false;
     }
   }
-  const mutate = async (fn) => {
+  const mutate = async (fn, operation) => {
     const next = structuredClone(state);
     fn(next);
-    await commit(next);
+    await commit(next, operation);
   };
   function setOrganizerVisible(visible) {
     root.hidden = !visible;
@@ -855,8 +857,7 @@ export async function initOrganization({
           }
           else if (action === 'edit') Object.assign(item, changes);
           else throw Error('Action terrain inconnue.');
-        });
-        terrain?.replaceState(legacyState(state, editionId));
+        }, action === 'delete' ? { refreshTerrain: true } : { editionId, collection, id, refreshTerrain: true });
       },
       getLive: () => ({ time: liveTime, courseId: liveCourseId }),
       setLive: (time, id) => {

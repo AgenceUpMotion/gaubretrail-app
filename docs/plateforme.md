@@ -21,6 +21,8 @@
 4. Dans **Gestion du terrain**, ouvrir une intervention, vérifier son emplacement, sélectionner le bénévole de l’édition et renseigner le matériel. Dans **Besoins matériels**, les emplacements communs et les besoins terrain de l’édition restent distincts. La tournée des postes se consulte dans **Livraisons & retours**.
 5. Ouvrir le lien privé du bénévole et vérifier **Missions**. Sur un essai, faire progresser l’intervention, puis recharger la page terrain côté organisateur. En cas de modification simultanée, contrôler la fiche actualisée avant de renouveler l’action. Une duplication d’édition conserve les emplacements et les besoins matériels. Elle réinitialise les statuts, les photos et l’affectation des interventions aux bénévoles.
 
+Si un bénévole confirme sa mission pendant la saisie d’une livraison ou envoie un message pendant la modification d’une intervention, Kelpost vérifie la dernière version et peut réessayer une seule fois. Si la même fiche ou les données dont elle dépend ont changé, la sauvegarde reste bloquée. Conserver le texte saisi avant de recharger, vérifier les changements de l’autre personne puis reprendre la saisie.
+
 ## Propriétaires et parcelles
 
 Chaque association conserve son annuaire. Les coordonnées, le rôle et les notes de la fiche sont communs aux éditions. Le référent, l’accord de passage et le remerciement concernent l’édition sélectionnée. Un accord couvre le contact pour cette édition. Si les conditions diffèrent selon les parcelles, préciser ces conditions dans les notes des parcelles avant de valider.
@@ -36,7 +38,7 @@ Depuis une session organisateur, ouvrir **Carte** ou `/?admin=1&map=1`. Sélecti
 
 Le bénévole ouvre **Carte** depuis sa fiche. Il retrouve ses postes géolocalisés, y compris les postes sans parcours, et les tracés accessibles pour ses missions. Si le lien expire ou est révoqué, le serveur refuse la lecture suivante. Un poste retiré disparaît lors de la prochaine actualisation.
 
-Sur un téléphone personnel, **Garder mes missions hors connexion** permet de consulter une copie en lecture seule pendant au plus 24 heures après actualisation et dans la limite de validité du lien. La copie contient aussi le moyen d’accès privé. Éviter les appareils partagés. Une révocation à distance prend effet quand le téléphone recontacte le serveur. Tester l’ouverture en mode avion avant de partir. Les documents téléchargés séparément restent sous la responsabilité de leur destinataire.
+Sur un téléphone personnel, **Garder mes missions hors connexion** permet de consulter une copie en lecture seule pendant au plus 24 heures après actualisation et dans la limite de validité du lien. La copie contient aussi le moyen d’accès privé. Éviter les appareils partagés. Une révocation à distance prend effet quand le téléphone recontacte le serveur. Tester l’ouverture en mode avion avant de partir. Si le serveur est temporairement indisponible, la dernière copie valide reste consultable en lecture seule. Les actions ne sont pas mises en attente. Au retour du réseau, utiliser **Actualiser ma fiche** et vérifier le dernier état avant de renouveler un envoi interrompu. Les documents téléchargés séparément restent sous la responsabilité de leur destinataire.
 
 La carte charge un fond OpenFreeMap. Le relief de la carte organisateur utilise les altitudes du tracé, lorsqu’elles existent, puis des tuiles Terrarium. Le modèle de terrain et les bâtiments nécessitent WebGL et du réseau.
 
