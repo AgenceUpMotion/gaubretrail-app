@@ -31,6 +31,7 @@ import './land.css';
 import './aid-stations.css';
 import './terrain.css';
 import './join.css';
+import './organizer-mobile.css';
 
 export const metadata = {
   icons: { icon: '/assets/kelpost-favicon.svg' },

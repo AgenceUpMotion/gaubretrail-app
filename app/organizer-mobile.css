@@ -1,0 +1,103 @@
+/* Organizer controls can also be mounted in a dialog outside #organization. */
+@media (max-width: 850px) {
+  :is(#orgDialog, #organization #orgContent, #kelpost-overview, .react-dialog, .manager-form)
+  :is(.org-form, .tf-form, .aid-editor, fieldset, legend, label, .volunteer-profile-section,
+      .course-edit-card, .course-edit-checkpoint, .provider-map-point, .tf-form-section) {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  :is(#orgDialog, #organization #orgContent, #kelpost-overview, .react-dialog, .manager-form)
+  :is(form, .aid-editor, .manager-form, .org-form, .tf-form, .volunteer-profile-dialog)
+  :is(input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=hidden]), select, textarea) {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    font-size: 16px;
+    scroll-margin-block: 18px;
+  }
+  :is(#orgDialog, #organization #orgContent, #kelpost-overview, .react-dialog, .manager-form)
+  :is(input[type=date],input[type=time],input[type=datetime-local]) {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding-inline: 9px;
+    text-align: left;
+  }
+  :is(#orgDialog, #organization, #kelpost-overview, .react-dialog, .manager-form)
+  input::-webkit-date-and-time-value {text-align:left;min-height:1.3em}
+  :is(#orgDialog, #organization #orgContent, #kelpost-overview, .react-dialog, .manager-form)
+  :is(.org-form-actions,.course-edit-footer > div,.owner-edit-actions,.tf-editor-footer,.volunteer-profile-actions) {
+    flex-wrap:wrap;
+    gap:10px;
+  }
+  :is(#orgDialog, #organization #orgContent, #kelpost-overview, .react-dialog, .manager-form)
+  :is(.org-form-actions,.course-edit-footer,.owner-edit-actions,.tf-editor-footer,.volunteer-profile-actions) button {
+    min-width:0;
+    min-height:44px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    line-height:1.3;
+  }
+  #orgDialog .org-form:not(.course-edit-form,.owner-edit-form) .org-form-actions,
+  #kelpost-overview .kp-form-drawer .org-form-actions {
+    position:static;
+    margin:0;
+    padding:12px 0 max(12px,env(safe-area-inset-bottom));
+  }
+  :is(#orgDialog, .volunteer-profile-dialog) :is(.course-edit-body,.owner-edit-body,.volunteer-profile-body) {
+    min-width:0;
+    scroll-padding-block:16px;
+  }
+  .volunteer-profile-dialog .volunteer-profile-footer {
+    padding-bottom:max(12px,env(safe-area-inset-bottom));
+  }
+  #organization #orgContent .tf-equipment-row {flex-wrap:wrap}
+  #organization #orgContent .tf-equipment-row label {flex:1 1 145px}
+  #organization #orgContent .tf-editor-footer {position:static}
+  #organization #orgContent .org-table-wrap {min-width:0;max-width:100%;overflow-x:auto}
+}
+@media (max-width: 600px) {
+  #orgDialog :is(.org-form-grid,.course-edit-fields,.course-edit-metrics,.course-edit-checkpoint-fields,.provider-point-fields),
+  #organization #orgContent :is(.org-form-grid,.tf-fields,.aid-time-row,.work-aid-grid),
+  #kelpost-overview .kp-form-drawer :is(.kp-field-grid,.org-form-grid),
+  .manager-form .coordinates-row,
+  .volunteer-profile-dialog :is(.volunteer-profile-grid,.availability-slot) {
+    grid-template-columns:minmax(0,1fr);
+    gap:12px;
+  }
+  #orgDialog :is(.org-form-grid,.course-edit-fields,.course-edit-checkpoint-fields,.provider-point-fields) > *,
+  #organization #orgContent :is(.org-form-grid,.tf-fields,.aid-time-row,.work-aid-grid) > *,
+  .volunteer-profile-dialog .volunteer-profile-section :is(.availability-slot,.volunteer-profile-grid) > :is(label,button,div) {
+    grid-column:1/-1;
+    min-width:0;
+  }
+  #orgDialog .course-edit-header > div, #orgDialog .owner-edit-header > div {min-width:0;overflow-wrap:anywhere}
+  #orgDialog .course-edit-edition {max-width:100%;white-space:normal}
+  #orgDialog .course-edit-card .course-edit-durations {margin-top:16px}
+  #orgDialog .course-edit-name {grid-column:1/-1}
+  #orgDialog .org-form-actions {grid-template-columns:minmax(0,1fr)}
+  .volunteer-profile-dialog .volunteer-profile-section .availability-slot {grid-template-columns:minmax(0,1fr)}
+  .volunteer-profile-dialog .availability-slot button {min-height:44px}
+}
+/* A short viewport needs a single scroll area including the actions. */
+@media(max-height:460px) and (max-width:950px) {
+  #orgDialog[open]:has(.course-edit-form,.owner-edit-form),
+  :is(#kelpost-overview .kp-form-drawer,.react-dialog).volunteer-profile-dialog[open] {
+    display:block;
+    max-height:100dvh;
+    overflow-y:auto;
+  }
+  #orgDialog :is(.course-edit-form,.owner-edit-form),
+  #orgDialog :is(.course-edit-body,.owner-edit-body),
+  :is(#kelpost-overview .kp-form-drawer,.react-dialog) .org-form.volunteer-profile-form,
+  .volunteer-profile-dialog .volunteer-profile-body {
+    display:block;
+    height:auto;
+    max-height:none;
+    overflow:visible;
+  }
+}
