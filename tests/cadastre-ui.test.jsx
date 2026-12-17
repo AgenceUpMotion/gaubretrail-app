@@ -84,6 +84,12 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   await act(async () => app.open('owners'));
   const ui = within(document.body);
   const form = () => document.getElementById('entityForm');
+  const tools = within(document.querySelector('.org-map-tools'));
+  const checkMap = () => {
+    assert.ok(document.getElementById('organization').hidden);
+    assert.ok(!document.body.classList.contains('dashboard-view'));
+    assert.notEqual(host.map.getLayoutProperty('org-cadastre', 'visibility'), 'none');
+  };
   const select = async () => {
     await act(async () => fireEvent.click(ui.getByRole('button', { name: 'Associer une parcelle' })));
     assert.ok(document.getElementById('parcelHint'));
@@ -100,23 +106,26 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.equal(document.getElementById('entityError')?.textContent || '', '');
   assert.equal(repo.state.owners.length, 1);
   assert.equal(repo.state.parcels[0].ownerId, repo.state.owners[0].id);
-  await select();
+  checkMap();
+  assert.match(document.getElementById('parcelHint').textContent, /Martin/);
   await clickMap();
   assert.equal(form().elements.ownerId.value, repo.state.owners[0].id);
   await act(async () => fireEvent.submit(form()));
   assert.equal(repo.state.parcels.length, 1);
   reference = null;
-  await select();
+  checkMap();
   await clickMap();
   assert.match(document.getElementById('parcelHint').textContent, /Aucune parcelle/);
   reference = 'AB002';
   await clickMap();
+  assert.equal(form().elements.ownerId.value, repo.state.owners[0].id);
+  fireEvent.click(within(form()).getByRole('button', { name: 'Changer de contact' }));
   fireEvent.click(within(form()).getByRole('button', { name: 'Martin' }));
   await act(async () => fireEvent.submit(form()));
   assert.equal(repo.state.owners.length, 1);
   assert.equal(repo.state.parcels.length, 2);
   assert.equal(repo.state.parcels[1].ownerId, repo.state.owners[0].id);
-  await select();
+  checkMap();
   await act(async () =>
     fireEvent.click(within(document.querySelector('.org-map-tools')).getByText('Dessiner une parcelle')),
   );
@@ -127,6 +136,12 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   fireEvent.click(document.getElementById('entityCancel'));
   assert.equal(repo.state.parcels.length, 2);
 
+  checkMap();
+  assert.ok(!document.getElementById('orgDialog').open);
+  fireEvent.click(tools.getByRole('button', { name: 'Terminer' }));
+  assert.ok(document.getElementById('organization').hidden);
+  assert.equal(host.map.getLayoutProperty('org-cadastre', 'visibility'), 'none');
+  await act(async () => app.open('owners'));
   const current = app.getEdition();
   const next = state.editions.find((e) => e.id !== current.id);
   await act(async () =>
@@ -146,5 +161,58 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.equal(repo.state.parcels[2].editionId, next.id);
   assert.equal(repo.state.owners.length, 1);
   assert.equal(repo.state.owners[0].editionDetails[current.id].agreementStatus, 'approved');
+  checkMap();
   assert.equal(ui.getByLabelText('Accord de Martin').value, 'to_contact');
+
+  fireEvent.click(tools.getByRole('button', { name: 'Sélection multiple' }));
+  const selected = () => host.map.getSource('org-cadastre-selected')?.options.data.features || [];
+  await clickMap();
+  assert.match(document.getElementById('parcelHint').textContent, /déjà associée/);
+  assert.equal(selected().length, 0);
+  reference = 'AB010';
+  await clickMap();
+  assert.equal(selected().length, 1);
+  await clickMap();
+  assert.equal(selected().length, 0);
+  await clickMap();
+  reference = 'AB011';
+  await clickMap();
+  assert.equal(selected().length, 2);
+  assert.ok(!document.getElementById('orgDialog').open);
+  fireEvent.click(tools.getByRole('button', { name: 'Associer (2)' }));
+  fireEvent.click(document.getElementById('entityCancel'));
+  assert.equal(selected().length, 2);
+  assert.equal(repo.state.parcels.length, 3);
+  fireEvent.click(tools.getByRole('button', { name: 'Associer (2)' }));
+  fireEvent.click(within(form()).getByRole('button', { name: 'Changer de contact' }));
+  fireEvent.click(within(form()).getByRole('button', { name: '+ Créer un contact' }));
+  fireEvent.change(ui.getByLabelText('Nom ou raison sociale'), { target: { value: 'Dupré' } });
+  const save = repo.save;
+  repo.save = async () => {
+    throw Error('Enregistrement impossible');
+  };
+  await act(async () => fireEvent.submit(form()));
+  assert.equal(document.getElementById('entityError').textContent, 'Enregistrement impossible');
+  assert.equal(selected().length, 2);
+  assert.equal(repo.state.owners.length, 1);
+  assert.equal(repo.state.parcels.length, 3);
+  assert.ok(document.getElementById('orgDialog').open);
+  repo.save = save;
+  await act(async () => fireEvent.submit(form()));
+  checkMap();
+  assert.equal(repo.state.owners.length, 2);
+  assert.equal(repo.state.parcels.length, 5);
+  assert.equal(selected().length, 0);
+  assert.deepEqual(
+    repo.state.parcels.slice(-2).map((p) => p.name),
+    ['AB010', 'AB011'],
+  );
+  assert.ok(
+    repo.state.parcels
+      .slice(-2)
+      .every((p) => p.ownerId === repo.state.owners[1].id && p.editionId === next.id),
+  );
+  assert.match(document.getElementById('parcelHint').textContent, /Dupré/);
+  await act(async () => app.open('owners'));
+  assert.equal(document.getElementById('parcelHint'), null);
 });
