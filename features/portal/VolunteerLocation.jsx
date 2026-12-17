@@ -2,11 +2,11 @@ import React,{useEffect,useRef,useState} from 'react';
 function gps(p){return {lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};}
 export default function VolunteerLocation({repo,enabled,onPosition}){
   const [mode,setMode]=useState('off'),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
-  const watch=useRef(null),timer=useRef(null),last=useRef(0),session=useRef(0),active=useRef('off'),sending=useRef(false);
+  const watch=useRef(null),timer=useRef(null),heartbeat=useRef(null),last=useRef(0),session=useRef(0),active=useRef('off'),sending=useRef(false);
   function clear(){
     session.current++;active.current='off';
     if(watch.current!==null)navigator.geolocation?.clearWatch(watch.current);
-    watch.current=null;clearTimeout(timer.current);
+    watch.current=null;clearTimeout(timer.current);clearInterval(heartbeat.current);
   }
   async function stop(){
     const shared=['live','once'].includes(active.current);
@@ -47,6 +47,7 @@ export default function VolunteerLocation({repo,enabled,onPosition}){
     const options={enableHighAccuracy:true,maximumAge:5000,timeout:15000};
     if(kind==='live'){
       watch.current=navigator.geolocation.watchPosition(success,error,options);
+      heartbeat.current=setInterval(()=>{if(active.current==='live'&&!document.hidden)navigator.geolocation.getCurrentPosition(success,error,options);},20000);
       timer.current=setTimeout(()=>void stop(),3600000);
     }else navigator.geolocation.getCurrentPosition(success,error,options);
   }

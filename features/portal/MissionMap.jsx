@@ -14,7 +14,7 @@ function displayData(record) {
   };
 }
 
-function MapCanvas({record,position}) {
+export function MapCanvas({record,position,pc=false}) {
   const container=useRef(null),mapRef=useRef(null);
   const [ready,setReady]=useState(false),[error,setError]=useState(false);
 
@@ -49,6 +49,7 @@ function MapCanvas({record,position}) {
       map.addLayer({id:'route-line',type:'line',source:'routes',paint:{'line-color':['get','color'],'line-width':4}});
       map.addLayer({id:'mission-post',type:'circle',source:'posts',paint:{'circle-radius':8,'circle-color':'#fcfe47','circle-stroke-width':2,'circle-stroke-color':'#151515'}});
       map.addLayer({id:'mission-post-icon',type:'symbol',source:'posts',layout:{'icon-image':'kelpost-benevole','icon-anchor':'bottom','icon-size':.9,'icon-allow-overlap':true}});
+      if(pc)map.addLayer({id:'mission-post-name',type:'symbol',source:'posts',layout:{'text-field':['get','number'],'text-size':12,'text-offset':[0,1.3],'text-anchor':'top'},paint:{'text-color':'#151515','text-halo-color':'white','text-halo-width':2}});
     }else{
       map.getSource('routes').setData(routes);
       map.getSource('posts').setData(posts);
@@ -62,7 +63,7 @@ function MapCanvas({record,position}) {
     if(firstDisplay)fit();
     map.on('resize',fit);
     return ()=>map.off('resize',fit);
-  },[ready,record]);
+  },[ready,record,pc]);
 
   useEffect(()=>{
     if(!ready)return;
@@ -76,7 +77,7 @@ function MapCanvas({record,position}) {
 
   return <>
     {error&&<p role="alert">La carte interactive est indisponible sur cet appareil.</p>}
-    <div ref={container} className="mission-map-canvas" aria-label="Tracés des parcours et emplacements de mes postes" hidden={error}/>
+    <div ref={container} className="mission-map-canvas" aria-label={pc?'Positions GPS partagées avec le PC':'Tracés des parcours et emplacements de mes postes'} hidden={error}/>
   </>;
 }
 

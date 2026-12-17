@@ -1,4 +1,4 @@
-import React,{lazy,Suspense,useEffect,useState} from 'react';
+import React,{lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {downloadMission,printMission} from '../missions/document.mjs';
 import {Header} from './PublicPortal';
 import {applyBranding} from '../../theme.js';
@@ -21,7 +21,13 @@ export default function MyMission({ repo }){
   const [install,setInstall]=useState(null),[remembered,setRemembered]=useState(()=>repo.remembered?.()||false);
   const [notice,setNotice]=useState(''),[report,setReport]=useState(null),[reportText,setReportText]=useState(''),[reportLocation,setReportLocation]=useState(false);
   const [online,setOnline]=useState(()=>navigator.onLine);
-  const [installed,setInstalled]=useState(()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true);
+  const loadingRef=useRef(false),lastRecord=useRef(null),notifyRef=useRef(false);
+  const [notifications,setNotifications]=useState(false);
+  async function enableNotifications(){
+    if(!('Notification' in window)){setNotice('Notifications non disponibles dans ce navigateur.');return;}
+    try{const permission=await Notification.requestPermission();notifyRef.current=permission==='granted';setNotifications(notifyRef.current);setNotice(notifyRef.current?'Alertes activées lorsque Kelpost est ouvert.':'Autorisation non accordée.');}catch(e){setError(e.message);}
+  }
+  const [installed,setInstalled]=useState(()=>window.matchMedia?.('(display-mode: standalone)')?.matches||navigator.standalone===true);
   useEffect(()=>{
     const update=()=>setOnline(navigator.onLine);
     const prompt=event=>{event.preventDefault();setInstall(event);};
@@ -32,12 +38,12 @@ export default function MyMission({ repo }){
     return ()=>{dispose();window.removeEventListener('online',update);window.removeEventListener('offline',update);window.removeEventListener('beforeinstallprompt',prompt);window.removeEventListener('appinstalled',done);};
   },[]);
   async function remember(){
-    if(!record?.state)return;
-    try{repo.remember(record);setRemembered(true);setNotice('Missions enregistrées sur cet appareil.');}
-    catch(e){setError(e.message);}
+    if(!record?.state)return false;
+    try{repo.remember(record);setRemembered(true);setNotice('Missions enregistrées sur cet appareil.');return true;}
+    catch(e){setError(e.message);return false;}
   }
   async function installApp(){
-    if(!remembered){if(!window.confirm('Enregistrer votre accès privé et une copie de vos missions sur cet appareil personnel ?'))return;await remember();}
+    if(!remembered){if(!window.confirm('Enregistrer votre accès privé et une copie de vos missions sur cet appareil personnel ?'))return;if(!await remember())return;}
     if(install){await install.prompt();await install.userChoice;setInstall(null);}
     else setNotice('Sur iPhone : Safari → Partager → Sur l’écran d’accueil. Sur Android : menu du navigateur → Installer l’application.');
   }
@@ -47,13 +53,39 @@ export default function MyMission({ repo }){
     const ok=await load({revision:record.revision,report:{kind:report,text:reportText.trim(),...(reportLocation&&position?{position}: {})}});
     if(ok){setReport(null);setReportText('');setReportLocation(false);setNotice('Message transmis au PC course.');}
   }
-  async function load(data){
-    setBusy(true);setError('');
-    try{setRecord(await repo.personal(data));return true;}
-    catch(e){setError(e.message);if([401,403,404].includes(e.status)){setRecord(null);setRemembered(false);}return false;}
-    finally{setBusy(false);}
+  async function load(data,quiet=false){
+    if(loadingRef.current)return false;
+    loadingRef.current=true;
+    if(!quiet){setBusy(true);setError('');}
+    try{
+      const next=await repo.personal(data),before=lastRecord.current;
+      if(quiet&&before&&!next.offline){
+        const replies=(next.ownMessages||[]).some(m=>m.volunteerReply&&m.volunteerReply!==(before.ownMessages||[]).find(x=>x.id===m.id)?.volunteerReply);
+        const newTask=(next.terrain||[]).some(t=>!(before.terrain||[]).some(old=>old.id===t.id&&old.kind===t.kind))||(next.state?.assignments||[]).some(a=>!(before.state?.assignments||[]).some(old=>old.id===a.id));
+        if(replies||newTask){
+          const message=replies?'Une réponse du PC course est disponible.':'Une nouvelle mission vous a été attribuée.';
+          setNotice(message);
+          if(notifyRef.current&&navigator.serviceWorker){
+            navigator.serviceWorker.getRegistration().then(r=>r?.showNotification('Kelpost Bénévole',{body:message,icon:'/benevole-icon/192',tag:'kelpost-mission'})).catch(()=>{});
+          }
+        }
+      }
+      lastRecord.current=next;setRecord(next);return true;
+    }catch(e){if(!quiet||[401,403,404].includes(e.status))setError(e.message);if([401,403,404].includes(e.status)){lastRecord.current=null;setRecord(null);setRemembered(false);}return false;}
+    finally{loadingRef.current=false;if(!quiet)setBusy(false);}
   }
-  useEffect(()=>{void load();},[]);
+  useEffect(()=>{
+    void load();
+    const refresh=()=>{if(!document.hidden&&navigator.onLine)void load(undefined,true);};
+    const timer=setInterval(refresh,45000);window.addEventListener('online',refresh);document.addEventListener('visibilitychange',refresh);
+    return()=>{clearInterval(timer);window.removeEventListener('online',refresh);document.removeEventListener('visibilitychange',refresh);};
+  },[]);
+  useEffect(()=>{
+    if(!record)return;
+    const expires=Math.min(record.expires,record.offlineUntil||Infinity);
+    const timer=setTimeout(()=>{repo.forget?.();setRemembered(false);setRecord(null);setError('Votre accès local a expiré. Rouvrez votre lien personnel.');},Math.max(0,Math.min(expires-Date.now(),2147483647)));
+    return()=>clearTimeout(timer);
+  },[record,repo]);
   async function sendTerrainPhoto(task,slot,file){
     if(!file||busy)return;
     setBusy(true);setError('');
@@ -90,6 +122,8 @@ export default function MyMission({ repo }){
           {!installed&&<button type="button" disabled={readOnly} onClick={installApp}>Installer Kelpost Bénévole</button>}
           {!remembered?<button type="button" disabled={readOnly} onClick={()=>{if(window.confirm('Conserver votre accès et vos missions sur cet appareil personnel ?'))remember();}}>Garder mes missions hors connexion</button>:<button type="button" onClick={()=>{repo.forget();setRemembered(false);setNotice('Copie locale supprimée.');}}>Effacer les données de cet appareil</button>}
           <small>La copie privée expire après 24 h sans actualisation, ou plus tôt si le lien expire. Ne pas activer sur un appareil partagé.</small>
+          {!notifications&&<button type="button" disabled={readOnly} onClick={enableNotifications}>Activer les alertes dans l’application</button>}
+          {notifications&&<small>Alertes actives pendant l’ouverture de Kelpost.</small>}
         </div>}
       </section>
       {tab==='map'&&<section className="dashboard-card" aria-label="Carte de mes missions">
@@ -103,6 +137,7 @@ export default function MyMission({ repo }){
         <div className="race-actions"><button disabled={disabled} onClick={()=>setReport('message')}>Écrire au PC</button><button className="primary-button" disabled={disabled} onClick={()=>setReport('incident')}>Signaler un problème</button></div>
         {report&&<form className="dashboard-card" onSubmit={sendReport}><h3>{report==='incident'?'Signaler un problème':'Nouveau message'}</h3>
           <label>Votre message<textarea required maxLength={2000} value={reportText} onChange={e=>setReportText(e.target.value)} rows={4}/></label>
+          {!position&&<button type="button" onClick={()=>{navigator.geolocation?.getCurrentPosition(p=>setPosition({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}),()=>setNotice('Position indisponible ou refusée.'),{enableHighAccuracy:true,timeout:15000});}}>Obtenir ma position pour ce signalement</button>}
           {position&&<label><input type="checkbox" checked={reportLocation} onChange={e=>setReportLocation(e.target.checked)}/> Joindre ma position à ce signalement</label>}
           <small>La position jointe à un signalement est conservée dans la main courante, contrairement au partage GPS temporaire.</small>
           <div className="race-actions"><button type="button" onClick={()=>setReport(null)}>Annuler</button><button className="primary-button" disabled={disabled}>Envoyer</button></div>

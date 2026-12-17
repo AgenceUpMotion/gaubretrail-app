@@ -104,7 +104,7 @@ export async function personalMission(db,token,data=null){
   const publicAssignments=assignments.map(a=>({...pick(a,['id','volunteerId','postId','editionId','date','start','end','endDate','instructions']),status:ops.attendance[a.id]?.status||'expected'}));
   const ownMessages=ops.incidents.filter(i=>i.volunteerId===volunteerId&&i.volunteerReportKind).map(i=>pick(i,['id','description','volunteerReportKind','createdAt','status','volunteerReply']));
   return {editionId,editionName:event.name,volunteerId,revision,expires:access.expires,
-    status:assignments.length||terrain.length?'assigned':'accepted',terrain,ownMessages,pcContact:pick(ops.pcContact,['name','phone']),mapAvailable:mappedCourses(state,editionId,posts).length>0||terrain.some(t=>t.point),state:{
+    status:assignments.length||terrain.length?'assigned':'accepted',terrain,ownMessages,pcContact:pick(ops.pcContact,['name','phone']),mapAvailable:mappedCourses(state,editionId,posts).length>0||posts.some(coordinates)||terrain.some(t=>t.point),state:{
     settings:publicData(state).settings,
     volunteers:[pick(person,['id','firstName','lastName'])],
     editions:[pick(event,['id','name','date','site'])],

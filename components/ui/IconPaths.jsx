@@ -134,6 +134,7 @@ export const iconPaths = Object.freeze({
       <path d="m6 6 12 12M18 6 6 18" />
     </>
   ),
+  message: (<path d="M4 4h16v13H9l-5 4zM8 9h8M8 13h5"/>),
   mail: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />

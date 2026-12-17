@@ -6,7 +6,7 @@ export function volunteerDevice(){
       if(!item||item.until<=Date.now()||!/^([a-f0-9]{64})$/.test(item.token)){clear();return null;}return item;
     }catch{clear();return null;}
   }
-  return {clear,token:()=>read()?.token,record:()=>read()?.record,
+  return {clear,token:()=>read()?.token,record:()=>{const item=read();return item?{...item.record,offlineUntil:item.until}:null;},
     save(token,record){
       if(!record?.state||record.offline||!Number.isFinite(record.expires)||record.expires<=Date.now())throw Error('Une mission privée valide est nécessaire.');
       const copy=structuredClone(record);
