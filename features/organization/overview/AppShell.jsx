@@ -112,13 +112,14 @@ function Topbar({ edition, title, context, menuOpen, desktopCollapsed, onMenu, o
       {desktopCollapsed && <Button className="kp-icon kp-desktop-expand" icon="menu" aria-label="Afficher le menu latéral"
         aria-expanded="false" aria-controls="overview-sidebar" onClick={onExpand}/>}
       <div className="kp-breadcrumb">
-        <span className="kp-hide-mobile">{context?.group.title||'Organisation'}</span><span className="kp-hide-mobile"><Icon name="chevron" small/></span>
+        <span className="kp-hide-mobile">{context&&context.group.title!==title?context.group.title:'Organisation'}</span><span className="kp-hide-mobile"><Icon name="chevron" small/></span>
         {context?.entry.tabs.length>1&&<><span className="kp-hide-mobile kp-breadcrumb-section">{context.entry.title}</span><span className="kp-hide-mobile"><Icon name="chevron" small/></span></>}
         <strong>{context?.entry.tabs.length>1?context.tab.label:title}</strong>
       </div>
     </div>
     <div className="kp-row">
       <Button className="kp-sm kp-edition-btn" icon="calendar" onClick={() => onNavigate('editions')}>{edition.name}</Button>
+      <Button className="kp-sm kp-map-shortcut" icon="map" onClick={()=>onNavigate('map')} aria-label="Ouvrir la carte générale" title="Carte générale">Carte</Button>
       <ThemeButton label="Basculer le thème"/>
       <a className="kp-btn kp-sm kp-public-link" href="/" aria-label="Vue bénévole"><Icon name="eye" small/> Vue bénévole</a>
     </div>
@@ -167,7 +168,7 @@ export function AppShell({ groups, repo, state, edition, pending, current, title
     groups, repo, state, edition, pending, current, openGroup, onLogout,
     onCollapse: () => onSidebarToggle?.(true),
     onToggle(group) {setOpenGroup(previous=>previous===group?null:group);},
-    onNavigate(id) { closeMenu(); onNavigate?.(id); },
+    onNavigate(id) { setOpenGroup(navigationContext(groups,id)?.group.id||null);closeMenu();onNavigate?.(id); },
     onEdition(id) { closeMenu(); onEdition?.(id); },
   };
   return <>

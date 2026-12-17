@@ -303,3 +303,9 @@
 .kp-section-tabs button[aria-current=page],#organization #orgContent .kp-section-tabs button[aria-current=page] {background:#FCFE47!important;color:#151515!important;border-color:#151515!important}
 .kp-section-tabs button:not([aria-current]):hover,#organization #orgContent .kp-section-tabs button:not([aria-current]):hover {background:var(--gt-soft,var(--bg,#eee))!important}
 @media(max-width:860px){.kelpost-overview .kp-organized-nav .kp-nav-universe,.kelpost-overview .kp-organized-nav .kp-group-toggle.kp-nav-universe{min-height:46px}.kelpost-overview .kp-nav-submenu .kp-nav-item{min-height:42px}.kp-section-tabs{margin-bottom:12px}.kp-section-tabs button,#organization #orgContent .kp-section-tabs button{min-height:44px}}
+
+.kelpost-overview .kp-organized-nav .kp-nav-universe.kp-active {background:var(--yellow);border-color:var(--on-yellow);color:#151515}
+#organization #orgContent .pc-nav-panel[hidden] {display:none!important}
+#organization #orgContent .pc-nav-panel:not([hidden]):not(.dashboard-card) {display:grid;gap:14px}
+.kelpost-overview .kp-topbar .kp-map-shortcut {white-space:nowrap;flex-shrink:0}
+@media(max-width:860px){.kelpost-overview .kp-topbar .kp-map-shortcut {font-size:0;width:42px;padding:0;gap:0;justify-content:center}.kelpost-overview .kp-topbar .kp-map-shortcut .kp-ico{width:20px;height:20px}}
