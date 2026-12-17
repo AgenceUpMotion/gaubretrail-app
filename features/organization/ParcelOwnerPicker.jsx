@@ -3,6 +3,29 @@ import { label, normalize } from '../../domain.js';
 import { ownerFields } from './page-model.mjs';
 import { ownerForEdition, previousParcelContacts } from '../../lib/owner-followup.mjs';
 
+function AgreementField({ status = 'to_contact' }) {
+  const [value, setValue] = useState(status);
+  return (
+    <div className="parcel-agreement">
+      <label>
+        Accord de passage
+        <select
+          name="parcelAgreementStatus"
+          data-owner-field="agreementStatus"
+          data-tone={value}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        >
+          {Object.entries(ownerFields.agreementStatus[1]).map(([id, title]) => (
+            <option key={id} value={id}>{title}</option>
+          ))}
+        </select>
+      </label>
+      <small>Commun à toutes les parcelles de ce contact pour cette édition. Vérifiez qu’il couvre ce passage.</small>
+    </div>
+  );
+}
+
 export default function ParcelOwnerPicker({ state, editionId, parcel, batch }) {
   const [selected, setSelected] = useState(parcel.ownerId || '');
   const [creating, setCreating] = useState(!state.owners.length);
@@ -45,7 +68,8 @@ export default function ParcelOwnerPicker({ state, editionId, parcel, batch }) {
       ) : (
         <h3>{parcel.cadastralId ? 'Parcelle ' + parcel.cadastralId : 'Parcelle dessinée'}</h3>
       )}
-      <p>Le cadastre fournit les limites de la parcelle. Les contacts proviennent de votre association.</p>
+      {!parcel.id && <p>Le cadastre fournit les limites de la parcelle. Les contacts proviennent de votre association.</p>}
+      <h3 className="parcel-section-title">Propriétaire / exploitant</h3>
       {creating ? (
         <>
           <input type="hidden" name="newOwner" value="yes" />
@@ -74,6 +98,7 @@ export default function ParcelOwnerPicker({ state, editionId, parcel, batch }) {
               </select>
             </label>
           </div>
+          <AgreementField key="new-owner" />
           {state.owners.length > 0 && (
             <button type="button" onClick={() => setCreating(false)}>
               Retour à l’annuaire
@@ -83,20 +108,18 @@ export default function ParcelOwnerPicker({ state, editionId, parcel, batch }) {
       ) : owner ? (
         <>
           <input type="hidden" name="ownerId" value={owner.id} />
-          <div className="work-tools">
-            <strong>{description(owner)}</strong>
+          <div className="parcel-contact">
+            <div>
+              <strong>{label(owner)}</strong>
+              {[owner.phone, owner.email].filter(Boolean).map((value, index) => (
+                <small key={index}>{value}</small>
+              ))}
+            </div>
             <button type="button" onClick={() => setSelected('')}>
               Changer de contact
             </button>
           </div>
-          <small>
-            Accord de l’édition ·{' '}
-            <strong>
-              {ownerFields.agreementStatus[1][ownerForEdition(owner, editionId).agreementStatus]}
-            </strong>
-            <br />
-            Le suivi est commun aux parcelles de ce contact. Vérifiez qu’il couvre ce passage.
-          </small>
+          <AgreementField key={owner.id} status={ownerForEdition(owner, editionId).agreementStatus} />
         </>
       ) : (
         <>

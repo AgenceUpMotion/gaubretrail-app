@@ -630,3 +630,52 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Parcel editor: owner and agreement first, then routes and land details. */
+#orgDialog .parcel-contact {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#orgDialog .parcel-contact > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+#orgDialog .parcel-agreement {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--gt-border);
+  padding-top: 12px;
+}
+#orgDialog .parcel-agreement select {
+  width: 100%;
+  min-height: 44px;
+}
+#orgDialog .parcel-form-section {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--gt-border);
+  padding: 14px;
+  border-radius: 12px;
+  min-width: 0;
+}
+#orgDialog .parcel-form-section:not([open]):is(details) {
+  display: block;
+}
+#orgDialog .parcel-form-section .org-form-grid {
+  margin-bottom: 12px;
+}
+#orgDialog .parcel-form-section .parcel-courses {
+  margin: 0;
+  min-width: 0;
+}
+#orgDialog .parcel-section-title {
+  font-size: 15px;
+}
+@media (max-width: 640px) {
+  #orgDialog .parcel-contact button { width: 100%; }
+  #orgDialog .parcel-form-section .org-form-grid { grid-template-columns: minmax(0, 1fr); }
+}

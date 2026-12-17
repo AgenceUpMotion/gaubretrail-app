@@ -1525,14 +1525,18 @@ export async function initOrganization({
         {key === 'parcels' ? (
           <>
             <ParcelOwnerPicker state={state} editionId={editionId} parcel={r} batch={batch} />
-            {!batch && fieldView(forms.parcels.fields.find(([field]) => field === 'name'), r, key)}
-            <details className="parcel-options" open={!!r.id}>
-              <summary>{batch ? 'Parcours et précisions communs aux parcelles' : 'Parcours et précisions sur le terrain'}</summary>
+            <section className="parcel-form-section">
+              {fieldView(forms.parcels.fields.find(([field]) => field === 'courseIds'), r, key)}
+            </section>
+            <details className="parcel-options parcel-form-section" open={!batch}>
+              <summary>{batch ? 'Précisions communes sur le terrain' : 'Informations de la parcelle'}</summary>
               <div className="org-form-grid">
+                {!batch && fieldView(forms.parcels.fields.find(([field]) => field === 'name'), r, key)}
                 {forms.parcels.fields
-                  .filter(([field]) => !['ownerId', 'name'].includes(field))
+                  .filter(([field]) => !['ownerId', 'name', 'courseIds', 'notes'].includes(field))
                   .map((f) => fieldView(f, r, key))}
               </div>
+              {fieldView(forms.parcels.fields.find(([field]) => field === 'notes'), r, key)}
             </details>
           </>
         ) : key === 'owners' ? (
@@ -1817,6 +1821,16 @@ export async function initOrganization({
             if (!owner.lastName) throw Error('Indiquez le nom du propriétaire.');
             s.owners.push(owner);
             next.ownerId = owner.id;
+          }
+          if (key === 'parcels') {
+            const status = data.get('parcelAgreementStatus');
+            const owner = s.owners.find((o) => o.id === next.ownerId);
+            if (!owner) throw Error('Le contact sélectionné est introuvable.');
+            if (status !== null) {
+              if (!Object.hasOwn(ownerAgreementLabels, status)) throw Error('Statut d’accord invalide.');
+              if (status !== ownerForEdition(owner, editing.editionId).agreementStatus)
+                updateFollowUp(owner, editing.editionId, { agreementStatus: status });
+            }
           }
           if (batch) {
             for (const parcel of batch) s.parcels.push({ ...next, ...parcel, id: uid() });
@@ -2946,14 +2960,15 @@ export async function initOrganization({
       features:
         repo.admin && toggleEnabled('ownersToggle')
           ? rows('parcels').map((p) => {
-              const status =
-                ref('owners', p.ownerId)?.editionDetails?.[editionId]?.agreementStatus || 'to_contact';
+              const owner = ref('owners', p.ownerId);
+              const status = ownerForEdition(owner || {}, editionId).agreementStatus;
+              const ownerName = owner && label(owner) !== '—' ? label(owner) : 'Propriétaire inconnu';
               return {
                 type: 'Feature',
                 properties: {
                   id: p.id,
                   color: { approved: '#91E0C3', pending: '#FCFE47', to_contact: '#FA65A5', refused: '#B4232D' }[status],
-                  label: [p.cadastralId || p.name, ownerAgreementLabels[status]].filter(Boolean).join(' · '),
+                  label: ownerName + '\n' + (ownerAgreementLabels[status] || 'À contacter'),
                 },
                 geometry: p.geometry,
               };
