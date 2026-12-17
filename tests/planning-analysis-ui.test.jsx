@@ -1,5 +1,5 @@
 import './dom-environment.mjs';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, render, fireEvent, within } from '@testing-library/react';
@@ -186,4 +186,88 @@ test('Analysis listing orders by selected route and formats days before and afte
   assert.equal(stamp('2027-11-06',-5),'23h55 le 05/11');
   assert.equal(period({date:'2027-11-06',start:'20:04',end:'21:15'}),'20h04 – 21h15 le 06/11');
   assert.equal(period({date:'2027-11-06',start:'23:55',endDate:'2027-11-07',end:'01:04'}),'23h55 le 06/11 – 01h04 le 07/11');
+});
+
+test('Analyse · refuser enchaîne les points filtrés sans recharger la carte, même après clonage',async()=>{
+  const state=fixture();
+  const ways=[1.012,1.015,1.018].map(x=>({coords:[[x,45.009],[x,45.021]],source:'Voie '+x,tags:{highway:'secondary'}}));
+  const {suggestions}=await analyzeRoutes(state,{editionId,courseIds:['course']},c=>c.geojson,{},async()=>({ways,warnings:[],sources:[]}));
+  const ordered=sortSuggestionsByCourse(suggestions.filter(isIntersection),['course']);
+  assert.equal(ordered.length,3);
+  ordered[1].priority='Basse';
+  ordered[0].priority=ordered[2].priority='Haute';
+  state.routeSuggestions=suggestions.slice().reverse();
+  const repo={state};
+  let loads=0, fail=true;
+  function MapProbe({edition,courses,loadTrace,activeId,posts}) {
+    // Match the dependencies used to initialise MapLibre in analysis mode.
+    useEffect(()=>{loads++;},[edition,courses,loadTrace,posts.length>0]);
+    return <span data-testid="map-focus">{activeId}</span>;
+  }
+  function App() {
+    const [current,setCurrent]=useState(repo.state);
+    return <Analysis state={current} {...{editionId,repo}} MapView={MapProbe} onSave={async next=>{
+      if (fail) throw Error('Sauvegarde impossible');
+      validate(next);
+      repo.state=structuredClone(next);
+      setCurrent(repo.state);
+    }}/>;
+  }
+  const screen=render(<App/>);
+  try {
+    fireEvent.change(screen.getByLabelText('Toutes les priorités'),{target:{value:'Haute'}});
+    fireEvent.click(screen.getByText(/1 · Traversée/));
+    const initialLoads=loads;
+    const reject=()=>fireEvent.click(screen.getByRole('button',{name:'Refuser'}));
+    reject();
+    await screen.findByText('Sauvegarde impossible');
+    assert.equal(screen.getByTestId('map-focus').textContent,ordered[0].id);
+    assert.equal(repo.state.routeSuggestions.find(s=>s.id===ordered[0].id).status,'pending');
+    fail=false;
+    reject();
+    await screen.findByText('Point 1 refusé.');
+    assert.ok(within(screen.getByRole('complementary')).getByText(/3 · Traversée/));
+    assert.equal(screen.getByTestId('map-focus').textContent,ordered[2].id);
+    assert.equal(loads,initialLoads);
+    assert.equal(screen.getByLabelText('Toutes les priorités').value,'Haute');
+    assert.equal(repo.state.routeSuggestions.find(s=>s.id===ordered[0].id).status,'rejected');
+    assert.equal(repo.state.routeSuggestions.find(s=>s.id===ordered[1].id).status,'pending');
+    assert.equal(repo.state.posts.length,0);
+    reject();
+    await screen.findByText('Suggestion refusée.');
+    assert.equal(screen.queryByRole('complementary'),null);
+    assert.ok(screen.getByText('Aucune intersection pour ces filtres'));
+    assert.equal(repo.state.routeSuggestions.find(s=>s.id===ordered[1].id).status,'pending');
+  } finally {cleanup()}
+});
+
+test('Analyse · depuis le dernier point, reprendre le premier à examiner et ignorer les refus visibles',async()=>{
+  const state=fixture();
+  const ways=[1.012,1.015,1.018].map(x=>({coords:[[x,45.009],[x,45.021]],source:'Voie '+x,tags:{highway:'secondary'}}));
+  const {suggestions}=await analyzeRoutes(state,{editionId,courseIds:['course']},c=>c.geojson,{},async()=>({ways,warnings:[],sources:[]}));
+  const ordered=sortSuggestionsByCourse(suggestions.filter(isIntersection),['course']);
+  ordered[0].status='rejected';
+  state.routeSuggestions=suggestions;
+  const repo={state};
+  function App() {
+    const [current,setCurrent]=useState(repo.state);
+    return <Analysis state={current} {...{editionId,repo}} onSave={async next=>{
+      repo.state=structuredClone(next);
+      setCurrent(repo.state);
+    }}/>;
+  }
+  const screen=render(<App/>);
+  try {
+    fireEvent.change(screen.getByLabelText('Tous les statuts'),{target:{value:''}});
+    fireEvent.click(screen.getByText(/3 · Traversée/));
+    fireEvent.click(screen.getByRole('button',{name:'Refuser'}));
+    await screen.findByText('Point 3 refusé.');
+    const detail=within(screen.getByRole('complementary'));
+    assert.ok(detail.getByText(/2 · Traversée/));
+    assert.ok(detail.getByRole('button',{name:'Refuser'}));
+    fireEvent.click(detail.getByRole('button',{name:'Refuser'}));
+    await screen.findByText('Suggestion refusée.');
+    assert.equal(screen.queryByRole('complementary'),null);
+    assert.ok(screen.getByRole('region',{name:'Liste des suggestions'}));
+  } finally {cleanup()}
 });

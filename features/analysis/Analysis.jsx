@@ -13,7 +13,7 @@ const scroll = ref => globalThis.requestAnimationFrame?.(()=>ref.current?.scroll
 const initialScope = rows => rows.some(isIntersection) ? 'crossings' : 'all';
 const courseFilter = (ids,courses) => !ids || ids.length===courses.length ? '' : ids.length===1 ? ids[0] : '@analysis';
 
-export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate, onEdition }) {
+export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate, onEdition, MapView = MapContainer }) {
   const edition=state.editions.find(e=>e.id===editionId);
   const courses=useMemo(()=>scoped(state,'courses',editionId),[state,editionId]);
   const all=state.routeSuggestions || empty;
@@ -29,6 +29,9 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
   const [selected,setSelected]=useState([]);
   const [draft,setDraft]=useState(null);
   const [returnId,setReturnId]=useState(null);
+  // A save clones the entire state. Keep MapLibre's inputs stable while reviewing
+  // a sequence, even if a course loses its last visible marker.
+  const [reviewMap,setReviewMap]=useState(null);
   const [moving,setMoving]=useState(false);
   const [batch,setBatch]=useState(null);
   const [busy,setBusy]=useState(false);
@@ -66,7 +69,10 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
 
   function open(item) {
     if (busy || (item && draft?.id===item.id) || (dirty && !window.confirm('Abandonner les modifications non enregistrées ?'))) return;
-    if (item) setReturnId(item.id);
+    if (item) {
+      setReturnId(item.id);
+      setReviewMap(current=>current || {edition,courses:mapCourses});
+    } else setReviewMap(null);
     setDraft(item);
     setMoving(false);
     setError('');
@@ -102,7 +108,10 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
     setMoving(false);
     setBatch(null);
     setMessage(text);
-    setDraft(repo.state.routeSuggestions.find(s=>s.id===focusId) || null);
+    const focus=repo.state.routeSuggestions.find(s=>s.editionId===editionId && s.id===focusId) || null;
+    if (focus) setReturnId(focus.id);
+    else setReviewMap(null);
+    setDraft(focus);
   }
   function analyze() {
     run(async()=>{
@@ -135,7 +144,12 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
       const routeSuggestions=all.map(s=>s.id===draft.id ? {...draft,edited:true,status:status==='accepted'?'pending':status} : s);
       const next={...state,routeSuggestions};
       if (status==='accepted') await save(acceptSuggestions(next,editionId,[draft.id]),'Poste créé. Il reste privé.');
-      else await save(next,status==='rejected'?'Suggestion refusée.':'Modifications enregistrées.',status==='pending'?draft.id:null);
+      else if (status==='rejected') {
+        // Use the filtered course order before removal. Wrap only if points remain.
+        const cursor=pending.findIndex(s=>s.id===draft.id);
+        const following=cursor>=0 && pending.length>1 ? pending[(cursor+1)%pending.length] : null;
+        await save(next,following ? 'Point '+numbers.get(draft.id)+' refusé.' : 'Suggestion refusée.',following?.id);
+      } else await save(next,'Modifications enregistrées.',draft.id);
     });
   }
   function merge() {
@@ -224,7 +238,7 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
         {visible.length>0 ? <>
           <div className="kp-review-layout kp-anchor" ref={map}>
             <div className={'kp-review-map'+(moving?' kp-moving':'')}>
-              <MapContainer analysis edition={edition} courses={mapCourses} posts={markers} aidStations={empty} loadTrace={loadTrace}
+              <MapView analysis edition={reviewMap?.edition ?? edition} courses={reviewMap?.courses ?? mapCourses} posts={markers} aidStations={empty} loadTrace={loadTrace}
                 activeId={draft?.id} onPoint={item=>!moving && open(visible.find(s=>s.id===item.id))}
                 onMapClick={moving ? location=>run(()=>reposition(location)) : undefined}/>
               {moving && <div className="kp-move-message">Cliquez sur le nouvel emplacement.
