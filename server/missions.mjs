@@ -153,8 +153,19 @@ export async function personalPosition(db,token,input){
   missionScope(state,access.volunteerId,access.editionId);
   if(!['once','live'].includes(input?.mode))throw new HttpError(422,'Mode de partage invalide.');
   const position=checkedPosition(input);
-  const at=Date.now(),expires=Math.min(access.expires,at+(input.mode==='once'?15*60000:120000));
-  await db.saveVolunteerPosition(token,{...position,volunteerId:access.volunteerId,editionId:access.editionId,mode:input.mode,at,expires});
+  const at=Date.now();
+  // A native client may supply the explicit consent deadline. Never keep
+  // a background position beyond it, nor publish delayed/cached GPS fixes.
+  let shareUntil=Infinity;
+  if(Object.hasOwn(input,'shareUntil')){
+    if(input.mode!=='live'||!Number.isSafeInteger(input.shareUntil)||input.shareUntil<=at)
+      throw new HttpError(422,'Durée du partage GPS terminée ou invalide.');
+    if(!Number.isFinite(input.capturedAt)||input.capturedAt<at-60000||input.capturedAt>at+5000)
+      throw new HttpError(422,'Position GPS trop ancienne ou invalide.');
+    shareUntil=input.shareUntil;
+  }
+  const expires=Math.min(access.expires,shareUntil,at+(input.mode==='once'?15*60000:120000));
+  await db.saveVolunteerPosition(token,{...position,volunteerId:access.volunteerId,editionId:access.editionId,mode:input.mode,at,expires,...(shareUntil!==Infinity?{capturedAt:input.capturedAt}:{})});
   return {ok:true,at,expires};
 }
 export async function coursePositions(db,editionId){
@@ -165,6 +176,6 @@ export async function coursePositions(db,editionId){
     const v=state.volunteers.find(v=>v.id===p.volunteerId);
     if(p.expires<=Date.now()||!participates(v,editionId)||seen.has(p.volunteerId))return [];
     seen.add(p.volunteerId);
-    return [{...pick(p,['lat','lng','accuracy','at','expires','mode','volunteerId']),name:[v.firstName,v.lastName].filter(Boolean).join(' ')}];
+    return [{...pick(p,['lat','lng','accuracy','at','expires','mode','volunteerId','capturedAt']),name:[v.firstName,v.lastName].filter(Boolean).join(' ')}];
   });
 }
