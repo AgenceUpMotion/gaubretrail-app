@@ -309,3 +309,15 @@
 @media (max-width: 570px) {
   .kelpost-overview [data-react-feature="organization-team"] .kelpost-feedback { margin: 12px; }
 }
+
+.volunteer-profile-section.volunteer-app-link {display:grid;gap:12px}
+.volunteer-app-link .volunteer-app-link-toggle {display:flex;align-items:center;text-align:left;gap:10px;width:100%;min-height:44px;background:#FCFE47!important;color:#151515!important;border:1px solid #151515!important;border-radius:9px;padding:10px 12px;font-weight:700}
+.volunteer-app-link-toggle span {flex:1}
+.volunteer-app-link-toggle .action-icon {flex-shrink:0;width:19px;height:19px}
+.volunteer-app-link-content {display:grid;gap:10px;min-width:0}
+.volunteer-app-link-content p,.volunteer-app-link-content small {margin:0;overflow-wrap:anywhere}
+.volunteer-app-link-content label {display:grid;gap:5px;min-width:0}
+.volunteer-app-link-content input {width:100%;min-width:0}
+.volunteer-app-qr {display:flex;justify-content:center}
+.volunteer-app-qr svg {display:block;width:min(100%,260px);height:auto;aspect-ratio:1;border:1px solid #ddd;border-radius:6px;background:#fff}
+.volunteer-app-link-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}

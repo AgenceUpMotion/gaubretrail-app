@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import AvailabilityEditor from '../../components/ui/AvailabilityEditor';
+import VolunteerAppLink from './VolunteerAppLink';
 import { participationDetails } from '../../lib/participation.mjs';
 import { normalize } from '../../domain.js';
 import { assignmentHours, editionIds, organizationRole, organizationRoles, saveVolunteer, volunteerName } from './model.mjs';
@@ -13,7 +14,7 @@ const contactFields = [
   { name: 'email', label: 'Adresse e-mail', type: 'email' },
 ];
 
-export default function VolunteerForm({ initial, state, editionId, onSave, onClose, getSnapshot, organizationMember = false, modalClassName }) {
+export default function VolunteerForm({ initial, state, editionId, onSave, onClose, getSnapshot, organizationMember = false, modalClassName, repository }) {
   const [base] = useState(state);
   const [draft, setDraft] = useState(() => ({
     firstName: '', lastName: '', phone: '', email: '', notes: '', active: true, publicVisible: false,
@@ -54,6 +55,8 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
   return <Modal title={title} onClose={onClose} busy={busy} className={`volunteer-profile-dialog ${modalClassName || ''}`}>
     <form className="org-form volunteer-profile-form" onSubmit={submit}>
       <div className="volunteer-profile-body">
+        {original&&edition&&repository?.remote&&repository.user?.role!=='viewer'&&typeof repository.request==='function'&&
+          <VolunteerAppLink key={original.id+':'+edition.id} repository={repository} volunteer={original} edition={edition} disabled={busy}/>}
         <fieldset disabled={busy} className="volunteer-profile-fields">
           <section className="volunteer-profile-section">
             <header><h3>Coordonnées</h3><p>Les coordonnées et les notes sont privées et communes aux éditions.</p></header>
