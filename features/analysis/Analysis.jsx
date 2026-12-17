@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { scoped } from '../../domain.js';
 import { Button, Card, Icon, MetricCard, PageHeader, StatusBadge } from '../organization/overview/Primitives';
 import MapContainer from '../organization/overview/MapContainer';
-import { acceptSuggestions, isIntersection, matchesPlace, mergeSuggestions, previewBatch, reconcile, reviewRows, validateDraft } from './model.mjs';
+import { acceptSuggestions, isIntersection, matchesPlace, mergeSuggestions, previewBatch, reconcile, reviewRows, sortSuggestionsByCourse, validateDraft } from './model.mjs';
 import { Suggestion } from './Suggestion';
 import { BatchConfirmation, Filters, PointList, pointTone } from './Review';
 
@@ -38,21 +38,29 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
   const original=rows.find(s=>s.id===draft?.id);
   const dirty=Boolean(draft && original!==draft);
   const locked=busy || dirty || moving;
-  const filtered=useMemo(()=>rows.filter(s=>
+  const ordered=useMemo(()=>{
+    const matching=rows.filter(s=>!filters.course || (filters.course==='@analysis'
+      ? s.courseIds.every(id=>report?.courseIds.includes(id)) : s.courseIds.includes(filters.course)));
+    const courseIds=filters.course==='@analysis' ? report?.courseIds || [] :
+      filters.course ? [filters.course] : courses.map(c=>c.id);
+    return sortSuggestionsByCourse(matching,courseIds);
+  },[rows,filters.course,report,courses]);
+  const scopedRows=useMemo(()=>ordered.filter(s=>scope==='all' || isIntersection(s)===(scope==='crossings')),[ordered,scope]);
+  const numbers=useMemo(()=>new Map(scopedRows.map((s,i)=>[s.id,i+1])),[scopedRows]);
+  const filtered=useMemo(()=>ordered.filter(s=>
     (!filters.status || s.status===filters.status) &&
     (!filters.place || matchesPlace(s,filters.place)) &&
-    (!filters.course || (filters.course==='@analysis' ? s.courseIds.every(id=>report?.courseIds.includes(id)) : s.courseIds.includes(filters.course))) &&
     (!filters.category || s.evidence.some(e=>e.category===filters.category)) &&
-    (!filters.priority || s.priority===filters.priority)),[rows,filters,report]);
-  const visible=useMemo(()=>filtered.filter(s=>scope==='all' || isIntersection(s)===(scope==='crossings')),[filtered,scope]);
+    (!filters.priority || s.priority===filters.priority)),[ordered,filters]);
+  const visible=useMemo(()=>filtered.filter(s=>numbers.has(s.id)),[filtered,numbers]);
   const pending=visible.filter(s=>s.status==='pending');
   const selection=selected.map(id=>pending.find(s=>s.id===id)).filter(Boolean);
   const index=visible.findIndex(s=>s.id===draft?.id);
   const moved=draft?.relocated;
   const movedId=moved && draft?.id;
-  const markers=useMemo(()=>visible.map((s,i)=>({
-    post:{...s,...(s.id===movedId?moved:{}),number:i+1,name:s.type,suggestion:true},tone:pointTone(s),
-  })),[visible,movedId,moved]);
+  const markers=useMemo(()=>visible.map(s=>({
+    post:{...s,...(s.id===movedId?moved:{}),number:numbers.get(s.id),name:s.type,suggestion:true},tone:pointTone(s),
+  })),[visible,numbers,movedId,moved]);
   const mapCourses=useMemo(()=>courses.filter(c=>visible.some(s=>s.courseIds.includes(c.id))),[courses,visible]);
   const created=rows.filter(s=>s.postId && state.posts.some(p=>p.id===s.postId)).length;
 
@@ -222,8 +230,8 @@ export function Analysis({ repo, state, editionId, loadTrace, onSave, onNavigate
               {moving && <div className="kp-move-message">Cliquez sur le nouvel emplacement.
                 <Button className="kp-sm" disabled={busy} onClick={()=>{setMoving(false);setError('');}}>Annuler</Button></div>}
             </div>
-            <PointList {...{visible,pending,selected,setSelected,open,returnId}} posts={state.posts} busy={busy || moving} hidden={Boolean(detail)}/>
-            {detail && <Suggestion {...{draft,setDraft,busy,index,dirty,message}} error={batch?'':error}
+            <PointList {...{visible,pending,selected,setSelected,open,returnId,numbers}} posts={state.posts} busy={busy || moving} hidden={Boolean(detail)}/>
+            {detail && <Suggestion {...{draft,setDraft,busy,index,dirty,message}} number={numbers.get(draft.id)} error={batch?'':error}
               count={visible.length} posts={state.posts} onClose={()=>open(null)} onStep={step=>open(visible[index+step])}
               onMove={()=>{setMoving(true);setError('');scroll(map);}} onSave={review}
               onReopen={()=>run(()=>save({...state,routeSuggestions:all.map(s=>s.id===draft.id?{...s,status:'pending'}:s)},'Suggestion à réexaminer.'))}/>}

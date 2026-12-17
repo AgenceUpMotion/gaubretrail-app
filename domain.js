@@ -198,6 +198,7 @@ export function validate(s){
     if(key==='editions'&&!['summer','winter'].includes(r.season))throw Error('Saison invalide.');
     if(key==='volunteers'){required(r,['firstName','lastName']);if(r.editionIds!==undefined){if(!Array.isArray(r.editionIds)||(!r.organizationMember&&!r.editionIds.length))throw Error('Sélectionnez au moins une édition pour le bénévole.');for(const id of r.editionIds)ref('editions',id);}}
     if(key==='volunteers'){
+      if(r.organizationRole!==undefined&&(typeof r.organizationRole!=='string'||r.organizationRole.length>100))throw Error('Le rôle dans l’organisation est invalide (100 caractères maximum).');
       if(r.publicVisible!==undefined&&typeof r.publicVisible!=='boolean')throw Error('La visibilité du bénévole doit être un choix oui/non.');
       if(r.participations!==undefined){if(!r.participations||typeof r.participations!=='object'||Array.isArray(r.participations))throw Error('Participations invalides.');for(const [editionId,details] of Object.entries(r.participations)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Participation invalide.');if(details.publicVisible!==undefined&&typeof details.publicVisible!=='boolean')throw Error('Autorisation de publication invalide.');if(details.availabilitySlots!==undefined&&!validAvailability(details.availabilitySlots))throw Error('Créneaux de disponibilité invalides.');if(details.status&&!['accepted','pending','rejected'].includes(details.status))throw Error('Statut de participation invalide.');}}
     }

@@ -6,7 +6,7 @@ import Modal from '../../components/ui/Modal';
 import VolunteerForm from './VolunteerForm';
 import ContactTransfer, { downloadVolunteerContacts } from './ContactTransfer';
 import { Button, Card, Icon, MetricCard, PageHeader, StatusBadge, initials } from '../organization/overview/Primitives';
-import { assignmentHours, selectVolunteers, validateVolunteerParticipation, volunteerName } from './model.mjs';
+import { assignmentHours, organizationRole, selectVolunteers, validateVolunteerParticipation, volunteerName } from './model.mjs';
 import { downloadMission } from '../missions/document.mjs';
 
 const avatarStyles = ['pink', 'yellow', 'cream', 'mint'];
@@ -188,11 +188,14 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
         const displayName = [volunteer.firstName, volunteer.lastName].filter(Boolean).join(' ');
         const editLabel = `Modifier ${name}`;
         const moreLabel = `Autres actions de ${name}`;
-        const status = pending ? 'En attente' : rejected ? 'Refusé' : !volunteer.active ? 'Désactivé' :
-          assignments.length ? `Affecté · ${assignments.length} mission(s)` : organizationOnly ? 'Actif' : 'Validé · sans poste';
-        const tone = pending ? 'warn' : volunteer.active && !rejected && assignments.length ? 'ok' : 'neutral';
+        const status = organizationOnly ? (volunteer.active ? 'Actif' : 'Désactivé') :
+          pending ? 'En attente' : rejected ? 'Refusé' : !volunteer.active ? 'Désactivé' :
+          assignments.length ? `Affecté · ${assignments.length} mission(s)` : 'Validé · sans poste';
+        const tone = organizationOnly ? (volunteer.active ? 'ok' : 'empty') :
+          pending ? 'warn' : volunteer.active && !rejected && assignments.length ? 'ok' : 'neutral';
         const isChecked = checked.has(volunteer.id);
-        return <tr key={volunteer.id} className={isChecked ? 'kp-directory-selected' : undefined}>
+        const rowClass = [isChecked && 'kp-directory-selected', organizationOnly && !volunteer.active && 'kp-directory-inactive'].filter(Boolean).join(' ');
+        return <tr key={volunteer.id} className={rowClass || undefined}>
           <td className="kp-directory-selection">
             <input type="checkbox" aria-label={`Sélectionner ${name}`} checked={isChecked} disabled={busy}
               onChange={event => checkVolunteer(volunteer.id, event.target.checked)}/>
@@ -204,7 +207,7 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
                 <small>{volunteer.email || volunteer.phone || 'Contact non renseigné'}</small></div>
             </div>
           </td>
-          <td data-label="Rôle">{volunteer.organizationMember ? 'Organisation' :
+          <td data-label="Rôle">{volunteer.organizationMember ? organizationRole(volunteer) :
             [...new Set(assignedPosts.map(post => post.postType).filter(Boolean))].join(' · ') || 'Bénévole'}</td>
           <td data-label="Affectation" className="kp-directory-posts">
             {assignedPosts.length ? assignedPosts.map((post, index) => {

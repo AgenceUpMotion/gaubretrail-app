@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { cleanup, render, fireEvent, within } from '@testing-library/react';
 import { Matching } from '../features/planning/Matching';
 import { Analysis } from '../features/analysis/Analysis';
+import { stamp, period } from '../features/analysis/Suggestion';
+import { isIntersection, sortSuggestionsByCourse } from '../features/analysis/model.mjs';
 import { analyzeRoutes } from '../server/route-analysis.mjs';
 import { validate } from '../domain.js';
 import { seedState, testTrace } from './helpers.mjs';
@@ -91,8 +93,11 @@ test('Analyse · ouvrir une intersection puis valider tous les croisements affic
   const state=fixture();
   const ways=[1.012,1.015,1.018].map(x=>({coords:[[x,45.009],[x,45.021]],source:'Voie '+x,tags:{highway:'secondary'}}));
   const {suggestions}=await analyzeRoutes(state,{editionId,courseIds:['course']},c=>c.geojson,{},async()=>({ways,warnings:[],sources:[]}));
-  state.routeSuggestions=suggestions;
-  const {lat,lng}=suggestions[0];
+  const ordered=sortSuggestionsByCourse(suggestions.filter(isIntersection),['course']);
+  // Store the detections in reverse order to ensure that point numbering follows
+  // distance along the course rather than the order in the persisted analysis.
+  state.routeSuggestions=suggestions.slice().reverse();
+  const {lat,lng}=ordered[0];
   state.posts=[{id:'p',editionId,lat,lng,name:'Existant',number:'1',date,start:'07:00',end:'11:00',required:1}];
   const repo={state,revision:1};
   function App() {
@@ -110,6 +115,9 @@ test('Analyse · ouvrir une intersection puis valider tous les croisements affic
     const detail=within(screen.getByRole('complementary'));
     assert.ok(detail.getByText(/4 branches/));
     assert.ok(detail.getByText(/Doublon possible/));
+    assert.ok(detail.getByText('Premier passage'));
+    assert.ok(detail.getByText('Dernier passage'));
+    assert.match(detail.getByText('Premier passage').nextElementSibling.textContent,/^\d{2}h\d{2} le 06\/03$/);
     fireEvent.click(detail.getByLabelText('Suggestion suivante'));
     assert.ok(detail.getByText(/2 · Traversée/));
     fireEvent.click(detail.getByLabelText('Fermer la fiche'));
@@ -124,7 +132,7 @@ test('Analyse · ouvrir une intersection puis valider tous les croisements affic
     assert.equal(repo.revision,2);
     assert.equal(repo.state.posts.length,3);
     assert.ok(repo.state.posts.slice(1).every(p=>p.postType==='Commissaire' && !p.publicVisible));
-    assert.equal(repo.state.routeSuggestions[0].status,'pending');
+    assert.equal(repo.state.routeSuggestions.find(s=>s.id===ordered[0].id).status,'pending');
     assert.equal(repo.state.routeSuggestions.find(s=>s.type==='Accueil à l’arrivée').status,'pending');
     assert.equal(repo.state.assignments.length,0);
     assert.ok(screen.getByText('Tout valider (1)'));
@@ -162,4 +170,20 @@ test('Après un désistement, le PC ouvre le bon poste et Matching propose seule
     screen.rerender(<RaceControl {...props} state={saved}/>);
     assert.equal(screen.queryByText('Remplacements à trouver'),null);
   } finally {cleanup()}
+});
+
+
+test('Analysis listing orders by selected route and formats days before and after midnight',()=>{
+  const points=[
+    {id:'b',courseIds:['long','short'],passages:[{courseId:'long',km:15},{courseId:'short',km:1}]},
+    {id:'a',courseIds:['long','short'],passages:[{courseId:'long',km:2},{courseId:'short',km:5}]},
+    {id:'c',courseIds:['long'],passages:[{courseId:'long',km:20}]},
+  ];
+  assert.deepEqual(sortSuggestionsByCourse(points,['long']).map(s=>s.id),['a','b','c']);
+  assert.deepEqual(sortSuggestionsByCourse(points,['short']).map(s=>s.id),['b','a','c']);
+  assert.equal(stamp('2027-11-06',20*60+4),'20h04 le 06/11');
+  assert.equal(stamp('2027-11-06',24*60+5),'00h05 le 07/11');
+  assert.equal(stamp('2027-11-06',-5),'23h55 le 05/11');
+  assert.equal(period({date:'2027-11-06',start:'20:04',end:'21:15'}),'20h04 – 21h15 le 06/11');
+  assert.equal(period({date:'2027-11-06',start:'23:55',endDate:'2027-11-07',end:'01:04'}),'23h55 le 06/11 – 01h04 le 07/11');
 });

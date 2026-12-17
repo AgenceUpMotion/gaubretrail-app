@@ -1,6 +1,9 @@
 import { normalize, uid } from '../../domain.js';
 import { acceptParticipation, legacyApplicationsFor, markLegacyApplicationReviewed } from '../../lib/participation.mjs';
 
+export const organizationRole = volunteer => volunteer.organizationRole?.trim() || 'Membre';
+export const organizationRoles = ['Président', 'Vice-président', 'Trésorier', 'Trésorier adjoint', 'Secrétaire', 'Secrétaire adjoint', 'Membre', 'Responsable inscriptions', 'Responsable bénévoles', 'Responsable parcours', 'Responsable ravitaillements', 'Responsable logistique', 'Responsable communication'];
+
 export const volunteerName = volunteer => `${volunteer.lastName || ''} ${volunteer.firstName || ''}`.trim();
 
 export function editionIds(state, volunteer) {
@@ -39,7 +42,7 @@ export function selectVolunteers(state, editionId, { query = '', status = '', po
   });
   const active = rows.filter(row => row.volunteer.active);
   const items = rows.filter(({ volunteer, assignments, posts, postText, pending, rejected }) => {
-    const search = normalize(`${volunteerName(volunteer)} ${volunteer.firstName} ${volunteer.lastName} ${volunteer.phone || ''} ${volunteer.email || ''} ${postText} ${posts.map(post=>post.postType||'').join(' ')} ${volunteer.organizationMember?'Organisation':'Bénévole'}`);
+    const search = normalize(`${volunteerName(volunteer)} ${volunteer.firstName} ${volunteer.lastName} ${volunteer.phone || ''} ${volunteer.email || ''} ${postText} ${posts.map(post=>post.postType||'').join(' ')} ${volunteer.organizationMember?organizationRole(volunteer)+' Organisation':'Bénévole'}`);
     return search.includes(normalize(query.trim()))
       && (!status || ({active:volunteer.active,inactive:!volunteer.active,assigned:assignments.length>0,free:volunteer.active&&!pending&&!rejected&&!assignments.length,pending})[status])
       && (!postId || (postId === 'none' ? !assignments.length : assignments.some(a => a.postId === postId)));
@@ -59,6 +62,11 @@ export function saveVolunteer(state, draft) {
   if (draft.id && !existing) throw Error('Ce bénévole n’existe plus. Rechargez l’annuaire.');
   const record = { ...existing, ...draft, id: draft.id || uid() };
   for (const field of ['firstName', 'lastName', 'phone', 'email', 'notes']) record[field] = String(record[field] || '').trim();
+  if (record.organizationMember || record.organizationRole !== undefined) {
+    record.organizationRole = typeof record.organizationRole === 'string' ? record.organizationRole.trim() : '';
+    if (record.organizationMember && !record.organizationRole) record.organizationRole = 'Membre';
+    if (record.organizationRole.length > 100) throw Error('Le rôle doit contenir 100 caractères maximum.');
+  }
   if (!record.firstName || !record.lastName) throw Error('Le prénom et le nom sont obligatoires.');
   if (existing) next.volunteers[next.volunteers.indexOf(existing)] = record;
   else next.volunteers.push(record);
