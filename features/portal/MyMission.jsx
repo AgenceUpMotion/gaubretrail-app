@@ -1,9 +1,12 @@
-import React,{lazy,Suspense,useEffect,useState} from 'react';
+import React,{lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {downloadMission,printMission} from '../missions/document.mjs';
 import {Header} from './PublicPortal';
 import {applyBranding} from '../../theme.js';
 import {terrainStates} from '../../lib/terrain-work.mjs';
 import {compressPhoto} from '../../lib/terrain-photo.mjs';
+import ActionIcon from '../../components/ui/ActionIcon';
+import VolunteerLocation from './VolunteerLocation';
+import {prepareVolunteerApp} from './volunteer-pwa.mjs';
 
 const MissionMap=lazy(()=>import('./MissionMap.jsx'));
 const messages={
@@ -14,14 +17,75 @@ const messages={
 
 export default function MyMission({ repo }){
   const [record,setRecord]=useState(null), [error,setError]=useState(''), [busy,setBusy]=useState(false);
-  const [mapOpen,setMapOpen]=useState(false);
-  async function load(data){
-    setBusy(true);setError('');setMapOpen(false);
-    try{setRecord(await repo.personal(data));}
-    catch(e){setError(e.message);if([403,404].includes(e.status))setRecord(null);}
-    finally{setBusy(false);}
+  const [tab,setTab]=useState('home'),[position,setPosition]=useState(null);
+  const [install,setInstall]=useState(null),[remembered,setRemembered]=useState(()=>repo.remembered?.()||false);
+  const [notice,setNotice]=useState(''),[report,setReport]=useState(null),[reportText,setReportText]=useState(''),[reportLocation,setReportLocation]=useState(false);
+  const [online,setOnline]=useState(()=>navigator.onLine);
+  const loadingRef=useRef(false),lastRecord=useRef(null),notifyRef=useRef(false);
+  const [notifications,setNotifications]=useState(false);
+  async function enableNotifications(){
+    if(!('Notification' in window)){setNotice('Notifications non disponibles dans ce navigateur.');return;}
+    try{const permission=await Notification.requestPermission();notifyRef.current=permission==='granted';setNotifications(notifyRef.current);setNotice(notifyRef.current?'Alertes activées lorsque Kelpost est ouvert.':'Autorisation non accordée.');}catch(e){setError(e.message);}
   }
-  useEffect(()=>{void load();},[]);
+  const [installed,setInstalled]=useState(()=>window.matchMedia?.('(display-mode: standalone)')?.matches||navigator.standalone===true);
+  useEffect(()=>{
+    const update=()=>setOnline(navigator.onLine);
+    const prompt=event=>{event.preventDefault();setInstall(event);};
+    const done=()=>{setInstalled(true);setInstall(null);};
+    window.addEventListener('online',update);window.addEventListener('offline',update);
+    window.addEventListener('beforeinstallprompt',prompt);window.addEventListener('appinstalled',done);
+    const dispose=prepareVolunteerApp();
+    return ()=>{dispose();window.removeEventListener('online',update);window.removeEventListener('offline',update);window.removeEventListener('beforeinstallprompt',prompt);window.removeEventListener('appinstalled',done);};
+  },[]);
+  async function remember(){
+    if(!record?.state)return false;
+    try{repo.remember(record);setRemembered(true);setNotice('Missions enregistrées sur cet appareil.');return true;}
+    catch(e){setError(e.message);return false;}
+  }
+  async function installApp(){
+    if(!remembered){if(!window.confirm('Enregistrer votre accès privé et une copie de vos missions sur cet appareil personnel ?'))return;if(!await remember())return;}
+    if(install){await install.prompt();await install.userChoice;setInstall(null);}
+    else setNotice('Sur iPhone : Safari → Partager → Sur l’écran d’accueil. Sur Android : menu du navigateur → Installer l’application.');
+  }
+  async function sendReport(event){
+    event.preventDefault();
+    if(!reportText.trim()||busy||!online)return;
+    const ok=await load({revision:record.revision,report:{kind:report,text:reportText.trim(),...(reportLocation&&position?{position}: {})}});
+    if(ok){setReport(null);setReportText('');setReportLocation(false);setNotice('Message transmis au PC course.');}
+  }
+  async function load(data,quiet=false){
+    if(loadingRef.current)return false;
+    loadingRef.current=true;
+    if(!quiet){setBusy(true);setError('');}
+    try{
+      const next=await repo.personal(data),before=lastRecord.current;
+      if(quiet&&before&&!next.offline){
+        const replies=(next.ownMessages||[]).some(m=>m.volunteerReply&&m.volunteerReply!==(before.ownMessages||[]).find(x=>x.id===m.id)?.volunteerReply);
+        const newTask=(next.terrain||[]).some(t=>!(before.terrain||[]).some(old=>old.id===t.id&&old.kind===t.kind))||(next.state?.assignments||[]).some(a=>!(before.state?.assignments||[]).some(old=>old.id===a.id));
+        if(replies||newTask){
+          const message=replies?'Une réponse du PC course est disponible.':'Une nouvelle mission vous a été attribuée.';
+          setNotice(message);
+          if(notifyRef.current&&navigator.serviceWorker){
+            navigator.serviceWorker.getRegistration().then(r=>r?.showNotification('Kelpost Bénévole',{body:message,icon:'/benevole-icon/192',tag:'kelpost-mission'})).catch(()=>{});
+          }
+        }
+      }
+      lastRecord.current=next;setRecord(next);return true;
+    }catch(e){if(!quiet||[401,403,404].includes(e.status))setError(e.message);if([401,403,404].includes(e.status)){lastRecord.current=null;setRecord(null);setRemembered(false);}return false;}
+    finally{loadingRef.current=false;if(!quiet)setBusy(false);}
+  }
+  useEffect(()=>{
+    void load();
+    const refresh=()=>{if(!document.hidden&&navigator.onLine)void load(undefined,true);};
+    const timer=setInterval(refresh,45000);window.addEventListener('online',refresh);document.addEventListener('visibilitychange',refresh);
+    return()=>{clearInterval(timer);window.removeEventListener('online',refresh);document.removeEventListener('visibilitychange',refresh);};
+  },[]);
+  useEffect(()=>{
+    if(!record)return;
+    const expires=Math.min(record.expires,record.offlineUntil||Infinity);
+    const timer=setTimeout(()=>{repo.forget?.();setRemembered(false);setRecord(null);setError('Votre accès local a expiré. Rouvrez votre lien personnel.');},Math.max(0,Math.min(expires-Date.now(),2147483647)));
+    return()=>clearTimeout(timer);
+  },[record,repo]);
   async function sendTerrainPhoto(task,slot,file){
     if(!file||busy)return;
     setBusy(true);setError('');
@@ -32,14 +96,57 @@ export default function MyMission({ repo }){
   }
   const state=record?.state;
   useEffect(()=>{if(record)applyBranding(record.settings||record.state?.settings);},[record]);
-  return <><Header settings={record?.settings || state?.settings}/><main className="club-setup trail-section mission-page">
+  const readOnly=!online||record?.offline===true;
+  const disabled=busy||readOnly;
+  return <><Header settings={record?.settings || state?.settings}/><main className="club-setup trail-section mission-page volunteer-app">
     <a className="mission-back" href="/">← Retour à l’accueil</a>
     {error&&<p role="alert">{error}</p>}
     {busy&&<p role="status">Synchronisation…</p>}
+    {notice&&<p role="status" className="volunteer-notice">{notice}</p>}
+    {readOnly&&<p className="volunteer-notice" role="status">Hors connexion · dernière copie des missions. Reconnectez-vous pour envoyer des modifications.</p>}
     {record&&<header className="mission-heading"><p className="mission-context">{record.editionName}</p>
       <h1>{state?`Bonjour ${state.volunteers[0].firstName}`:'Suivi de ma candidature'}</h1>
       <p>Ce lien personnel expire le {new Date(record.expires).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})}.</p></header>}
     {messages[record?.status]&&<p role="status">{record.status==='accepted'&&!state?'Votre candidature est acceptée. L’organisation peut vous transmettre votre lien de mission.':messages[record.status]}</p>}
+    {state&&<>
+      <nav className="volunteer-tabs" aria-label="Navigation bénévole">
+        {[['home','Accueil','home'],['map','Carte','map'],['missions','Missions','mission'],['messages','Messages','message']].map(([id,title,icon])=><button type="button" key={id} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}><ActionIcon name={icon}/><span>{title}</span></button>)}
+      </nav>
+      <section hidden={tab!=='home'&&tab!=='map'} className="volunteer-home">
+        {tab==='home'&&<div className="dashboard-card volunteer-welcome">
+          <h2>Mon espace terrain</h2><p>{(record.terrain?.length||0)+state.assignments.length} mission(s) attribuée(s)</p>
+          <div className="race-actions"><button className="primary-button" onClick={()=>setTab('missions')}>Mes missions</button><button onClick={()=>{setReport('incident');setTab('messages');}}>Signaler un problème</button></div>
+        </div>}
+        <VolunteerLocation repo={repo} enabled={!readOnly&&!!state} onPosition={setPosition}/>
+        {tab==='home'&&<div className="dashboard-card"><h2>Sur mon téléphone</h2>
+          {!installed&&<button type="button" disabled={readOnly} onClick={installApp}>Installer Kelpost Bénévole</button>}
+          {!remembered?<button type="button" disabled={readOnly} onClick={()=>{if(window.confirm('Conserver votre accès et vos missions sur cet appareil personnel ?'))remember();}}>Garder mes missions hors connexion</button>:<button type="button" onClick={()=>{repo.forget();setRemembered(false);setNotice('Copie locale supprimée.');}}>Effacer les données de cet appareil</button>}
+          <small>La copie privée expire après 24 h sans actualisation, ou plus tôt si le lien expire. Ne pas activer sur un appareil partagé.</small>
+          {!notifications&&<button type="button" disabled={readOnly} onClick={enableNotifications}>Activer les alertes dans l’application</button>}
+          {notifications&&<small>Alertes actives pendant l’ouverture de Kelpost.</small>}
+        </div>}
+      </section>
+      {tab==='map'&&<section className="dashboard-card" aria-label="Carte de mes missions">
+        {record.mapAvailable&&!readOnly?<Suspense fallback={<p role="status">Chargement de la carte…</p>}><MissionMap repo={repo} editionId={record.editionId} position={position}/></Suspense>:<p>Carte interactive indisponible. Les coordonnées restent accessibles dans vos missions.</p>}
+        {position&&<p>Ma position : {position.lat.toFixed(5)}, {position.lng.toFixed(5)} · précision {Math.round(position.accuracy)} m</p>}
+      </section>}
+      {tab==='messages'&&<section className="mission-terrain">
+        <h2>Contacter le PC course</h2>
+        {record.pcContact?.phone&&<a href={'tel:'+record.pcContact.phone.replace(/[^+0-9]/g,'')}>Appeler {record.pcContact.name||'le PC course'}</a>}
+        <p>En cas de danger immédiat, appelez les secours (112 en France). Ce formulaire n’est pas un service d’urgence.</p>
+        <div className="race-actions"><button disabled={disabled} onClick={()=>setReport('message')}>Écrire au PC</button><button className="primary-button" disabled={disabled} onClick={()=>setReport('incident')}>Signaler un problème</button></div>
+        {report&&<form className="dashboard-card" onSubmit={sendReport}><h3>{report==='incident'?'Signaler un problème':'Nouveau message'}</h3>
+          <label>Votre message<textarea required maxLength={2000} value={reportText} onChange={e=>setReportText(e.target.value)} rows={4}/></label>
+          {!position&&<button type="button" onClick={()=>{navigator.geolocation?.getCurrentPosition(p=>setPosition({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}),()=>setNotice('Position indisponible ou refusée.'),{enableHighAccuracy:true,timeout:15000});}}>Obtenir ma position pour ce signalement</button>}
+          {position&&<label><input type="checkbox" checked={reportLocation} onChange={e=>setReportLocation(e.target.checked)}/> Joindre ma position à ce signalement</label>}
+          <small>La position jointe à un signalement est conservée dans la main courante, contrairement au partage GPS temporaire.</small>
+          <div className="race-actions"><button type="button" onClick={()=>setReport(null)}>Annuler</button><button className="primary-button" disabled={disabled}>Envoyer</button></div>
+        </form>}
+        {(record.ownMessages||[]).map(m=><article key={m.id} className="dashboard-card"><small>{new Date(m.createdAt).toLocaleString('fr-FR')} · {m.status==='closed'?'Traité':'Transmis'}</small><p>{m.description}</p>{m.volunteerReply&&<p><strong>Réponse du PC :</strong> {m.volunteerReply}</p>}</article>)}
+        {!record.ownMessages?.length&&<p>Aucun message envoyé.</p>}
+      </section>}
+    </>}
+    <div hidden={!!state&&tab!=='missions'} className="volunteer-missions">
     {!!record?.terrain?.length&&<section className="mission-terrain" aria-label="Mes interventions terrain">
       <h2>Mes interventions terrain</h2>
       <p>{record.terrain.length} intervention(s) attribuée(s)</p>
@@ -52,11 +159,11 @@ export default function MyMission({ repo }){
         {!!t.equipment.length&&<p>Matériel : {t.equipment.map(n=>n.name+' × '+n.quantity).join(' · ')}</p>}
         <details><summary>Photos avant / après</summary><div className="mission-terrain-photos">{[['before','Avant'],['after','Après']].map(([slot,title])=><figure key={slot}>
           {t.photos[slot]&&<img src={t.photos[slot]} alt={title+' intervention'}/>}
-          <figcaption>{title}</figcaption><label>{t.photos[slot]?'Remplacer la photo':'Ajouter une photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';sendTerrainPhoto(t,slot,file);}}/></label>
+          <figcaption>{title}</figcaption><label>{t.photos[slot]?'Remplacer la photo':'Ajouter une photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={disabled} onChange={event=>{const file=event.target.files?.[0];event.target.value='';sendTerrainPhoto(t,slot,file);}}/></label>
         </figure>)}</div></details>
         <div className="race-actions">
           {t.point&&<a href={'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(t.point[1]+','+t.point[0])} target="_blank" rel="noreferrer">Itinéraire ↗</a>}
-          {t.next&&<button type="button" className="primary-button" disabled={busy} onClick={()=>{
+          {t.next&&<button type="button" className="primary-button" disabled={disabled} onClick={()=>{
             if(t.agreementWarning&&!window.confirm('Un accord de passage est à vérifier. Confirmer la mise à jour de la mission ?'))return;
             load({terrainId:t.id,terrainKind:t.kind,status:t.next,revision:record.revision});
           }}>{t.next==='done'?'Terminer':t.next==='marked'?'Marquer balisé':t.next==='to_unmark'?'Préparer le débalisage':'Marquer dé-balisé'}</button>}
@@ -72,17 +179,15 @@ export default function MyMission({ repo }){
           <p>{post.publicContactName} {post.publicContactPhone&&<a href={'tel:'+post.publicContactPhone.replace(/[^+0-9]/g,'')}>{post.publicContactPhone}</a>}</p>
           {Number.isFinite(post.lat)&&Number.isFinite(post.lng)&&<a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/dir/?api=1&destination='+post.lat+','+post.lng}>Itinéraire vers mon poste ↗</a>}
           <p role="status"><strong>{{expected:'À confirmer',confirmed:'Participation confirmée',absent:'Absence signalée',present:'Sur place'}[a.status]}</strong></p>
-          {a.status!=='present'&&<div className="race-actions"><button className="primary-button" disabled={busy||a.status==='confirmed'} onClick={()=>reply('confirmed')}>Je confirme</button>
-          <button disabled={busy||a.status==='absent'} onClick={()=>{if(window.confirm('Prévenir le PC de votre absence à ce poste ?'))reply('absent');}}>Je suis indisponible</button></div>}
+          {a.status!=='present'&&<div className="race-actions"><button className="primary-button" disabled={disabled||a.status==='confirmed'} onClick={()=>reply('confirmed')}>Je confirme</button>
+          <button disabled={disabled||a.status==='absent'} onClick={()=>{if(window.confirm('Prévenir le PC de votre absence à ce poste ?'))reply('absent');}}>Je suis indisponible</button></div>}
         </article>;
       })}
       <button className="primary-button" onClick={()=>downloadMission(state,record.volunteerId,record.editionId,{privateView:true})}>Garder ma fiche hors connexion</button>
       <button onClick={()=>printMission(state,record.volunteerId,record.editionId,{privateView:true})}>Imprimer ma fiche</button>
     </>}
-    {record?.mapAvailable&&<section aria-label="Carte de mes missions">
-      <button type="button" aria-expanded={mapOpen} onClick={()=>setMapOpen(open=>!open)}>{mapOpen?'Fermer la carte':'Voir les parcours de mes missions'}</button>
-      {mapOpen&&<Suspense fallback={<p role="status">Chargement de la carte…</p>}><MissionMap repo={repo} editionId={record.editionId}/></Suspense>}
-    </section>}
-    <button disabled={busy} onClick={()=>load()}>Actualiser ma fiche</button>
+    {state&&!record.terrain?.length&&!state.assignments.length&&<p>Aucune mission attribuée pour le moment.</p>}
+    </div>
+    <button disabled={busy||!online} onClick={()=>load()}>Actualiser ma fiche</button>
   </main></>;
 }

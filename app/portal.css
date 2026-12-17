@@ -491,3 +491,17 @@ body.portal-view {
 .mission-terrain-photos img {width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
 .mission-terrain-photos figcaption {font-size:12px}
 .mission-terrain .race-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.volunteer-app {padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+.volunteer-app [hidden] {display:none!important}
+.volunteer-home,.volunteer-missions {display:grid;gap:12px}
+.volunteer-tabs {position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--surface,#fffdf9);border-top:1px solid #aaa;display:grid;grid-template-columns:repeat(4,1fr);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom));gap:4px}
+#portal .volunteer-tabs button {display:grid;justify-items:center;gap:4px;border:0!important;box-shadow:none!important;background:transparent!important;color:inherit!important;font-size:12px;padding:8px 3px;min-height:54px}
+#portal .volunteer-tabs button[aria-current=page]{background:#FCFE47!important;color:#151515!important;border-radius:10px}
+.volunteer-tabs svg {width:22px;height:22px}
+.volunteer-location-actions {display:grid;gap:8px}
+.volunteer-location,.volunteer-welcome {display:grid;gap:10px}
+.volunteer-location h2,.volunteer-location p {margin:0}
+.volunteer-notice {border:1px solid #d5bd35;border-radius:8px;padding:10px;background:#fff9c9;color:#151515}
+.volunteer-app textarea {width:100%;min-height:90px}
+@media(min-width:850px){.volunteer-tabs{left:50%;right:auto;transform:translateX(-50%);width:min(740px,100%);border:1px solid #aaa;border-bottom:0;border-radius:12px 12px 0 0}}
