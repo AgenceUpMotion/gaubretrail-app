@@ -1989,6 +1989,8 @@ export async function initOrganization({
               .filter(Boolean)
           : [],
       owner = key === 'parcels' ? ref('owners', p.ownerId) : null;
+    const agreementStatus = ownerForEdition(owner || {}, editionId).agreementStatus;
+    const agreementTone = Object.hasOwn(ownerAgreementLabels, agreementStatus) ? agreementStatus : 'to_contact';
     const heading =
       key === 'posts'
         ? `Poste ${p.number}`
@@ -2059,7 +2061,9 @@ export async function initOrganization({
                 <div>
                   <dt>Accord</dt>
                   <dd>
-                    {ownerAgreementLabels[ownerForEdition(owner, editionId).agreementStatus] || 'À contacter'}
+                    <span className="map-owner-agreement" data-owner-field="agreementStatus" data-tone={agreementTone}>
+                      {ownerAgreementLabels[agreementTone]}
+                    </span>
                   </dd>
                 </div>
               </dl>
