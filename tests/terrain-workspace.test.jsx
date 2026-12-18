@@ -18,12 +18,13 @@ function MapProbe({rows,onPlace,onSelect,focus,draft,posts,plots}) {
     <output data-testid="layers">{posts.length}/{plots.length}</output>
   </section>;
 }
-function setup() {
+function setup({markingSections=[],traceAvailable=true}={}) {
   let saved=seedState();
   saved.courses=[{id:'course',editionId,name:'Forêt',geojson:{type:'FeatureCollection',features:[
     {type:'Feature',geometry:{type:'LineString',coordinates:[[1,45],[1.01,45],[1.01,45.01]]}}
   ]}}];
-  saved.operations={[editionId]:{signs:[],brushZones:[],markingSections:[]}};
+  if (!traceAvailable) delete saved.courses[0].geojson;
+  saved.operations={[editionId]:{signs:[],brushZones:[],markingSections}};
   saved.aidStations=[];saved.mapElements=[];saved.posts=[{id:'p',editionId}];saved.parcels=[{id:'plot',editionId}];
   let fail=false;
   function App() {
@@ -124,3 +125,29 @@ test('Terrain · annulation sans écriture, repères privés et ravitaillement p
     await waitFor(()=>assert.equal(read().aidStations[0].done,true));
   } finally {cleanup();}
 });
+
+for (const {title,courseId,traceAvailable} of [
+  {title:'un secteur libre reste libre même si un GPX est chargé',courseId:'',traceAvailable:true},
+  {title:'un secteur lié conserve son parcours sans GPX',courseId:'course',traceAvailable:false},
+]) {
+  test('Terrain · '+title,async()=>{
+    const coordinates=[[1,45],[1.01,45]];
+    const {screen,click,fill,read}=setup({traceAvailable,markingSections:[
+      {id:'sector',name:'Secteur Est',courseId,coordinates,status:'to_mark'},
+    ]});
+    try {
+      click('Ajouter un élément');
+      await waitFor(()=>assert.equal(screen.getByRole('button',{name:'Balisage'}).disabled,false));
+      click('Annuler');
+      click('Modifier Secteur Est');
+      fill('Nom','Secteur Est renommé');
+      click('Enregistrer');
+      await screen.findByText('Modifications enregistrées');
+      const sector=read().operations[editionId].markingSections[0];
+      assert.equal(sector.courseId,courseId);
+      assert.deepEqual(sector.coordinates,coordinates);
+      fill('Filtrer par parcours','course');
+      assert.equal(!!screen.queryByText('Repère Secteur Est renommé'),!!courseId);
+    } finally {cleanup();}
+  });
+}
