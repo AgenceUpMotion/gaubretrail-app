@@ -1,5 +1,5 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import AvailabilityEditor from '../../components/ui/AvailabilityEditor';
 import VolunteerAppLink from './VolunteerAppLink';
@@ -24,6 +24,10 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const footerRef = useRef(null);
+  useEffect(() => {
+    if (error) footerRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   const update = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
   const terms = ['firstName', 'lastName', 'phone', 'email'].map(key => normalize(draft[key].trim())).filter(Boolean);
   const suggestions = !draft.id && terms.some(term => term.length >= 2)
@@ -133,7 +137,7 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
           </details> : <><h3>Participations et postes</h3><p>Aucune participation enregistrée.</p></>}
         </section>}
       </div>
-      <footer className="volunteer-profile-footer">
+      <footer ref={footerRef} className="volunteer-profile-footer">
         {error && <p className="org-error" role="alert">{error}</p>}
         <div className="volunteer-profile-actions">
           <button type="button" disabled={busy} onClick={onClose}>Annuler</button>
