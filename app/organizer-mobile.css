@@ -264,3 +264,25 @@
     & td[colspan] { grid-column: 1 / -1; }
   }
 }
+
+@media (max-width: 850px) {
+  :is(#kelpost-overview .kp-form-drawer, .react-dialog).volunteer-profile-dialog .modal-header {
+    padding-block: 10px;
+    gap: 8px;
+  }
+  :is(#kelpost-overview .kp-form-drawer, .react-dialog).volunteer-profile-dialog .modal-header h2 {
+    max-height: 3.75em;
+    overflow-y: auto;
+    font-size: 18px;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  :is(#kelpost-overview .kp-form-drawer, .react-dialog).volunteer-profile-dialog .modal-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .volunteer-profile-dialog .volunteer-profile-footer .org-error {
+    max-height: 22dvh;
+    overflow-y: auto;
+  }
+}
