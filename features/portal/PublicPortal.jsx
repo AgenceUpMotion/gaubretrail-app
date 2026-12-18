@@ -148,13 +148,8 @@ export function Join({ repo, editionId, onClose }) {
   </Modal>;
 }
 
-export function PublicPortal({ repo }) {
-  const state = useSyncExternalStore(repo.store.subscribe, repo.store.getSnapshot, repo.store.getSnapshot);
-  const [editionId, setEdition] = useState(() => preferredEdition(state, new URLSearchParams(location.search).get('edition'), localStorage.getItem('gaubretrail-edition')));
-  const [joining, setJoining] = useState(false), [error, setError] = useState('');
-  const edition = state.editions.find(e => e.id === editionId) || state.editions[0];
-  useEffect(() => { applySeasonTheme(edition.season); applyBranding(state.settings); localStorage.setItem('gaubretrail-edition', edition.id); }, [edition.id, edition.season, state.settings]);
-  const canJoin = repo.capabilities.includes('applications') && openEdition(edition);
+export function PrivateLinkForm({ offline = false }) {
+  const [error, setError] = useState('');
   function openPrivateLink(event) {
     event.preventDefault();
     const value = new FormData(event.currentTarget).get('privateLink').trim();
@@ -169,6 +164,50 @@ export function PublicPortal({ repo }) {
     }
     location.assign('/?access=1#mission=' + token);
   }
+  return (
+    <section className="portal-card mission-lookup">
+      <h2><span className="portal-icon"><ActionIcon name="mission"/></span>Ma mission</h2>
+      {offline && <p role="status">Aucune copie de vos missions sur cet appareil. Reconnectez-vous pour ouvrir votre lien privé.</p>}
+      <form onSubmit={openPrivateLink}>
+        <label className="portal-field"><ActionIcon name="lock"/>
+          <input id="portalPrivateLink" name="privateLink" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} required placeholder="Collez votre lien privé" aria-label="Votre lien privé" aria-describedby="privateLinkHelp" onInput={() => setError('')}/>
+        </label>
+        <button type="submit" disabled={offline} className="direction-button">Ouvrir mon espace</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      <p id="privateLinkHelp">Ce lien vous est transmis par l’organisation pour consulter votre candidature ou vos missions.</p>
+    </section>
+  );
+}
+
+export function VolunteerStart() {
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return <>
+    <Header/>
+    <main className="portal-width volunteer-start">
+      <h1>Kelpost Bénévole</h1>
+      <p>Pour retrouver votre espace sur ce téléphone, collez le lien privé reçu de l’organisation.</p>
+      <PrivateLinkForm offline={offline}/>
+    </main>
+  </>;
+}
+
+export function PublicPortal({ repo }) {
+  const state = useSyncExternalStore(repo.store.subscribe, repo.store.getSnapshot, repo.store.getSnapshot);
+  const [editionId, setEdition] = useState(() => preferredEdition(state, new URLSearchParams(location.search).get('edition'), localStorage.getItem('gaubretrail-edition')));
+  const [joining, setJoining] = useState(false);
+  const edition = state.editions.find(e => e.id === editionId) || state.editions[0];
+  useEffect(() => { applySeasonTheme(edition.season); applyBranding(state.settings); localStorage.setItem('gaubretrail-edition', edition.id); }, [edition.id, edition.season, state.settings]);
+  const canJoin = repo.capabilities.includes('applications') && openEdition(edition);
   function focusSearch() {
     const input = document.getElementById('portalPrivateLink');
     input.focus({ preventScroll: true });
@@ -193,17 +232,7 @@ export function PublicPortal({ repo }) {
         <div className="hero-pin" aria-hidden="true"><img src="/assets/kelpost-map/benevole.svg" alt="" width="64" height="76"/></div>
       </section>
       <div className="portal-tools">
-        <section className="portal-card mission-lookup">
-          <h2><span className="portal-icon"><ActionIcon name="mission"/></span>Ma mission</h2>
-          <form onSubmit={openPrivateLink}>
-            <label className="portal-field"><ActionIcon name="lock"/>
-              <input id="portalPrivateLink" name="privateLink" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} required placeholder="Collez votre lien privé" aria-label="Votre lien privé" aria-describedby="privateLinkHelp" onInput={() => setError('')}/>
-            </label>
-            <button type="submit" className="direction-button">Ouvrir mon espace</button>
-          </form>
-          {error && <p role="alert">{error}</p>}
-          <p id="privateLinkHelp">Ce lien vous est transmis par l’organisation pour consulter votre candidature ou vos missions.</p>
-        </section>
+        <PrivateLinkForm/>
         <EditionCard edition={edition} editions={state.editions} onChange={setEdition}/>
       </div>
       <VolunteerGuide/>
