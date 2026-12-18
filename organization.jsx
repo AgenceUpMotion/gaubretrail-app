@@ -36,6 +36,8 @@ import {
   equipmentGroup as inferEquipmentGroup,
   ownerFields,
 } from './features/organization/page-model.mjs';
+import { postSlots, staffingGaps } from './features/planning/model.mjs';
+import { applyTimelineSchedules, timelinePlan } from './features/race/timeline.mjs';
 import { fetchCourseTrace } from './features/race/model.mjs';
 import { openRepository } from './repository.js';
 import {
@@ -50,8 +52,6 @@ import {
   acceptLegacy,
   profile,
   validate,
-  estimatePresence,
-  routePosition,
   clockMinutes,
   durationMinutes,
   formatClock,
@@ -211,9 +211,8 @@ export async function initOrganization({
     liveTime = null,
     liveCourseId = '';
   const traces = new Map(),
-    visibility = new Map(),
-    scheduleEstimates = new Map(),
-    scheduleLoads = new Map();
+    visibility = new Map();
+  let scheduleCache;
   let busy = false,
     courseFocusGeneration = 0;
   let organizationView = null,
@@ -377,8 +376,6 @@ export async function initOrganization({
     try {
       await repo.save(next);
       state = repo.state;
-      scheduleEstimates.clear();
-      scheduleLoads.clear();
       status(repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.');
       render();
       renderMap();
@@ -718,7 +715,7 @@ export async function initOrganization({
       },
       importTrace,
       applySchedules: applyEstimatedSchedules,
-      estimate: (id) => scheduleEstimates.get(id),
+      estimate: (id) => currentSchedule()?.estimates?.get(id),
       refreshEstimates: refreshPostEstimates,
       courseSheet: (course, canEdit) => {
         courseSheetView?.unmount();
@@ -1822,9 +1819,20 @@ export async function initOrganization({
     const form = event.currentTarget,
       post = ref('posts', event.target.value);
     if (!post) return;
-    const estimate = await estimatePostSchedule(post);
-    if (!form.isConnected || form.elements.postId.value !== post.id) return;
-    const values = estimate ? estimatedValues(post, estimate) : post;
+    const edition = ref('editions', editionId);
+    let values = staffingGaps(state, post, edition)[0]?.slot ?? postSlots(post, edition)[0] ?? post;
+    if (!values.start || !values.end) {
+      try {
+        const plan = await postSchedulePlan();
+        if (!plan || !form.isConnected || form.elements.postId.value !== post.id) return;
+        const estimate = plan.comparisons.find(item => item.post.id === post.id)?.estimate;
+        if (estimate) values = { date: estimate.date, start: estimate.startTime, end: estimate.endTime,
+          endDate: estimate.date === estimate.endDate ? '' : estimate.endDate };
+      } catch (error) {
+        if (!form.isConnected || form.elements.postId.value !== post.id) return;
+        status(error.message, true);
+      }
+    }
     for (const field of ['date', 'start', 'endDate', 'end']) form.elements[field].value = values[field] || '';
   }
   function edit(key, record = {}, batch) {
@@ -2423,100 +2431,46 @@ export async function initOrganization({
   function traceCoords(geo) {
     return traceSegments(geo).flat();
   }
-  const clockLabel = (value) =>
-    value
-      ? `${value.time}${value.dayOffset < 0 ? ' (veille)' : value.dayOffset > 0 ? ' (lendemain)' : ''}`
-      : '—';
-  function shiftedDate(date, days) {
-    if (!date || !days) return date || '';
-    const value = new Date(`${date}T12:00:00Z`);
-    value.setUTCDate(value.getUTCDate() + days);
-    return value.toISOString().slice(0, 10);
+  function currentSchedule() {
+    return scheduleCache?.state === state && scheduleCache.editionId === editionId ? scheduleCache : null;
   }
-  function estimatedValues(post, estimate) {
-    const baseDate = post.date || edition().date || '',
-      date = shiftedDate(baseDate, estimate.start.dayOffset),
-      endDate =
-        estimate.end.dayOffset === estimate.start.dayOffset
-          ? ''
-          : shiftedDate(baseDate, estimate.end.dayOffset);
-    return { date, start: estimate.start.time, endDate, end: estimate.end.time };
-  }
-  async function estimatePostSchedule(post) {
-    if (scheduleEstimates.has(post.id)) return scheduleEstimates.get(post.id);
-    if (scheduleLoads.has(post.id)) return scheduleLoads.get(post.id);
-    const load = (async () => {
-      if (!coordinates(post)) {
-        scheduleEstimates.set(post.id, null);
-        return null;
-      }
-      const explicit = Boolean(post.courseIds?.length),
-        candidates = rows('courses').filter((course) => !explicit || post.courseIds.includes(course.id)),
-        withCoords = (
-          await Promise.all(
-            candidates.map(async (course) => {
-              try {
-                return { course, coords: traceCoords(await getTrace(course)) };
-              } catch {
-                return { course, coords: [] };
-              }
-            }),
-          )
-        )
-          .filter((item) => item.coords.length > 1)
-          .filter((item) => explicit || routePosition(item.coords, post)?.distanceKm <= 0.08),
-        estimate = estimatePresence(withCoords, post);
-      scheduleEstimates.set(post.id, estimate);
-      return estimate;
-    })().finally(() => scheduleLoads.delete(post.id));
-    scheduleLoads.set(post.id, load);
-    return load;
+  function postSchedulePlan() {
+    if (currentSchedule()) return scheduleCache.promise;
+    const cache = { state, editionId };
+    scheduleCache = cache;
+    cache.promise = Promise.all(rows('courses').map(async course => [course.id, await getTrace(course)]))
+      .then(entries => {
+        if (currentSchedule() !== cache) return null;
+        const plan = timelinePlan(state, editionId, Object.fromEntries(entries));
+        cache.estimates = new Map(plan.comparisons.map(item => [item.post.id, item.estimate]));
+        return plan;
+      }).catch(error => {
+        if (scheduleCache === cache) scheduleCache = null;
+        throw error;
+      });
+    return cache.promise;
   }
   function refreshPostEstimates() {
-    const pending = rows('posts')
-      .filter((post) => !scheduleEstimates.has(post.id) && !scheduleLoads.has(post.id))
-      .map(estimatePostSchedule);
-    if (pending.length)
-      Promise.allSettled(pending).then(() => {
-        if (tab === 'posts' && !root.hidden) render();
-      });
+    if (currentSchedule()) return;
+    postSchedulePlan().then(plan => {
+      if (plan && tab === 'posts' && !root.hidden) render();
+    }).catch(error => status(error.message, true));
   }
   async function applyEstimatedSchedules() {
-    const posts = rows('posts'),
-      results = await Promise.all(
-        posts.map(async (post) => ({ post, estimate: await estimatePostSchedule(post) })),
-      ),
-      ready = results.filter((item) => item.estimate);
-    if (!ready.length) {
-      status(
-        'Aucun horaire calculable. Vérifiez les parcours associés, les coordonnées, les traces et les trois temps du parcours.',
-        true,
-      );
-      return;
-    }
-    if (
-      !confirm(
-        `Appliquer les horaires estimés à ${ready.length} poste(s) et à leurs affectations bénévoles ?`,
-      )
-    )
-      return;
     try {
-      await mutate((s) => {
-        for (const { post, estimate } of ready) {
-          const target = s.posts.find((item) => item.id === post.id),
-            values = estimatedValues(target, estimate);
-          Object.assign(target, values);
-          delete target.timeSlots;
-          for (const assignment of s.assignments.filter((item) => item.postId === post.id)) {
-            assignment.date = values.date || assignment.date;
-            assignment.start = values.start;
-            assignment.end = values.end;
-            if (values.endDate) assignment.endDate = values.endDate;
-            else delete assignment.endDate;
-          }
-        }
-      });
-      status(`${ready.length} horaire(s) de poste et les affectations correspondantes ont été mis à jour.`);
+      const plan = await postSchedulePlan();
+      if (!plan) return status('Les données ont changé. Relancez le calcul.', true);
+      const ready = plan.comparisons.filter(({ post, eligible, estimate }) => eligible &&
+        (post.date !== estimate.date || post.start !== estimate.startTime ||
+         post.end !== estimate.endTime || (post.endDate || post.date) !== estimate.endDate));
+      const protection = 'Les postes affectés et les relèves sont conservés.';
+      if (!ready.length) return status('Aucun nouvel horaire applicable. ' + protection);
+      const preview = ready.map(({post, estimate: e}) =>
+        'P' + post.number + ' · ' + (post.start || 'À préciser') + ' → ' + e.date + ' ' +
+        e.startTime + ' – ' + (e.endDate === e.date ? '' : e.endDate + ' ') + e.endTime);
+      if (!confirm('Appliquer ' + ready.length + ' horaire(s) ? ' + protection + '\n\n' + preview.join('\n'))) return;
+      await commit(applyTimelineSchedules(state, editionId, plan, ready.map(item => item.post.id)));
+      status(ready.length + ' horaire(s) mis à jour. ' + protection);
     } catch (error) {
       status(error.message, true);
     }

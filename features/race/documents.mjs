@@ -1,6 +1,8 @@
+import { editionMissionAssignments } from '../../lib/participation.mjs';
 import { eventName } from '../../lib/event-name.mjs';
 import {courseStops,simulatePassages} from './checkpoints.mjs';
-import { label, profile } from '../../domain.js';
+import { routeProfile } from '../../map/kilometers.mjs';
+import { label } from '../../domain.js';
 import { raceOperations } from '../../lib/race-state.mjs';
 import { courseCoordinates, editionContacts, materialPlan, supplyPlan, timelineRows, clockLabel, presenceLabels, postStateLabels, incidentLabels } from './model.mjs';
 
@@ -15,21 +17,26 @@ export function printDocument(html) {
   frame.onload=()=>{frame.contentWindow.addEventListener('afterprint',()=>frame.remove(),{once:true});frame.contentWindow.print();};frame.srcdoc=html;document.body.append(frame);setTimeout(()=>frame.remove(),60000);
 }
 function routeMap(coords,color) {
-  const points=coords.filter(c=>Number.isFinite(c[0])&&Number.isFinite(c[1]));if(points.length<2)return '<p>Trace indisponible.</p>';
+  const points=coords.flat().filter(c=>Number.isFinite(c[0])&&Number.isFinite(c[1]));if(points.length<2)return '<p>Trace indisponible.</p>';
   const lng=points.map(c=>c[0]),lat=points.map(c=>c[1]),minX=Math.min(...lng),maxX=Math.max(...lng),minY=Math.min(...lat),maxY=Math.max(...lat);
   const project=c=>[20+(c[0]-minX)/Math.max(maxX-minX,.00001)*860,240-(c[1]-minY)/Math.max(maxY-minY,.00001)*220];
-  return `<svg viewBox="0 0 900 260" role="img" aria-label="Tracé schématique du parcours"><polyline points="${points.map(c=>project(c).map(n=>n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${/^#[0-9a-f]{6}$/i.test(color)?color:'#181818'}" stroke-width="3"/><circle cx="${project(points[0])[0]}" cy="${project(points[0])[1]}" r="6" fill="#181818"/></svg><small>Tracé schématique sans fond de carte ; se référer aux coordonnées pour l’accès aux postes.</small>`;
+  return `<svg viewBox="0 0 900 260" role="img" aria-label="Tracé schématique du parcours">${coords.map(segment => `<polyline points="${segment.map(c=>project(c).map(n=>n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${/^#[0-9a-f]{6}$/i.test(color)?color:'#181818'}" stroke-width="3"/>`).join('')}<circle cx="${project(points[0])[0]}" cy="${project(points[0])[1]}" r="6" fill="#181818"/></svg><small>Tracé schématique sans fond de carte ; se référer aux coordonnées pour l’accès aux postes.</small>`;
 }
 function elevationProfile(coords) {
-  if(coords.length<2||coords.some(c=>!Number.isFinite(c[2])))return '<p>Profil altimétrique indisponible.</p>';
-  const stats=profile(coords),elevations=stats.points.map(p=>p.elevation),min=Math.min(...elevations),max=Math.max(...elevations);
-  const points=stats.points.map(p=>`${(25+p.distance/Math.max(stats.distance,.001)*850).toFixed(1)},${(180-(p.elevation-min)/Math.max(max-min,1)*150).toFixed(1)}`).join(' ');
-  return `<svg viewBox="0 0 900 210" role="img" aria-label="Profil altimétrique"><polyline points="${points}" fill="none" stroke="#181818" stroke-width="2"/><text x="25" y="203" font-size="12">0 km · ${Math.round(min)} m</text><text x="680" y="203" font-size="12">${stats.distance.toFixed(1)} km · max ${Math.round(max)} m</text></svg>`;
+  if(!coords.length||coords.flat().some(c=>!Number.isFinite(c[2])))return '<p>Profil altimétrique indisponible.</p>';
+  const stats=routeProfile(coords),elevations=stats.points.map(p=>p.elevation),min=Math.min(...elevations),max=Math.max(...elevations);
+  let index = 0;
+  const lines = coords.map(segment => {
+    const points = stats.points.slice(index, index + segment.length).map(p=>`${(25+p.distance/Math.max(stats.distance,.001)*850).toFixed(1)},${(180-(p.elevation-min)/Math.max(max-min,1)*150).toFixed(1)}`).join(' ');
+    index += segment.length;
+    return `<polyline points="${points}" fill="none" stroke="#181818" stroke-width="2"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 900 210" role="img" aria-label="Profil altimétrique">${lines}<text x="25" y="203" font-size="12">0 km · ${Math.round(min)} m</text><text x="680" y="203" font-size="12">${stats.distance.toFixed(1)} km · max ${Math.round(max)} m</text></svg>`;
 }
 export function roadbookDocument(state,editionId,{traces={},warnings=[],includeContacts=false,revision=''}={}) {
   const edition=state.editions.find(e=>e.id===editionId);if(!edition)throw Error('Édition introuvable.');
   const ops=raceOperations(state,editionId),courses=state.courses.filter(c=>c.editionId===editionId),posts=state.posts.filter(p=>p.editionId===editionId).sort((a,b)=>String(a.number).localeCompare(String(b.number),'fr',{numeric:true}));
-  const assignments=state.assignments.filter(a=>a.editionId===editionId),contacts=editionContacts(state,editionId),materials=materialPlan(state,editionId),supplies=supplyPlan(state,editionId);
+  const assignments=editionMissionAssignments(state,editionId),contacts=editionContacts(state,editionId),materials=materialPlan(state,editionId),supplies=supplyPlan(state,editionId);
   let body=`<header><small>${e(eventName(state.settings))} · ORGANISATION</small><h1>Roadbook · ${e(edition.name)}</h1><p>${e(edition.site)} · ${e(edition.date||'Date à préciser')}</p></header><p class="note">Document réservé à l’organisation${includeContacts?' — version PC avec coordonnées et incidents':' — version terrain avec les noms des équipes'}. Export du ${e(new Date().toLocaleString('fr-FR'))}${revision!==''?` · Révision ${e(revision)}`:''}. Les horaires calculés sont des estimations ; cette copie ne se met pas à jour hors connexion.</p><p class="screen-only">Pour un PDF : utilisez Imprimer puis Enregistrer au format PDF dans votre navigateur.</p>`;
   if(warnings.length)body+=`<p class="note">${warnings.map(e).join('<br>')}</p>`;
   body+=`<h2>PC course</h2><p>${e(ops.pcContact.name||'Responsable à préciser')}${includeContacts&&ops.pcContact.phone?` · ${e(ops.pcContact.phone)}`:''}</p><h2>Programme et ouverture des postes</h2>`;

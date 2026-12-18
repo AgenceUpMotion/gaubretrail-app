@@ -49,6 +49,7 @@ export function Briefing({ state, editionId, repo, headingActions }) {
     }
     const posts = new Map(state.posts.filter(post => post.editionId === editionId).map(post => [post.id, post]));
     for (const assignment of editionMissionAssignments(state, editionId)) {
+      if (attendance[assignment.id]?.status === 'absent') continue;
       if (!assignmentsByPerson.has(assignment.volunteerId)) assignmentsByPerson.set(assignment.volunteerId, []);
       assignmentsByPerson.get(assignment.volunteerId).push(assignment);
     }

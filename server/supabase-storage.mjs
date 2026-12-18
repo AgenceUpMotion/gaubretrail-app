@@ -17,7 +17,7 @@ function parsePayload(payload) {
  * Storage backed by Supabase's PostgREST API. The secret key is used only
  * from this server module; it must never be exposed as NEXT_PUBLIC_*.
  */
-export async function createSupabaseStorage({ url, secretKey, fetch: fetcher = globalThis.fetch }, seed, now = Date.now) {
+export async function createSupabaseStorage({ url, secretKey, existing = false, fetch: fetcher = globalThis.fetch }, seed, now = Date.now) {
   validate(seed);
   if (!url || !secretKey) throw configurationError('SUPABASE_URL et SUPABASE_SECRET_KEY sont nécessaires.');
   if (typeof fetcher !== 'function') throw configurationError('l’API fetch de Node.js est nécessaire.');
@@ -72,7 +72,7 @@ export async function createSupabaseStorage({ url, secretKey, fetch: fetcher = g
 
   // The migration defines the table, while this idempotent insert initializes
   // a new project from the application seed without overwriting existing data.
-  await request('/rest/v1/gaubretrail_state?on_conflict=id', {
+  if (!existing) await request('/rest/v1/gaubretrail_state?on_conflict=id', {
     method: 'POST',
     headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
     body: JSON.stringify({ id: 1, revision: 1, payload: seed }),
@@ -84,6 +84,8 @@ export async function createSupabaseStorage({ url, secretKey, fetch: fetcher = g
     if (!row) throw configurationError('la table gaubretrail_state est vide. Vérifiez la migration SQL.');
     return { revision: Number(row.revision), state: parsePayload(row.payload) };
   };
+
+  if (existing) await read();
 
   const save = async (state, revision, actor = { id: 'system', name: 'Système' }, action = 'state.save', application = null) => {
     try { validate(state); } catch (error) { throw new HttpError(422, error.message); }

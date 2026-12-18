@@ -11,6 +11,8 @@ import { applicationPayload, legacyApplications, reviewState } from './applicati
 import { HttpError } from './errors.mjs';
 import { stampRaceOperations } from './race-operations.mjs';
 import { analyzeRoutes } from './route-analysis.mjs';
+import { validate } from '../domain.js';
+import { MAX_STATE_BYTES, planRestoration, retainParticipations } from '../lib/restoration.mjs';
 import { participates } from '../lib/participation.mjs';
 
 const COOKIE = 'gaubretrail_session';
@@ -25,7 +27,7 @@ const revisionOf = value => {
 };
 const passwordValid = password => typeof password === 'string' && password.length >= 12 && password.length <= 256;
 
-export async function readJson(request, limit = 12 * 1024 * 1024) {
+export async function readJson(request, limit = MAX_STATE_BYTES) {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Un corps JSON est nécessaire.');
   if (Number(request.headers.get('content-length')) > limit) throw new HttpError(413, 'Données trop volumineuses.');
   const reader = request.body?.getReader();
@@ -49,6 +51,12 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
       if(env.GAUBRE_CLUB_DOMAIN) clubs ||= createClubs(env);
       const club=clubs?.resolveHost((request.headers.get('host') || new URL(request.url).host).toLowerCase());
       const method = request.method, secure = env.NODE_ENV === 'production';
+      if (secure && !club && route === 'session' && method === 'GET') {
+        const origin = env.GAUBRE_APP_ORIGIN;
+        if (!URL.canParse(origin) || !/^https?:\/\//.test(origin) || new URL(origin).origin !== origin) {
+          throw new HttpError(503, 'Configurez GAUBRE_APP_ORIGIN avec l’origine du site, sans barre finale.');
+        }
+      }
       if (!['GET','HEAD'].includes(method)) {
         const expected = club?.origin || env.GAUBRE_APP_ORIGIN || (secure ? '' : new URL(request.url).origin);
         if (!expected || request.headers.get('origin') !== expected) throw new HttpError(403, 'Origine de la requête non autorisée.');
@@ -226,8 +234,22 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
       if (route.startsWith('backups/') && method === 'GET') return json({ state: await db.readBackup(route.slice(8)) });
       if (route === 'backups/restore' && method === 'POST') {
         if (user.role !== 'admin') throw new HttpError(403, 'Seul un administrateur peut restaurer les données.');
-        const data = await readJson(request, 4096);
-        return json(await db.save(await db.readBackup(data?.id), revisionOf(data?.revision), actor, 'backup.restore'));
+        const importing = url.searchParams.get('import') === '1';
+        const data = importing ? null : await readJson(request, 4096);
+        const revision = revisionOf(importing ? url.searchParams.get('revision') : data?.revision);
+        const retain = importing ? url.searchParams.get('retain') === '1' : data?.retain === true;
+        const current = await db.read();
+        if (revision !== current.revision) throw new HttpError(409, 'Rechargez les données avant la restauration.');
+        let target = importing ? await readJson(request) : await db.readBackup(data?.id);
+        try { validate(target); } catch (error) { throw new HttpError(422, error.message); }
+        const changes = planRestoration(current.state, target);
+        if (changes.some(item => item.reason)) throw new HttpError(409, 'Rapprochement manuel nécessaire. Choisissez une sauvegarde compatible.');
+        if (changes.length) {
+          if (!retain) throw new HttpError(409, 'Des candidatures acceptées seraient perdues. Confirmez leur conservation.');
+          target = retainParticipations(target, changes);
+          if (Buffer.byteLength(JSON.stringify(target)) > MAX_STATE_BYTES) throw new HttpError(413, 'Sauvegarde trop volumineuse après rapprochement.');
+        }
+        return json(await db.save(target, revision, actor, 'backup.restore'));
       }
       if (route === 'users') {
         if (user.role !== 'admin') throw new HttpError(403, 'Accès administrateur nécessaire pour gérer les comptes.');

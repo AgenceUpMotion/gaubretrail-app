@@ -82,7 +82,9 @@ test('Candidatures separates requests from the validated team and counts mission
     { ...volunteer, id: 'three', active: false },
     { ...volunteer, id: 'four', applicationPending: true, application: { editionId: summer.id } },
   ];
-  state.assignments = [summer, winter].map(({ id }) => ({ editionId: id, volunteerId: 'one' }));
+  state.posts = [summer, winter].map(({ id }) => ({ id: 'post-' + id, editionId: id }));
+  state.assignments = [summer, winter].map(({ id }) => ({ editionId: id, postId: 'post-' + id, volunteerId: 'one' }));
+  state.assignments.push({ ...state.assignments[0], status: 'proposed' });
   const repo = { request: async () => ({ applications: [
     { id: 'request', status: 'pending', firstName: 'Emma', lastName: 'Thomas', notes: 'Message privé',
       availabilitySlots: [{ date: '2027-03-06', start: '08:00', end: '13:30' }] },
@@ -157,6 +159,7 @@ test('Public registration collects consent and structured availability without e
     assert.deepEqual(storage.listApplications()[0].availabilitySlots,[{date:'2026-12-01',start:'07:00',end:'12:00'}]);
     assert.equal(storage.read().state.volunteers.length,0);assert.equal(storage.read().revision,1);
     await waitFor(()=>assert.ok(screen.getByRole('dialog',{name:'Votre demande a bien été reçue'})));
+    assert.ok(screen.getByText(/elle reste inchangée/));
   } finally {cleanup();storage.close();localStorage.clear();}
 });
 

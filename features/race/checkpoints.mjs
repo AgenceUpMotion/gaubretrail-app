@@ -1,7 +1,8 @@
-import {profile,routePosition,runnerPassageAt,clockMinutes} from '../../domain.js';
+import { routeProfile } from '../../map/kilometers.mjs';
+import {routePosition,runnerPassageAt,clockMinutes} from '../../domain.js';
 
 export function courseStops(state,course,coords){
-  const stats=profile(coords);
+  const stats = routeProfile(Array.isArray(coords[0]?.[0]) ? coords : [coords]);
   const stops=[],unplaced=[];
   for(const [collection,kind] of [['posts','Poste'],['aidStations','Ravito']]){
     for(const entry of state[collection]){

@@ -7,6 +7,10 @@ export function traceSegments(geo){
   return geo?.type==='MultiLineString'?geo.coordinates:[];
 }
 
+export function courseCoordinates(course, traces = {}) {
+  return traceSegments(course.geojson || traces[course.id]).filter(segment => segment.length >= 2);
+}
+
 export const courseColor=course=>course.color||'#16875f';
 
 export function kilometerFeatures(segments,course){

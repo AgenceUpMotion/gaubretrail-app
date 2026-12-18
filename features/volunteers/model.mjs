@@ -1,5 +1,5 @@
 import { normalize, uid } from '../../domain.js';
-import { acceptParticipation, legacyApplicationsFor, markLegacyApplicationReviewed } from '../../lib/participation.mjs';
+import { activeForEdition, isMissionAssignment, acceptParticipation, legacyApplicationsFor, markLegacyApplicationReviewed } from '../../lib/participation.mjs';
 
 export const organizationRole = volunteer => volunteer.organizationRole?.trim() || 'Membre';
 export const organizationRoles = ['Président', 'Vice-président', 'Trésorier', 'Trésorier adjoint', 'Secrétaire', 'Secrétaire adjoint', 'Membre', 'Responsable inscriptions', 'Responsable bénévoles', 'Responsable parcours', 'Responsable ravitaillements', 'Responsable logistique', 'Responsable communication'];
@@ -27,24 +27,24 @@ export function validateVolunteerParticipation(volunteer, editionId) {
   const legacy = legacyApplicationsFor(volunteer).find(application => application.editionId === editionId);
   const details = volunteer.participations?.[editionId] || legacy;
   if (details) acceptParticipation(volunteer, editionId, details);
-  else volunteer.active = true;
+  else acceptParticipation(volunteer, editionId, {});
   if (legacy || hasUnscopedApplication(volunteer)) markLegacyApplicationReviewed(volunteer, editionId, 'accepted');
 }
 
 export function selectVolunteers(state, editionId, { query = '', status = '', postId = '', sort = 'asc', organizationOnly = false } = {}) {
   const rows = state.volunteers.filter(volunteer => Boolean(volunteer.organizationMember) === organizationOnly && (organizationOnly || editionIds(state, volunteer).includes(editionId))).map(volunteer => {
-    const assignments = state.assignments.filter(a => a.editionId === editionId && a.volunteerId === volunteer.id);
+    const assignments = state.assignments.filter(a => isMissionAssignment(a) && a.editionId === editionId && a.volunteerId === volunteer.id);
     const posts = assignments.map(a => state.posts.find(post => post.id === a.postId)).filter(Boolean);
     const postText = posts.map(post => `${post.number} ${post.name}`).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })).join(' / ');
     const pending = organizationOnly ? Boolean(volunteer.applicationPending) : isVolunteerPending(volunteer, editionId);
     const rejected = !organizationOnly && volunteer.participations?.[editionId]?.status === 'rejected';
     return { volunteer, assignments, posts, postText, pending, rejected };
   });
-  const active = rows.filter(row => row.volunteer.active);
+  const active = rows.filter(row => activeForEdition(row.volunteer, editionId));
   const items = rows.filter(({ volunteer, assignments, posts, postText, pending, rejected }) => {
     const search = normalize(`${volunteerName(volunteer)} ${volunteer.firstName} ${volunteer.lastName} ${volunteer.phone || ''} ${volunteer.email || ''} ${postText} ${posts.map(post=>post.postType||'').join(' ')} ${volunteer.organizationMember?organizationRole(volunteer)+' Organisation':'Bénévole'}`);
     return search.includes(normalize(query.trim()))
-      && (!status || ({active:volunteer.active,inactive:!volunteer.active,assigned:assignments.length>0,free:volunteer.active&&!pending&&!rejected&&!assignments.length,pending})[status])
+      && (!status || ({active:activeForEdition(volunteer, editionId),inactive:!activeForEdition(volunteer, editionId),assigned:assignments.length>0,free:activeForEdition(volunteer, editionId)&&!pending&&!rejected&&!assignments.length,pending})[status])
       && (!postId || (postId === 'none' ? !assignments.length : assignments.some(a => a.postId === postId)));
   }).sort((a, b) => {
     const left = sort.startsWith('post') ? a.postText || '~~~~' : volunteerName(a.volunteer);

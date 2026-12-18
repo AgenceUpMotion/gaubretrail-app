@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import { organizationPages } from '../../lib/organization-pages.mjs';
-import { participates, participationDetails } from '../../lib/participation.mjs';
+import { editionMissionAssignments, participates, participationDetails } from '../../lib/participation.mjs';
 import { Join } from '../portal/PublicPortal';
 import VolunteerForm from '../volunteers/VolunteerForm';
 import { useResource } from './useResource.mjs';
@@ -54,8 +54,7 @@ function Heading({ title, children }) {
 
 function Validated({ state, editionId, team, onView }) {
   const missions = new Map();
-  for (const assignment of state.assignments) {
-    if (assignment.editionId !== editionId) continue;
+  for (const assignment of editionMissionAssignments(state, editionId)) {
     const id = assignment.volunteerId;
     missions.set(id, (missions.get(id) || 0) + 1);
   }
@@ -170,6 +169,8 @@ export function Applications({ repo, state, editionId, applications, onReload, o
         {application.submittedAt && <p>Demande reçue le {new Date(application.submittedAt).toLocaleString('fr-FR')}</p>}
         {!selected.decision ? <ApplicationAccess {...{ repo, application, editionId }}/> : <>
           <p>Cette décision concerne uniquement l’édition sélectionnée.</p>
+          {existing && !existing.active && selected.decision === 'accepted' &&
+            <p>La fiche est inactive. Seule la participation à cette édition sera activée.</p>}
           {resource.error && <p role="alert">{resource.error}</p>}
           <div className="org-form-actions">
             <Button disabled={busy} onClick={close}>Annuler</Button>
