@@ -263,7 +263,7 @@
   .kelpost-overview .kp-directory-table :is(.kp-directory-name, .table-sort)::after {
     content: '';
     position: absolute;
-    inset: -10px -8px;
+    inset: -10px 0 -10px -8px;
   }
 }
 @media (max-width: 570px) {
@@ -277,7 +277,8 @@
   .kelpost-overview .kp-directory-table .kp-directory-more { right: 59px; }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1140px) {
+  .kelpost-overview .kp-directory-table .kp-directory-selection { width: auto; }
   .kelpost-overview .kp-directory-table :is(thead, tbody) { display: block; }
   .kelpost-overview .kp-directory-table tr { display: grid; grid-template-columns: 35px minmax(0, 1fr) auto; align-items: center; padding: 10px; border-bottom: 1px solid var(--line); }
   .kelpost-overview .kp-directory-table :is(td, th) { padding: 6px 3px; border: 0; white-space: normal; overflow-wrap: anywhere; }
@@ -289,3 +290,35 @@
   .kelpost-overview .kp-directory-table .kp-directory-empty { grid-column: 1 / -1; }
   .kelpost-overview .kp-directory-posts .kp-visually-hidden { position: static; clip-path: none; width: auto; height: auto; margin: 0; font-size: 12px; white-space: normal; }
 }
+
+/* Organisation : les messages et les états restent lisibles sur fond clair ou sombre. */
+.kelpost-overview [data-react-feature="organization-team"] .kelpost-feedback {
+  display: flex; align-items: center; gap: 10px; margin: 14px 18px; padding: 11px 14px;
+  border: 1.5px solid var(--ink); border-radius: 9px; background: var(--mint); color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink); font-weight: 700; font-size: 13px;
+}
+.kelpost-overview [data-react-feature="organization-team"] .kelpost-feedback[data-kind="loading"] { background: var(--warning); }
+.kelpost-overview [data-react-feature="organization-team"] .feedback-dismiss {
+  display: grid; place-items: center; width: 30px; height: 30px; flex: none; padding: 0;
+  background: transparent; color: inherit; border: 1px solid transparent; border-radius: 6px;
+}
+.kelpost-overview [data-react-feature="organization-team"] .feedback-dismiss:hover { border-color: currentColor; }
+.kelpost-overview [data-react-feature="organization-team"] .kp-directory-table tbody tr.kp-directory-inactive { background: color-mix(in srgb, var(--line) 32%, var(--surface)); color: var(--muted); }
+.kelpost-overview [data-react-feature="organization-team"] .kp-directory-table tbody tr.kp-directory-inactive.kp-directory-selected { background: color-mix(in srgb, var(--mint) 20%, var(--surface)); }
+.kelpost-overview [data-react-feature="organization-team"] .kp-directory-inactive .kp-avatar { filter: grayscale(1); }
+.kelpost-overview [data-react-feature="organization-team"] .kp-directory-table td[data-label="Rôle"] { white-space: normal; overflow-wrap: anywhere; min-width: 100px; }
+@media (max-width: 570px) {
+  .kelpost-overview [data-react-feature="organization-team"] .kelpost-feedback { margin: 12px; }
+}
+
+.volunteer-profile-section.volunteer-app-link {display:grid;gap:12px}
+.volunteer-app-link .volunteer-app-link-toggle {display:flex;align-items:center;text-align:left;gap:10px;width:100%;min-height:44px;background:#FCFE47!important;color:#151515!important;border:1px solid #151515!important;border-radius:9px;padding:10px 12px;font-weight:700}
+.volunteer-app-link-toggle span {flex:1}
+.volunteer-app-link-toggle .action-icon {flex-shrink:0;width:19px;height:19px}
+.volunteer-app-link-content {display:grid;gap:10px;min-width:0}
+.volunteer-app-link-content p,.volunteer-app-link-content small {margin:0;overflow-wrap:anywhere}
+.volunteer-app-link-content label {display:grid;gap:5px;min-width:0}
+.volunteer-app-link-content input {width:100%;min-width:0}
+.volunteer-app-qr {display:flex;justify-content:center}
+.volunteer-app-qr svg {display:block;width:min(100%,260px);height:auto;aspect-ratio:1;border:1px solid #ddd;border-radius:6px;background:#fff}
+.volunteer-app-link-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}

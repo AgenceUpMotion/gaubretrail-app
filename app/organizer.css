@@ -66,7 +66,7 @@
 }
 
 /* Secondary actions share the model's outlined button. Icon actions stay square. */
-#organization :is(#orgContent, #orgPageActions) button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button)) {
+#organization :is(#orgContent, #orgPageActions) button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button, .kp-map-post, .aid-preview-open)) {
   min-height: 44px;
   box-sizing: border-box;
   padding: 10px 15px;
@@ -77,7 +77,7 @@
   font: 700 13px/1.4 var(--gt-body);
   vertical-align: middle;
 }
-#organization :is(#orgContent, #orgPageActions) button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button)):hover { background: var(--gt-soft) !important; color: var(--gt-ink) !important; border-color: var(--gt-border) !important; }
+#organization :is(#orgContent, #orgPageActions) button:where(:not(.icon-action, .org-link, .primary-button, #orgAdd, .dashboard-primary, .dashboard-task, .assignment-add-button, .kp-map-post, .aid-preview-open)):hover { background: var(--gt-soft) !important; color: var(--gt-ink) !important; border-color: var(--gt-border) !important; }
 #organization :is(#orgContent, #orgPageActions) button:disabled { opacity: .5; cursor: not-allowed; }
 #organization :is(#orgContent, #orgPageActions) .primary-button { min-height: 44px; padding: 10px 15px; border: 1px solid var(--gt-black); border-radius: 9px; font-size: 13px; }
 #organization #orgContent .icon-action { display: inline-grid; place-items: center; width: 36px; height: 36px; min-height: 36px; padding: 0 !important; margin: 2px; vertical-align: middle; border: 1px solid var(--gt-border); border-radius: 9px; background: var(--gt-paper); color: var(--gt-ink); }

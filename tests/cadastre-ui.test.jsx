@@ -17,9 +17,11 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   )[1];
   const host = createMapHost();
   const handlers = [];
+  let parcelClick;
   const on = host.map.on;
   host.map.on = (...args) => {
     if (args[0] === 'click' && args.length === 2) handlers.push(args[1]);
+    if (args[0] === 'click' && args[1] === 'org-parcels-fill') parcelClick = args[2];
     on(...args);
   };
   const state = seedState();
@@ -110,8 +112,18 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.match(document.getElementById('parcelHint').textContent, /Martin/);
   await clickMap();
   assert.equal(form().elements.ownerId.value, repo.state.owners[0].id);
+  const accord = () => within(form()).getByLabelText('Accord de passage');
+  assert.equal(accord().value, 'to_contact');
+  fireEvent.change(accord(), { target: { value: 'pending' } });
   await act(async () => fireEvent.submit(form()));
   assert.equal(repo.state.parcels.length, 1);
+  assert.equal(repo.state.owners[0].editionDetails[app.getEdition().id].agreementStatus, 'pending');
+  await act(async () => {
+    document.getElementById('ownersToggle').checked = true;
+    fireEvent.change(document.getElementById('ownersToggle'));
+  });
+  const parcelFeatures = host.map.getSource('org-parcels').options.data.features;
+  assert.equal(parcelFeatures[0].properties.label, 'Martin\nEn attente');
   reference = null;
   checkMap();
   await clickMap();
@@ -141,12 +153,36 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   fireEvent.click(tools.getByRole('button', { name: 'Terminer' }));
   assert.ok(document.getElementById('organization').hidden);
   assert.equal(host.map.getLayoutProperty('org-cadastre', 'visibility'), 'none');
+  assert.equal(typeof parcelClick, 'function');
+  await act(async () => parcelClick({
+    features: [{ properties: { id: repo.state.parcels[0].id } }],
+    lngLat: { lng: 1, lat: 45 },
+  }));
+  const detail = document.getElementById('mapDetailPanel');
+  const agreementBadge = detail.querySelector('.map-owner-agreement');
+  assert.equal(agreementBadge.textContent.trim(), 'En attente');
+  assert.equal(agreementBadge.dataset.tone, 'pending');
+  await act(async () => fireEvent.click(within(detail).getByRole('button', { name: 'Fermer' })));
   await act(async () => app.open('owners'));
+  assert.equal(ui.getByLabelText('Accord de Martin').dataset.tone, 'pending');
   const current = app.getEdition();
   const next = state.editions.find((e) => e.id !== current.id);
-  await act(async () =>
-    fireEvent.change(ui.getByLabelText('Accord de Martin'), { target: { value: 'approved' } }),
-  );
+  await act(async () => fireEvent.click(ui.getByRole('button', { name: 'Modifier Martin' })));
+  const ownerForm = within(form());
+  assert.ok(ownerForm.getByRole('heading', { name: 'Suivi de l’édition' }));
+  assert.ok(ownerForm.getByRole('heading', { name: 'Identité et coordonnées' }));
+  assert.ok(ownerForm.getByRole('button', { name: 'Choisir au cadastre' }));
+  assert.ok(ownerForm.getByRole('button', { name: 'Dessiner une parcelle' }));
+  assert.equal(ownerForm.getAllByRole('button', { name: 'Modifier la parcelle' }).length, 2);
+  assert.equal(ui.queryByRole('button', { name: 'Parcelles et suivi de Martin' }), null);
+  assert.equal(ownerForm.getByLabelText('Accord').value, 'pending');
+  fireEvent.change(ownerForm.getByLabelText('Accord'), { target: { value: 'approved' } });
+  assert.equal(ownerForm.getByLabelText('Accord').dataset.tone, 'approved');
+  fireEvent.change(ownerForm.getByLabelText('Commentaire'), { target: { value: 'Passage confirmé' } });
+  await act(async () => fireEvent.submit(form()));
+  assert.equal(repo.state.owners[0].notes, 'Passage confirmé');
+  assert.equal(repo.state.owners[0].editionDetails[current.id].agreementStatus, 'approved');
+  assert.equal(ui.getByLabelText('Accord de Martin').dataset.tone, 'approved');
   await act(async () =>
     fireEvent.change(document.getElementById('editionSelect'), { target: { value: next.id } }),
   );
@@ -156,6 +192,7 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.equal(form().elements.ownerId, undefined);
   fireEvent.click(within(form()).getByRole('button', { name: 'Choisir Martin · ' + current.name }));
   assert.equal(form().elements.ownerId.value, repo.state.owners[0].id);
+  assert.equal(accord().value, 'to_contact');
   await act(async () => fireEvent.submit(form()));
   assert.equal(repo.state.parcels.length, 3);
   assert.equal(repo.state.parcels[2].editionId, next.id);

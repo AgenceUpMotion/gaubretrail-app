@@ -43,6 +43,7 @@ export async function createSupabaseStorage({ url, secretKey, existing = false, 
     let body = null;
     try { body = text ? JSON.parse(text) : null; } catch { body = text; }
     if (!response.ok) {
+      if(path.includes('gaubretrail_volunteer_positions')&&['42P01','PGRST202','PGRST205'].includes(body?.code))throw new HttpError(503,'Appliquez la migration GPS 20261217000000.');
       if(path.includes('gaubretrail_link') || path.includes('gaubretrail_volunteer_links')){
         if(['42P01','PGRST202','PGRST205'].includes(body?.code))throw new HttpError(503,'Appliquez la migration des accès bénévoles 20261214000000.');
       }
@@ -192,6 +193,16 @@ export async function createSupabaseStorage({ url, secretKey, existing = false, 
       const query=new URLSearchParams({select:'edition_id,volunteer_id,expires',token_hash:'eq.'+tokenHash(token),expires:'gt.'+now()});
       const [row]=await request('/rest/v1/gaubretrail_volunteer_links?'+query);
       return row?{volunteerId:row.volunteer_id,editionId:row.edition_id,expires:Number(row.expires)}:null;
+    },
+    async saveVolunteerPosition(token,p){
+      await request('/rest/v1/gaubretrail_volunteer_positions?expires=lte.'+now(),{method:'DELETE'});
+      await request('/rest/v1/gaubretrail_volunteer_positions?on_conflict=token_hash',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify({token_hash:tokenHash(token),edition_id:p.editionId,expires:p.expires,payload:p})});
+    },
+    async clearVolunteerPosition(token){await request('/rest/v1/gaubretrail_volunteer_positions?'+new URLSearchParams({token_hash:'eq.'+tokenHash(token)}),{method:'DELETE'});},
+    async listVolunteerPositions(editionId){
+      await request('/rest/v1/gaubretrail_volunteer_positions?expires=lte.'+now(),{method:'DELETE'});
+      const rows=await request('/rest/v1/gaubretrail_volunteer_positions?'+new URLSearchParams({select:'payload,gaubretrail_volunteer_links!inner(expires)',edition_id:'eq.'+editionId,expires:'gt.'+now(),'gaubretrail_volunteer_links.expires':'gt.'+now()}));
+      return rows.map(r=>r.payload);
     },
     revokeVolunteerLinks:(volunteerId,editionId,actor)=>rpc('manage_gaubretrail_link',{person:volunteerId,edition:editionId,digest_value:null,expires_at:null,change_actor:actor}),
     exportArchive: () => rpc('export_gaubretrail_archive', {}),

@@ -2,6 +2,7 @@ import { HeaderButton, WorkActions } from './WorkList';
 import React, { useState } from 'react';
 import { coordinates, label, normalize, scoped, uid } from '../../domain.js';
 import OwnersPage from './OwnersPage';
+import {terrainRecords} from '../../lib/terrain-work.mjs';
 import { equipmentGroup, equipmentGroups, globalCollections, nameOf, volunteerInEdition } from './page-model.mjs';
 import { EmptyRow, IconButton, Metrics, PageFeedback, Search, Select, Sort, Table, usePageAction } from './PagePrimitives';
 
@@ -33,6 +34,7 @@ export function EquipmentPage({ state, api, headingActions }) {
   const all = state.equipmentTypes, linked = item => state.posts.filter(post => post.equipmentNeeds?.some(need => need.typeId === item.id)).length;
   const items = all.filter(item => normalize(`${item.name} ${equipmentGroup(item)}`).includes(normalize(query)) && (!group || equipmentGroup(item) === group)).sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }) * (sort === 'asc' ? 1 : -1));
   async function remove(item) {
+    if (state.editions.some(e=>terrainRecords(state,e.id).some(({item:entry})=>entry.terrainEquipment?.some(n=>n.typeId===item.id)))) throw Error('Ce matériel est utilisé dans une intervention terrain. Retirez-le d’abord de sa fiche.');
     if (state.equipment.some(entry => entry.typeId === item.id) || linked(item)) throw Error(`Impossible de supprimer « ${item.name} » : retirez-le d’abord du matériel placé et des postes.`);
     if (confirm(`Supprimer définitivement « ${item.name} » ?`)) await api.mutate(next => { next.equipmentTypes = next.equipmentTypes.filter(entry => entry.id !== item.id); });
   }

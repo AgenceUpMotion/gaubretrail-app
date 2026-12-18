@@ -32,7 +32,7 @@ export function Filters({filters,change,courses,filtered,subset,scope,setScope,d
   </div>;
 }
 
-export function PointList({visible,posts,busy,selected,setSelected,open,pending,hidden,returnId}) {
+export function PointList({visible,posts,busy,selected,setSelected,open,pending,hidden,returnId,numbers}) {
   const check=useRef(null);
   const last=useRef(null);
   useEffect(()=>{
@@ -50,13 +50,14 @@ export function PointList({visible,posts,busy,selected,setSelected,open,pending,
     </header>
     <div className="kp-plan-list">
       {visible.map((s,i)=>{
+        const number=numbers?.get(s.id) ?? i+1;
         const conflict=s.status==='pending' && duplicate(posts,s);
         const checked=selected.includes(s.id);
         return <div key={s.id} className={'kp-point-row'+(checked?' is-checked':'')}>
-          {s.status==='pending' && <input type="checkbox" aria-label={'Sélectionner '+s.type+' '+(i+1)} checked={checked} disabled={busy}
+          {s.status==='pending' && <input type="checkbox" aria-label={'Sélectionner '+s.type+' '+number} checked={checked} disabled={busy}
             onChange={()=>setSelected(checked?selected.filter(id=>id!==s.id):[...selected,s.id])}/>}
           <button type="button" ref={s.id===returnId ? last : null} disabled={busy} onClick={()=>open(s)}>
-            <span><b className={'kp-point-index kp-point-'+pointTone(s)}>{i+1} · {s.type}</b>
+            <span><b className={'kp-point-index kp-point-'+pointTone(s)}>{number} · {s.type}</b>
               {placeName(s) && <span className="kp-road-name">{placeName(s)}</span>}
               <small>{s.passages.map(p=>p.name+' · km '+p.km.toLocaleString('fr-FR',{maximumFractionDigits:2})).join(' / ')}</small>
               <small>{s.status==='pending'?'Priorité '+s.priority.toLowerCase():statuses[s.status]} · {s.required} bénévole{s.required>1?'s':''}</small>

@@ -51,10 +51,14 @@ Pour corriger des caractères mal encodés après un ancien import (par exemple 
 
 ## Architecture
 
-Les corrections de confidentialité, les candidatures par édition, les comptes nominatifs, les sauvegardes et le thème jaune/noir sont détaillés dans [docs/ameliorations-organisation.md](docs/ameliorations-organisation.md). Avec Supabase, appliquer dans l’ordre les migrations jusqu’à `20261214000000_volunteer_links.sql` incluse.
+Les corrections de confidentialité, les candidatures par édition, les comptes nominatifs, les sauvegardes et le thème jaune/noir sont détaillés dans [docs/ameliorations-organisation.md](docs/ameliorations-organisation.md). Avec Supabase, appliquer dans l’ordre les migrations jusqu’à `20261217000000_volunteer_positions.sql` incluse.
 
 Pour Render, utiliser le Blueprint [render.yaml](render.yaml) et suivre [docs/render.md](docs/render.md). Le stockage SQLite nécessite un service avec disque persistant.
 
 Voir [docs/architecture.md](docs/architecture.md) pour les frontières entre React, règles métier, stockage et code historique, et [DEPLOIEMENT.md](DEPLOIEMENT.md) pour l’hébergement Node.js et la reprise des données.
 
 React gère les pages publiques et organisateur, les formulaires, la messagerie et les panneaux cartographiques. MapLibre et Three.js pilotent la carte et le relief. Les règles métier, les calculs géographiques et le serveur restent des modules JavaScript indépendants de React.
+
+## Application native bénévole
+
+Pour le partage GPS pendant le verrouillage de l’écran ou l’utilisation d’une autre application, le projet compagnon iOS/Android est disponible dans [`mobile/`](mobile/README.md). Il utilise le même lien privé et le même PC course. Construire et signer la version native avant la recette sur téléphone ; la PWA ne peut pas assurer le GPS en arrière-plan.

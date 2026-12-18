@@ -21,6 +21,7 @@ import { InventoryPage, MessagesPage } from './OperationsPages';
 import LivePage from './LivePage';
 import { PageHeader } from './overview/Primitives';
 import { organizationPages } from '../../lib/organization-pages.mjs';
+import NavigationTabs from './NavigationTabs';
 
 const views = { briefing:Briefing, flows:Feeds, clubs:Clubs, club:ClubSettings, users: Accounts, account: Account, backup: Backups, audit: Audit, roadbook: Roadbook, timeline: Timeline, raceControl: RaceControl, supplies: Supplies, logistics: Logistics, preparation: Preparation,
   posts: PostsPage, courses: CoursesPage, aidStations: FieldPage, mapElements: FieldPage, terrain: TerrainPage,
@@ -37,7 +38,7 @@ export function mountOrganizationView(container, heading) {
     const [, title, description] = organizationPages[props.view] || ['', props.title || props.view, ''];
     flushSync(() => {
       header?.render(<PageHeader {...{ title, description }}/>);
-      root.render(<View key={`${props.view}:${props.editionId}`} {...props}/>);
+      root.render(<><NavigationTabs groups={props.groups} view={props.view} onNavigate={props.onNavigate}/><View key={`${props.view}:${props.editionId}`} {...props}/></>);
     });
   }, unmount() { root.unmount(); header?.unmount(); } };
 }
@@ -82,6 +83,7 @@ function Organizer({ content, visible, view, repo, state, editionId, desktopColl
     {visible && View && createPortal(
       <div className={`kp-shell${desktopCollapsed ? ' kp-shell-expanded' : ''}`}>
         <main className="kp-main">
+          <NavigationTabs groups={props.groups} view={view} onNavigate={props.onNavigate}/>
           <View key={`${view}:${editionId}`} {...props} {...{ repo, state, editionId, applications }}/>
         </main>
       </div>,

@@ -58,7 +58,7 @@ test('React map workspace preserves the map runtime controls and initial values'
   } finally { cleanup(); }
 });
 
-test('Owners update their agreement and referent without losing contact data or search focus', async () => {
+test('Owners update their agreement without losing contact data or search focus', async () => {
   const initial = fixture(); initial.volunteers.push({id:'lead',firstName:'Louise',lastName:'Durand',active:true,organizationMember:true});
   let saved;
   const screen = render(<Harness View={RecordsPage} view="owners" forms={{owners:{title:'Propriétaires'}}} initial={initial} onState={next=>saved=next}/>);
@@ -68,8 +68,7 @@ test('Owners update their agreement and referent without losing contact data or 
     assert.equal(document.activeElement,search);
     fireEvent.change(screen.getByLabelText('Accord de Jean Dupont'),{target:{value:'approved'}});
     await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'approved'));
-    fireEvent.change(screen.getByLabelText('Référent de Jean Dupont'),{target:{value:'lead'}});
-    await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].referentId,'lead'));
+    assert.equal(screen.queryByLabelText('Référent de Jean Dupont'), null);
     assert.equal(saved.owners[0].email,'jean@example.test');
   } finally { cleanup(); }
 });
@@ -171,7 +170,7 @@ test('Live simulation keeps the selected time in sync with the map', async () =>
   } finally { cleanup(); }
 });
 
-test('Un contact commun garde ses suivis séparés et peut reprendre une parcelle sans ses anciens parcours',async()=>{
+test('Un contact commun garde ses suivis séparés et ouvre sa fiche pour reprendre une parcelle',async()=>{
   const state=fixture();
   const prior=state.editions.find(e=>e.id!==editionId).id;
   state.owners[0].agreementStatus='approved';
@@ -184,14 +183,13 @@ test('Un contact commun garde ses suivis séparés et peut reprendre une parcell
   const screen=render(<RecordsPage state={state} view="owners" editionId={editionId} api={api}/>);
   try{
     fireEvent.change(screen.getByRole('searchbox'),{target:{value:'AB0123'}});
-    assert.ok(screen.getByText('Propriétaire · 0 parcelle'));
+    assert.ok(screen.getByText('Parcelle à reprendre'));
     const agreement=screen.getByLabelText('Accord de Jean Dupont');
     assert.equal(agreement.value,'to_contact');
-    fireEvent.click(screen.getByText('Reprendre et vérifier'));
-    assert.equal(edit[0],'parcels');
-    assert.equal(edit[1].ownerId,'owner');
-    assert.equal(edit[1].id,undefined);
-    assert.deepEqual(edit[1].courseIds,[]);
+    fireEvent.click(screen.getByRole('button',{name:'Modifier Jean Dupont'}));
+    assert.equal(edit[0],'owners');
+    assert.equal(edit[1].id,'owner');
+    assert.equal(screen.queryByText('Reprendre et vérifier'),null);
     fireEvent.change(agreement,{target:{value:'pending'}});
     await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'pending'));
     assert.equal(saved.owners[0].editionDetails[prior].agreementStatus,'approved');
@@ -211,8 +209,9 @@ test('Une seule ligne et un seul accord par propriétaire pour plusieurs parcell
     assert.ok(screen.getByRole('button',{name:'Prairie'}));
     assert.ok(screen.getByRole('button',{name:'Bois'}));
     assert.ok(screen.getByText('Boucle forêt',{selector:'td'}));
-    fireEvent.click(screen.getByRole('button',{name:'Parcelles et suivi de Jean Dupont'}));
-    assert.ok(screen.getByRole('button',{name:'Supprimer Bois'}));
+    assert.equal(screen.queryByRole('button',{name:'Parcelles et suivi de Jean Dupont'}),null);
+    assert.equal(screen.queryByRole('button',{name:'Supprimer Bois'}),null);
+    assert.equal(screen.container.querySelectorAll('.work-table tbody tr').length,1);
     fireEvent.change(screen.getByLabelText('Accord de Jean Dupont'),{target:{value:'refused'}});
     await waitFor(()=>assert.equal(saved.owners[0].editionDetails[editionId].agreementStatus,'refused'));
   } finally {cleanup()}
@@ -238,5 +237,90 @@ test('Les ravitaillements affichent les besoins du calcul des consommables et re
     fireEvent.click(screen.getByRole('button',{name:'Ravitaillements'}));
     fireEvent.click(screen.getByRole('button',{name:'Modifier Ravito forêt'}));
     assert.deepEqual(edited,['aidStations','aid']);
+  } finally {cleanup()}
+});
+
+test('Le ravitaillement se place, se déplace et se sauvegarde depuis la carte sans perdre la fiche', async () => {
+  const state = fixture();
+  state.courses.push({ ...state.courses[0], id:'course-2', name:'Grande boucle' });
+  state.aidStations[0] = { ...state.aidStations[0], number:'1', lat:46.8, lng:-0.9, notes:'Note historique' };
+  let saved = state, saves = 0;
+  function MapStub({ aidStations, onMapClick, onPoint, previewPoint, thumbnail, courses }) {
+    if (thumbnail) return <div data-testid="station-preview">{thumbnail.name} · {courses.map(course=>course.name).join(', ')}</div>;
+    return <div>
+      <button onClick={()=>onMapClick?.({lat:46.81,lng:-0.91})}>Cliquer sur la carte</button>
+      <button onClick={()=>onMapClick?.({lat:46.82,lng:-0.92})}>Deuxième position</button>
+      {previewPoint && <output aria-label="Position provisoire">{previewPoint.lat}, {previewPoint.lng}</output>}
+      {aidStations.map(station=><button key={station.id} onClick={()=>onPoint(station)}>Repère {station.name}</button>)}
+    </div>;
+  }
+  const screen = render(<Harness View={FieldPage} initial={state} view="aidStations" MapView={MapStub} onState={next=>{saved=next;saves++;}}/>);
+  try {
+    const first = screen.getByRole('article');
+    assert.equal(within(first).getByTestId('station-preview').textContent,'Ravito forêt · Boucle forêt');
+    assert.ok(within(first).getByText('Litres d’eau estimés'));
+    assert.equal(screen.queryByRole('button',{name:'Cliquer sur la carte'}),null);
+    fireEvent.click(screen.getByRole('button',{name:'Ajouter un ravito'}));
+    fireEvent.click(screen.getByRole('button',{name:'Cliquer sur la carte'}));
+    assert.equal(saves,0);
+    assert.ok(screen.getByText('Position sélectionnée'));
+    const form = screen.getByRole('form',{name:'Nouveau ravitaillement'});
+    fireEvent.change(within(form).getByLabelText('Nom du ravitaillement'),{target:{value:'Ravito du pont'}});
+    fireEvent.click(within(form).getByLabelText('Grande boucle'));
+    fireEvent.click(within(form).getByRole('button',{name:'Déplacer'}));
+    fireEvent.click(screen.getByRole('button',{name:'Deuxième position'}));
+    assert.equal(within(form).getByLabelText('Nom du ravitaillement').value,'Ravito du pont');
+    assert.equal(saves,0);
+    fireEvent.click(within(form).getByRole('button',{name:'Ajouter le ravitaillement'}));
+    await waitFor(()=>assert.equal(saved.aidStations.length,2));
+    const made = saved.aidStations.find(station=>station.name==='Ravito du pont');
+    assert.equal(made.editionId,editionId);
+    assert.equal(made.number,'2');
+    assert.equal(made.lat,46.82);
+    assert.equal(made.lng,-0.92);
+    assert.deepEqual(made.courseIds,['course-2']);
+    assert.equal(made.visible,true);
+    await waitFor(()=>assert.ok(screen.getByText('Ravitaillement ajouté')));
+    assert.equal(screen.getAllByTestId('station-preview').length,2);
+    assert.ok(screen.getByText('Ravito du pont · Grande boucle'));
+    fireEvent.click(screen.getByRole('button',{name:'Agrandir la carte de Ravito forêt'}));
+    const edit = screen.getByRole('form',{name:'Modifier le ravitaillement'});
+    fireEvent.change(within(edit).getByLabelText('Nom du ravitaillement'),{target:{value:'Ravito forêt modifié'}});
+    fireEvent.click(within(edit).getByRole('button',{name:'Déplacer'}));
+    fireEvent.click(screen.getByRole('button',{name:'Cliquer sur la carte'}));
+    fireEvent.click(within(edit).getByRole('button',{name:'Enregistrer les modifications'}));
+    await waitFor(()=>assert.equal(saved.aidStations[0].name,'Ravito forêt modifié'));
+    assert.equal(saved.aidStations[0].lat,46.81);
+    assert.equal(saved.aidStations[0].notes,'Note historique');
+    assert.equal(saved.aidStations[0].postId,'post');
+    assert.equal(saved.aidStations.length,2);
+    await waitFor(()=>assert.ok(screen.getByText('Modifications enregistrées')));
+    fireEvent.click(screen.getByRole('button',{name:'Ajouter un ravito'}));
+    fireEvent.click(screen.getByRole('button',{name:'Annuler'}));
+    assert.equal(saves,2);
+    assert.equal(screen.queryByRole('form',{name:'Nouveau ravitaillement'}),null);
+  } finally {cleanup()}
+});
+
+test('Un ravito sans coordonnées propose un placement direct et la première création reste accessible', async () => {
+  const state = fixture();
+  let saved = state;
+  function MapStub({ thumbnail, onMapClick }) {
+    return thumbnail ? <span>Carte centrée sur {thumbnail.name}</span> :
+      <button onClick={()=>onMapClick?.({lat:46.87,lng:-1.01})}>Positionner ici</button>;
+  }
+  const screen = render(<Harness View={FieldPage} initial={state} view="aidStations" MapView={MapStub} onState={next=>{saved=next;}}/>);
+  try {
+    fireEvent.click(screen.getByRole('button',{name:'Placer Ravito forêt sur la carte'}));
+    fireEvent.click(screen.getByRole('button',{name:'Positionner ici'}));
+    fireEvent.click(screen.getByRole('button',{name:'Enregistrer les modifications'}));
+    await waitFor(()=>assert.ok(screen.getByText('Carte centrée sur Ravito forêt')));
+    assert.equal(saved.aidStations.length,1);
+    assert.equal(saved.aidStations[0].id,'aid');
+    assert.equal(saved.aidStations[0].lng,-1.01);
+    screen.rerender(<Harness key="empty" View={FieldPage} initial={{...state,aidStations:[]}} view="aidStations" MapView={MapStub}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Positionner ici'}));
+    assert.ok(screen.getByRole('form',{name:'Nouveau ravitaillement'}));
+    assert.equal(screen.getByLabelText('Boucle forêt').checked,true);
   } finally {cleanup()}
 });

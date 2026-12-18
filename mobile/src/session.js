@@ -1,0 +1,67 @@
+export const SHARE_MS = 60 * 60 * 1000;
+export const SEND_INTERVAL_MS = 15000;
+export const FRESH_MS = 60000;
+
+export function trustedOrigin(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && !url.username && !url.password &&
+        url.pathname === '/' && !url.search && !url.hash) return url.origin;
+  } catch {}
+  throw new Error('Configurez l’adresse HTTPS de Kelpost dans la version mobile.');
+}
+
+export function parseMissionLink(value, expectedOrigin) {
+  const origin = trustedOrigin(expectedOrigin);
+  let url;
+  try { url = new URL(value.trim()); } catch {}
+  const token = url?.hash.match(/^#mission=([a-f0-9]{64})$/)?.[1];
+  if (!url || url.origin !== origin || url.username || url.password ||
+      url.pathname !== '/' || url.search || !token) {
+    throw new Error('Collez le lien privé original du bénévole, fourni par votre organisateur Kelpost.');
+  }
+  return { origin, token };
+}
+
+export function missionIdentity(record, now = Date.now()) {
+  const person = record?.state?.volunteers?.find(v => v.id === record.volunteerId);
+  if (!person || typeof record.editionId !== 'string' || !record.editionId ||
+      !Number.isFinite(record.expires) || record.expires <= now) {
+    throw new Error('Un lien de mission bénévole actif est nécessaire, pas un lien de candidature.');
+  }
+  return {
+    name: [person.firstName, person.lastName].filter(Boolean).join(' '),
+    editionName: record.editionName || 'Édition Kelpost',
+    linkExpires: record.expires,
+  };
+}
+
+export function shareAllowed(session, now = Date.now()) {
+  return !!session && Number.isFinite(session.shareUntil) && session.shareUntil > now &&
+    Number.isFinite(session.linkExpires) && session.linkExpires > now;
+}
+
+export function freshPoint(locations, session, now = Date.now()) {
+  if (!shareAllowed(session, now) || !Array.isArray(locations)) return null;
+  const point = locations.filter(p => {
+    const c = p?.coords;
+    return Number.isFinite(p?.timestamp) && p.timestamp >= Math.max(now - FRESH_MS, session.startedAt, (session.lastCapturedAt || 0) + 1) &&
+      p.timestamp <= now + 5000 && Number.isFinite(c?.latitude) && Math.abs(c.latitude) <= 90 &&
+      Number.isFinite(c.longitude) && Math.abs(c.longitude) <= 180 &&
+      Number.isFinite(c.accuracy) && c.accuracy >= 0 && c.accuracy <= 100000;
+  }).sort((a, b) => b.timestamp - a.timestamp)[0];
+  if (!point) return null;
+  return { lat: point.coords.latitude, lng: point.coords.longitude, accuracy: point.coords.accuracy,
+    capturedAt: point.timestamp, mode: 'live', shareUntil: session.shareUntil };
+}
+
+export function canSend(session, now = Date.now()) {
+  return shareAllowed(session, now) && now - (session.lastAttempt || 0) >= SEND_INTERVAL_MS;
+}
+
+export function sharingLabel(session, now = Date.now()) {
+  if (!shareAllowed(session, now)) return 'Partage arrêté';
+  if (!session.lastSentAt) return 'En attente de la première position';
+  if (now - session.lastSentAt > 45000) return 'Dernière position connue · actualisation en attente';
+  return 'Position transmise au PC course';
+}

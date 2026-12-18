@@ -13,6 +13,26 @@ const origin = s => s.origin || {lat:s.lat,lng:s.lng};
 export const isIntersection = s => s.evidence.some(e=>e.junction==='roundabout' || e.branches===3 || e.branches===4);
 export const placeName = s => s.evidence.find(e=>typeof e.place==='string' && e.place.trim())?.place.trim() || '';
 
+// Number points by their distance from the start, not by detection priority.
+// On a shared intersection, use the first selected course that crosses it.
+export function sortSuggestionsByCourse(rows, courseIds) {
+  const ranks = new Map(courseIds.map((id, index) => [id, index]));
+  const position = suggestion => {
+    let course = Infinity, km = Infinity;
+    for (const passage of suggestion.passages) {
+      const id = passage.courseId || (suggestion.courseIds.length === 1 ? suggestion.courseIds[0] : undefined);
+      const rank = ranks.get(id) ?? Infinity;
+      if (rank < course || (rank === course && passage.km < km)) {
+        course = rank; km = passage.km;
+      }
+    }
+    return { course, km };
+  };
+  return rows.map(item => ({ item, ...position(item) }))
+    .sort((a, b) => a.course - b.course || a.km - b.km || a.item.id.localeCompare(b.item.id))
+    .map(({ item }) => item);
+}
+
 export function postPlaceName(post, suggestions) {
   if (!coordinates(post)) return '';
   let closestPlace = '', closestDistance = postMatchDistance;

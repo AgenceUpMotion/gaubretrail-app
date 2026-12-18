@@ -1,3 +1,4 @@
+import {terrainRecords,terrainNames} from '../../lib/terrain-work.mjs';
 import { eventName } from '../../lib/event-name.mjs';
 import { timelinePlan } from './timeline.mjs';
 export { courseCoordinates } from '../../map/kilometers.mjs';
@@ -87,7 +88,12 @@ export function renderCommunication(template, state, editionId, volunteer, link 
     const contact = post.publicContactPhone && `Référent : ${post.publicContactPhone}`;
     const details = [day, `${start} – ${end}${nextDay}`, post.postType, contact].filter(Boolean).join(' · ');
     return `• ${title}\n  ${details}`;
-  }).join('\n') || 'L’organisation vous communiquera vos missions.';
+  });
+  const terrainMissions=terrainRecords(state,editionId).filter(({item})=>item.terrainVolunteerId===volunteer.id).map(({kind,item})=>{
+    const details=[terrainNames[kind],item.deadline||item.date,item.unmarkDate?'Débalisage : '+item.unmarkDate:''].filter(Boolean).join(' · ');
+    return '• '+(item.name||item.label||'Intervention terrain')+'\n  '+details;
+  });
+  const missions=[...postMissions,...terrainMissions].join('\n')||'L’organisation vous communiquera vos missions.';
   const values = {
     prenom: volunteer.firstName || label(volunteer), nom: volunteer.lastName || '', edition: edition.name,
     date: communicationDateLabel(edition.date), missions, lien: link || '[lien personnel]', signature,

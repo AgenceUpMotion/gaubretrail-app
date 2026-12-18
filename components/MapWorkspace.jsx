@@ -161,7 +161,10 @@ export default memo(function MapWorkspace() {
               </label>
               <div id="postStatusLegend" className="post-status-legend" aria-label="États des postes"></div>
               <label id="ownersToggleControl">
-                <span>Propriétaires</span>
+                <span>
+                  <img src="/assets/kelpost-map/proprietaire.svg" alt="" />
+                  Propriétaires
+                </span>
                 <input id="ownersToggle" type="checkbox" defaultChecked />
               </label>
               <label>

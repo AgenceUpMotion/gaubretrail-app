@@ -193,7 +193,8 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
           assignments.length ? `Affecté · ${assignments.length} mission(s)` : organizationOnly ? 'Actif' : 'Validé · sans poste';
         const tone = pending ? 'warn' : activeForEdition(volunteer, editionId) && !rejected && assignments.length ? 'ok' : 'neutral';
         const isChecked = checked.has(volunteer.id);
-        return <tr key={volunteer.id} className={isChecked ? 'kp-directory-selected' : undefined}>
+        const rowClass = [isChecked && 'kp-directory-selected', organizationOnly && !volunteer.active && 'kp-directory-inactive'].filter(Boolean).join(' ');
+        return <tr key={volunteer.id} className={rowClass || undefined}>
           <td className="kp-directory-selection">
             <input type="checkbox" aria-label={`Sélectionner ${name}`} checked={isChecked} disabled={busy}
               onChange={event => checkVolunteer(volunteer.id, event.target.checked)}/>
@@ -205,7 +206,7 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
                 <small>{volunteer.email || volunteer.phone || 'Contact non renseigné'}</small></div>
             </div>
           </td>
-          <td data-label="Rôle">{volunteer.organizationMember ? 'Organisation' :
+          <td data-label="Rôle">{volunteer.organizationMember ? organizationRole(volunteer) :
             [...new Set(assignedPosts.map(post => post.postType).filter(Boolean))].join(' · ') || 'Bénévole'}</td>
           <td data-label="Affectation" className="kp-directory-posts">
             {assignedPosts.length ? assignedPosts.map((post, index) => {
@@ -261,7 +262,7 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
     {selected && <Modal title={`Actions · ${volunteerName(selected.volunteer)}`} className="kp-form-drawer" onClose={() => setActionId(null)}>
       <div className="kp-directory-action-list">{rowActions(selected.volunteer, selected.assignments)}</div>
     </Modal>}
-    {editing && <VolunteerForm initial={editing} state={state} editionId={editionId} getSnapshot={repository.store.getSnapshot} onSave={save}
+    {editing && <VolunteerForm initial={editing} state={state} editionId={editionId} repository={repository} getSnapshot={repository.store.getSnapshot} onSave={save}
       onClose={() => setEditing(null)} organizationMember={organizationOnly} modalClassName="kp-form-drawer"/>}
     {exportOpen && <Modal title="Exporter l’annuaire" onClose={() => setExportOpen(false)}>
       <div className="org-form-actions">

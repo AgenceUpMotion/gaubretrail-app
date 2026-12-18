@@ -1,7 +1,8 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import AvailabilityEditor from '../../components/ui/AvailabilityEditor';
+import VolunteerAppLink from './VolunteerAppLink';
 import { participationDetails } from '../../lib/participation.mjs';
 import { normalize } from '../../domain.js';
 import { activeForEdition, setVolunteerActive } from '../../lib/participation.mjs';
@@ -14,16 +15,20 @@ const contactFields = [
   { name: 'email', label: 'Adresse e-mail', type: 'email' },
 ];
 
-export default function VolunteerForm({ initial, state, editionId, onSave, onClose, getSnapshot, organizationMember = false, modalClassName }) {
+export default function VolunteerForm({ initial, state, editionId, onSave, onClose, getSnapshot, organizationMember = false, modalClassName, repository }) {
   const [base] = useState(state);
   const [draft, setDraft] = useState(() => ({
     firstName: '', lastName: '', phone: '', email: '', notes: '', active: true, publicVisible: false,
     organizationMember,
     ...initial, phone: initial.phone || '', email: initial.email || '', notes: initial.notes || '',
-    ...(!organizationMember ? { editionIds: initial.id ? editionIds(state, initial) : [editionId] } : {}),
+    ...(organizationMember ? { organizationRole: organizationRole(initial) } : { editionIds: initial.id ? editionIds(state, initial) : [editionId] }),
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const footerRef = useRef(null);
+  useEffect(() => {
+    if (error) footerRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   const update = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
   const terms = ['firstName', 'lastName', 'phone', 'email'].map(key => normalize(draft[key].trim())).filter(Boolean);
   const suggestions = !draft.id && terms.some(term => term.length >= 2)
@@ -55,6 +60,8 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
   return <Modal title={title} onClose={onClose} busy={busy} className={`volunteer-profile-dialog ${modalClassName || ''}`}>
     <form className="org-form volunteer-profile-form" onSubmit={submit}>
       <div className="volunteer-profile-body">
+        {original&&edition&&repository?.remote&&repository.user?.role!=='viewer'&&typeof repository.request==='function'&&
+          <VolunteerAppLink key={original.id+':'+edition.id} repository={repository} volunteer={original} edition={edition} disabled={busy}/>}
         <fieldset disabled={busy} className="volunteer-profile-fields">
           <section className="volunteer-profile-section">
             <header><h3>Coordonnées</h3><p>Les coordonnées et les notes sont privées et communes aux éditions.</p></header>
@@ -68,11 +75,20 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
             {suggestions.length > 0 && <section className="volunteer-suggestions"><h4>Fiches déjà présentes dans l’annuaire</h4>
               {suggestions.map(volunteer => <button type="button" key={volunteer.id} onClick={() => setDraft({
                 ...volunteer, phone: volunteer.phone || '', email: volunteer.email || '', notes: volunteer.notes || '',
-                ...(!organizationMember ? { editionIds: [...new Set([...editionIds(state, volunteer), editionId])] } : {}),
+                ...(organizationMember ? { organizationRole: organizationRole(volunteer) } : { editionIds: [...new Set([...editionIds(state, volunteer), editionId])] }),
               })}>{volunteerName(volunteer)} · Utiliser cette fiche</button>)}
             </section>}
             <label>Notes privées<textarea name="notes" rows={2} value={draft.notes} onChange={event => update('notes', event.target.value)}/></label>
           </section>
+          {organizationMember && <section className="volunteer-profile-section">
+            <h3>Rôle dans l’organisation</h3>
+            <label>Rôle<input name="organizationRole" list="organization-role-options" type="text" maxLength={100}
+              value={draft.organizationRole || ''} placeholder="Ex. Responsable inscriptions"
+              onChange={event => update('organizationRole', event.target.value)}/>
+            </label>
+            <datalist id="organization-role-options">{[...new Set([...organizationRoles, ...state.volunteers.filter(member => member.organizationMember).map(organizationRole)])].map(role => <option key={role} value={role}/>)}</datalist>
+            <p>Choisissez un rôle proposé ou saisissez un autre intitulé.</p>
+          </section>}
           <section className="volunteer-profile-section">
             <h3>Statut et publication</h3>
             <div className="volunteer-profile-options">
@@ -126,7 +142,7 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
           </details> : <><h3>Participations et postes</h3><p>Aucune participation enregistrée.</p></>}
         </section>}
       </div>
-      <footer className="volunteer-profile-footer">
+      <footer ref={footerRef} className="volunteer-profile-footer">
         {error && <p className="org-error" role="alert">{error}</p>}
         <div className="volunteer-profile-actions">
           <button type="button" disabled={busy} onClick={onClose}>Annuler</button>

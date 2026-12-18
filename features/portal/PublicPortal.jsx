@@ -72,11 +72,21 @@ export function Join({ repo, editionId, onClose }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(false);
   const update = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
   const types = signupMissionTypes;
+  const edition = repo.state.editions.find(e => e.id === draft.editionId);
   async function submit(event) {
-    event.preventDefault(); setError('');
-    if (!validAvailability(draft.availabilitySlots)) { setError('Vérifiez les dates et horaires de vos disponibilités.'); return; }
+    event.preventDefault();
+    if (busy) return;
+    setError('');
+    if (!validAvailability(draft.availabilitySlots)) {
+      const index = draft.availabilitySlots.findIndex(slot => !validAvailability([slot]));
+      event.currentTarget.querySelectorAll('.availability-card')[index]?.scrollIntoView?.({ block: 'center' });
+      setError('Vérifiez les dates et horaires. Si un créneau se termine après minuit, indiquez sa date de fin.');
+      return;
+    }
     setBusy(true);
-    try { await repo.request('applications', 'POST', draft); setSent(true); } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+    try { await repo.request('applications', 'POST', draft); setSent(true); }
+    catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
   }
   return <Modal className="join-dialog" title={sent ? 'Votre demande a bien été reçue' : 'Devenir bénévole'} busy={busy} onClose={onClose}>{sent ? <div className="join-success"><p>Merci ! L’organisation examinera votre candidature avant de confirmer votre participation et vos missions.</p><p>Si une demande est déjà en attente avec cette adresse pour cette édition, elle reste inchangée. Pour la corriger, contactez {repo.state.settings?.association?.contact ? <a href={`mailto:${repo.state.settings.association.contact}`}>l’organisation</a> : <strong>l’organisation</strong>}.</p><button className="primary-button" onClick={onClose}>Terminer</button></div> : <form id="joinForm" className="org-form" onSubmit={submit}><p>Quelques informations pour préparer votre participation. Les champs marqués * sont obligatoires.</p><fieldset disabled={busy}><div className="org-form-grid">{[['firstName', 'Prénom', 'text', 'given-name'], ['lastName', 'Nom', 'text', 'family-name'], ['email', 'Email', 'email', 'email'], ['phone', 'Téléphone', 'tel', 'tel']].map(([key, name, type, autocomplete]) => <label key={key}>{name}{key !== 'phone' && ' *'}<input name={key} type={type} required={key !== 'phone'} maxLength={key === 'email' ? 200 : key==='phone'?50:100} autoComplete={autocomplete} value={draft[key]} onChange={e => update(key, e.target.value)}/></label>)}</div>
       <label>Édition<select name="editionId" value={draft.editionId} onChange={e => setDraft(previous => ({ ...previous, editionId: e.target.value, preferredMissionTypes: [], availabilitySlots: [] }))}>{repo.state.editions.filter(openEdition).map(e => <option value={e.id} key={e.id}>{e.name}</option>)}</select></label>
@@ -90,13 +100,8 @@ export function Join({ repo, editionId, onClose }) {
     </fieldset>{error && <p role="alert" id="joinError">{error}</p>}<div className="org-form-actions"><button type="button" id="joinCancel" disabled={busy} onClick={onClose}>Annuler</button><button className="primary-button" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer ma candidature'}</button></div></form>}</Modal>;
 }
 
-export function PublicPortal({ repo }) {
-  const state = useSyncExternalStore(repo.store.subscribe, repo.store.getSnapshot, repo.store.getSnapshot);
-  const [editionId, setEdition] = useState(() => preferredEdition(state, new URLSearchParams(location.search).get('edition'), localStorage.getItem('gaubretrail-edition')));
-  const [joining, setJoining] = useState(false), [error, setError] = useState('');
-  const edition = state.editions.find(e => e.id === editionId) || state.editions[0];
-  useEffect(() => { applySeasonTheme(edition.season); applyBranding(state.settings); localStorage.setItem('gaubretrail-edition', edition.id); }, [edition.id, edition.season, state.settings]);
-  const canJoin = repo.capabilities.includes('applications') && openEdition(edition);
+export function PrivateLinkForm({ offline = false }) {
+  const [error, setError] = useState('');
   function openPrivateLink(event) {
     event.preventDefault();
     const value = new FormData(event.currentTarget).get('privateLink').trim();
@@ -111,6 +116,50 @@ export function PublicPortal({ repo }) {
     }
     location.assign('/?access=1#mission=' + token);
   }
+  return (
+    <section className="portal-card mission-lookup">
+      <h2><span className="portal-icon"><ActionIcon name="mission"/></span>Ma mission</h2>
+      {offline && <p role="status">Aucune copie de vos missions sur cet appareil. Reconnectez-vous pour ouvrir votre lien privé.</p>}
+      <form onSubmit={openPrivateLink}>
+        <label className="portal-field"><ActionIcon name="lock"/>
+          <input id="portalPrivateLink" name="privateLink" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} required placeholder="Collez votre lien privé" aria-label="Votre lien privé" aria-describedby="privateLinkHelp" onInput={() => setError('')}/>
+        </label>
+        <button type="submit" disabled={offline} className="direction-button">Ouvrir mon espace</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      <p id="privateLinkHelp">Ce lien vous est transmis par l’organisation pour consulter votre candidature ou vos missions.</p>
+    </section>
+  );
+}
+
+export function VolunteerStart() {
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return <>
+    <Header/>
+    <main className="portal-width volunteer-start">
+      <h1>Kelpost Bénévole</h1>
+      <p>Pour retrouver votre espace sur ce téléphone, collez le lien privé reçu de l’organisation.</p>
+      <PrivateLinkForm offline={offline}/>
+    </main>
+  </>;
+}
+
+export function PublicPortal({ repo }) {
+  const state = useSyncExternalStore(repo.store.subscribe, repo.store.getSnapshot, repo.store.getSnapshot);
+  const [editionId, setEdition] = useState(() => preferredEdition(state, new URLSearchParams(location.search).get('edition'), localStorage.getItem('gaubretrail-edition')));
+  const [joining, setJoining] = useState(false);
+  const edition = state.editions.find(e => e.id === editionId) || state.editions[0];
+  useEffect(() => { applySeasonTheme(edition.season); applyBranding(state.settings); localStorage.setItem('gaubretrail-edition', edition.id); }, [edition.id, edition.season, state.settings]);
+  const canJoin = repo.capabilities.includes('applications') && openEdition(edition);
   function focusSearch() {
     const input = document.getElementById('portalPrivateLink');
     input.focus({ preventScroll: true });
@@ -135,17 +184,7 @@ export function PublicPortal({ repo }) {
         <div className="hero-pin" aria-hidden="true"><img src="/assets/kelpost-map/benevole.svg" alt="" width="64" height="76"/></div>
       </section>
       <div className="portal-tools">
-        <section className="portal-card mission-lookup">
-          <h2><span className="portal-icon"><ActionIcon name="mission"/></span>Ma mission</h2>
-          <form onSubmit={openPrivateLink}>
-            <label className="portal-field"><ActionIcon name="lock"/>
-              <input id="portalPrivateLink" name="privateLink" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} required placeholder="Collez votre lien privé" aria-label="Votre lien privé" aria-describedby="privateLinkHelp" onInput={() => setError('')}/>
-            </label>
-            <button type="submit" className="direction-button">Ouvrir mon espace</button>
-          </form>
-          {error && <p role="alert">{error}</p>}
-          <p id="privateLinkHelp">Ce lien vous est transmis par l’organisation pour consulter votre candidature ou vos missions.</p>
-        </section>
+        <PrivateLinkForm/>
         <EditionCard edition={edition} editions={state.editions} onChange={setEdition}/>
       </div>
       <VolunteerGuide/>

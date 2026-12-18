@@ -2,6 +2,7 @@
 import { isMissionAssignment, participates, validAvailability } from './lib/participation.mjs';
 import { validateRaceOperations } from './lib/race-state.mjs';
 import { terrainKeys } from './lib/terrain-options.mjs';
+import { validateTerrainWork } from './lib/terrain-work.mjs';
 export const collections=['editions','courses','volunteers','assignments','posts','aidStations','owners','parcels','equipmentTypes','equipment','providerTypes','providers','messages','mapElements'];
 export const uid=()=>crypto.randomUUID();
 export const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -205,6 +206,7 @@ export function validate(s){
     if(key==='editions'&&!['summer','winter'].includes(r.season))throw Error('Saison invalide.');
     if(key==='volunteers'){required(r,['firstName','lastName']);if(r.editionIds!==undefined){if(!Array.isArray(r.editionIds)||(!r.organizationMember&&!r.editionIds.length))throw Error('Sélectionnez au moins une édition pour le bénévole.');for(const id of r.editionIds)ref('editions',id);}}
     if(key==='volunteers'){
+      if(r.organizationRole!==undefined&&(typeof r.organizationRole!=='string'||r.organizationRole.length>100))throw Error('Le rôle dans l’organisation est invalide (100 caractères maximum).');
       if(r.publicVisible!==undefined&&typeof r.publicVisible!=='boolean')throw Error('La visibilité du bénévole doit être un choix oui/non.');
       if(r.participations!==undefined){if(!r.participations||typeof r.participations!=='object'||Array.isArray(r.participations))throw Error('Participations invalides.');for(const [editionId,details] of Object.entries(r.participations)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Participation invalide.');if(details.active!==undefined&&typeof details.active!=='boolean')throw Error('Activation de la participation invalide.');if(details.publicVisible!==undefined&&typeof details.publicVisible!=='boolean')throw Error('Autorisation de publication invalide.');if(details.availabilitySlots!==undefined&&!validAvailability(details.availabilitySlots))throw Error('Créneaux de disponibilité invalides.');if(details.status&&!['accepted','pending','rejected'].includes(details.status))throw Error('Statut de participation invalide.');}}
     }
@@ -239,6 +241,7 @@ export function validate(s){
     if(key==='aidStations'&&r.postId){ref('posts',r.postId);if(s.posts.find(p=>p.id===r.postId).editionId!==r.editionId)throw Error('Le poste appartient à une autre édition.');}
     if(key==='messages'){ref('volunteers',r.volunteerId);ref('posts',r.postId);if(s.posts.find(p=>p.id===r.postId).editionId!==r.editionId)throw Error('Conversation et poste : éditions différentes.');if(!['nouveau','lu','répondu','clôturé'].includes(r.status)||!Array.isArray(r.entries))throw Error('Conversation invalide.');}
   }
+  validateTerrainWork(s);
   for(const e of s.editions){const numbers=new Set();for(const p of scoped(s,'posts',e.id)){if(numbers.has(String(p.number)))throw Error('Numéro de poste déjà utilisé dans cette édition.');numbers.add(String(p.number));}}
   return s;
 }
