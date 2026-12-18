@@ -18,12 +18,11 @@ function MapProbe({rows,onPlace,onSelect,focus,draft,posts,plots}) {
     <output data-testid="layers">{posts.length}/{plots.length}</output>
   </section>;
 }
-function setup({traceUnavailable=false}={}) {
+function setup({traceUnavailable=false,markingSections=[]}={}) {
   let saved=seedState();
   saved.courses=[{id:'course',editionId,name:'Forêt',geojson:{type:'FeatureCollection',features:[
     {type:'Feature',geometry:{type:'LineString',coordinates:[[1,45],[1.01,45],[1.01,45.01]]}}
   ]}}];
-  if (!traceAvailable) delete saved.courses[0].geojson;
   saved.operations={[editionId]:{signs:[],brushZones:[],markingSections}};
   saved.aidStations=[];saved.mapElements=[];saved.posts=[{id:'p',editionId}];saved.parcels=[{id:'plot',editionId}];
   if (traceUnavailable) {
@@ -146,5 +145,27 @@ test('Terrain · renommer un secteur sans tracé conserve son parcours et ses po
     assert.equal(sector.courseId,'course');
     assert.deepEqual(sector.coordinates,[[1,45],[1.01,45]]);
     assert.ok(screen.getByText('Repère Secteur Est renommé'));
+  } finally {cleanup();}
+});
+
+test('Terrain · renommer un secteur en dessin libre ne le rattache pas au parcours chargé',async()=>{
+  const coordinates=[[1,45],[1.01,45]];
+  const {screen,click,fill,read}=setup({markingSections:[
+    {id:'free',name:'Secteur libre',courseId:'',coordinates,status:'to_mark'},
+  ]});
+  try {
+    click('Ajouter un élément');
+    await waitFor(()=>assert.equal(screen.getByRole('button',{name:'Balisage'}).disabled,false));
+    click('Annuler');
+    click('Modifier Secteur libre');
+    fill('Nom','Secteur libre renommé');
+    click('Enregistrer');
+    await screen.findByText('Modifications enregistrées');
+    const sector=read().operations[editionId].markingSections[0];
+    assert.equal(sector.courseId,'');
+    assert.deepEqual(sector.coordinates,coordinates);
+    assert.ok(screen.getByText('Repère Secteur libre renommé'));
+    fill('Filtrer par parcours','course');
+    assert.equal(screen.queryByText('Repère Secteur libre renommé'),null);
   } finally {cleanup();}
 });
