@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 function gps(p){return {lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,capturedAt:p.timestamp};}
-export default function VolunteerLocation({repo,enabled,onPosition,compact=false}){
+export default function VolunteerLocation({repo,enabled,onPosition,onShowMap,compact=false}){
   const [mode,setMode]=useState('off'),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
   const watch=useRef(null),timer=useRef(null),heartbeat=useRef(null),last=useRef(0),session=useRef(0),active=useRef('off'),sending=useRef(false),stopping=useRef(false);
   function clear(){
@@ -43,7 +43,7 @@ export default function VolunteerLocation({repo,enabled,onPosition,compact=false
     const success=p=>{
       if(id!==session.current)return;
       const point=gps(p);onPosition(point);setBusy(false);
-      if(kind==='local')setStatus('Position personnelle · non transmise.');
+      if(kind==='local'){setStatus('Position personnelle · non transmise.');onShowMap?.();}
       else if(kind==='once'||Date.now()-last.current>=15000){last.current=Date.now();void send(point,kind,id);}
     };
     const error=e=>{if(id!==session.current)return;const shared=active.current==='live';clear();onPosition(null);setMode('off');setBusy(false);if(shared)repo.stopPosition().catch(()=>{});setStatus(e.code===1?'Autorisation GPS refusée. Vous pouvez continuer sans localisation.':'Position indisponible. Réessayez en extérieur.');};
