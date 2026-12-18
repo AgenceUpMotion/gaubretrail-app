@@ -8,7 +8,7 @@ export function stampRaceOperations(previous, incoming, actor, now = new Date().
     const before=raceOperations(previous,editionId);
     if(Array.isArray(ops.incidents)) for(const incident of ops.incidents) {
       const old=before.incidents.find(item=>item.id===incident.id);
-      const keys=['title','description','postId','kind','severity','status','responsible','bib'];
+      const keys=['title','description','postId','kind','severity','status','responsible','bib','volunteerReply'];
       const changed=!old||keys.some(key=>incident[key]!==old[key]);
       incident.createdAt=old?.createdAt||now;incident.createdBy=old?.createdBy||actor.name;
       incident.updatedAt=changed?now:old.updatedAt;

@@ -23,7 +23,8 @@ function setup({traceUnavailable=false}={}) {
   saved.courses=[{id:'course',editionId,name:'Forêt',geojson:{type:'FeatureCollection',features:[
     {type:'Feature',geometry:{type:'LineString',coordinates:[[1,45],[1.01,45],[1.01,45.01]]}}
   ]}}];
-  saved.operations={[editionId]:{signs:[],brushZones:[],markingSections:[]}};
+  if (!traceAvailable) delete saved.courses[0].geojson;
+  saved.operations={[editionId]:{signs:[],brushZones:[],markingSections}};
   saved.aidStations=[];saved.mapElements=[];saved.posts=[{id:'p',editionId}];saved.parcels=[{id:'plot',editionId}];
   if (traceUnavailable) {
     saved.courses[0].geojson=null;

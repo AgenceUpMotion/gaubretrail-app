@@ -41,3 +41,16 @@
   .race-post header label { display: block; margin-top: 10px; }
   .race-attendance > select { flex: 1; min-width: 160px; }
 }
+
+.pc-volunteer-positions .mission-map-canvas {height:360px;min-height:260px;width:100%;border-radius:10px;overflow:hidden}
+.pc-position-row {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--gt-line)}
+.pc-position-row>div {display:grid;gap:4px;flex:1}
+.pc-position-row small {color:var(--gt-muted)}
+
+#organization #orgContent .race-desk .pc-toolbar{padding:12px 14px;margin:0 0 14px;border:1px solid var(--gt-border);border-radius:15px;background:var(--gt-card)}
+#organization #orgContent .race-desk .pc-toolbar small{color:var(--gt-muted);font-size:12px}
+#organization #orgContent .race-desk .pc-nav-panel .race-incident{border:1px solid var(--gt-line);border-left:3px solid var(--gt-pink);border-radius:10px;background:var(--gt-card);box-shadow:none}
+#organization #orgContent .race-desk .pc-nav-panel .race-incident.severity-urgent{border-left-color:#B4232D}
+#organization #orgContent .race-desk .pc-nav-panel .race-incident.severity-info{border-left-color:var(--gt-mint)}
+#organization #orgContent .inventory-terrain{margin-top:20px;padding:16px;border:1px solid var(--gt-border);border-radius:15px;background:var(--gt-card)}
+#organization #orgContent .inventory-terrain>p{color:var(--gt-muted);font-size:12px}

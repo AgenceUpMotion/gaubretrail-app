@@ -687,6 +687,7 @@ export async function initOrganization({
       state,
       editionId,
       forms,
+      groups: navigationGroups(),
       api: pageApi(),
       headingActions,
       onSave: commit,
@@ -2320,7 +2321,7 @@ export async function initOrganization({
     map.stop();
     map.resize();
     openMapDetail(p, key);
-    requestAnimationFrame(() =>
+    (window.requestAnimationFrame || (callback => setTimeout(callback, 0)))(() =>
       map.easeTo({
         center: [Number(p.lng), Number(p.lat)],
         zoom,
@@ -3512,7 +3513,7 @@ export async function initOrganization({
                     onClick={() => {
                       document.activeElement?.blur();
                       publicDialog.close();
-                      requestAnimationFrame(() => showPoint(p, 'posts'));
+                      (window.requestAnimationFrame || (callback => setTimeout(callback, 0)))(() => showPoint(p, 'posts'));
                     }}
                     data-mission-map={p.id}
                   >

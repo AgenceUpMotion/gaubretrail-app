@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { applicationLinkPrefix, findTrackedApplication, missionScope, personalMap, personalMission } from './missions.mjs';
+import { applicationLinkPrefix, findTrackedApplication, missionScope, personalMap, personalMission, personalPosition, coursePositions } from './missions.mjs';
 import { courseTrace, organizerMapAsset } from './geometry.mjs';
 import { njukoVault } from './njuko-vault.mjs';
 import { feedConfiguration, fetchFeed, normalizeSettings, serverSettings } from './feeds.mjs';
@@ -100,6 +100,12 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
       }
       const url=new URL(request.url);
       const traceForCourse=course=>courseTrace(course,{allowLegacy:!club,env});
+      if(route==='my-mission/position' && ['POST','DELETE'].includes(method)){
+        const key=request.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+        if(!key)throw new HttpError(403,'Lien privé nécessaire.');
+        if(method==='POST')await db.consumeRateLimit('gps:'+digest(key),12,60000);
+        return json(await personalPosition(db,key,method==='DELETE'?null:await readJson(request,1024)));
+      }
       if((route==='my-mission' && ['GET','POST'].includes(method)) || (route==='my-mission/map' && method==='GET')){
         const key=request.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
         if(!key)throw new HttpError(403,'Lien privé nécessaire.');
@@ -111,6 +117,14 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         return json(await personalMission(db,key,reply));
       }
       if (!user) throw new HttpError(401, 'Connexion administrateur nécessaire.');
+      // Organizer mutations require a write role, regardless of UI visibility.
+      if (!['GET','HEAD'].includes(method)&&!['logout','account'].includes(route)&&!['admin','organizer'].includes(user.role)) {
+        throw new HttpError(403,'Accès en lecture seule.');
+      }
+      if(route==='volunteer-positions' && method==='GET'){
+        if(!['admin','organizer'].includes(user.role))throw new HttpError(403,'Accès organisateur nécessaire.');
+        return json({positions:await coursePositions(db,url.searchParams.get('editionId'))});
+      }
       if (route==='route-analysis' && method==='POST') {
         if (!['admin','organizer'].includes(user.role)) throw new HttpError(403,'Accès organisateur nécessaire.');
         const input = await readJson(request,8192);

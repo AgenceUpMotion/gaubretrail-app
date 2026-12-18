@@ -77,9 +77,10 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
     </div>
     <fieldset disabled={busy||photoBusy}>
       <section className="tf-form-section">
-      <h3>1. Emplacement</h3>
+      <h3><span>1</span> Emplacement</h3>
       {kind==='marking' && <label>Tracé à suivre
-        <select value={draft.snapped?draft.courseId:''} onChange={e=>restart({courseId:e.target.value,snapped:!!e.target.value})}>
+        <select value={draft.courseId||''} onChange={e=>restart({courseId:e.target.value,snapped:!!e.target.value})}>
+          {draft.courseId&&!courseOptions.some(c=>c.id===draft.courseId)&&<option value={draft.courseId} disabled>{courses.find(c=>c.id===draft.courseId)?.name||'Parcours associé'} · tracé indisponible</option>}
           {courseOptions.map(course=><option key={course.id} value={course.id}>{course.name}</option>)}
           {traceUnavailable && <option value={draft.courseId} disabled>{linkedCourse?.name || 'Parcours lié'} (tracé indisponible)</option>}
           <option value="">Dessin libre</option>
@@ -101,7 +102,7 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
         <small>Vérifiez les autorisations avant intervention. Le contrôle utilise uniquement les parcelles enregistrées.</small></div>}
       </section>
       <section className="tf-form-section">
-      <h3>2. Intervention</h3>
+      <h3><span>2</span> Intervention</h3>
       <label>{kind==='sign'?'Texte du panneau':'Nom'}
         <input required placeholder={types[kind][0]} {...field('title')}/>
       </label>
@@ -114,32 +115,32 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
       <label>{note}<textarea rows="3" {...field('note')}/></label>
       </section>
       <section className="tf-form-section">
-      <h3>3. Organisation</h3>
-      <label>Responsable<input {...field('manager')} placeholder="Nom ou équipe"/></label>
-      <label>Attribuer à un bénévole
+      <h3><span>3</span> Organisation</h3>
+      <label>Équipe ou contact terrain<input {...field('manager')} placeholder="Nom ou équipe"/></label>
+      <label>Mission dans l’application bénévole
         <select {...field('volunteerId')}>
           <option value="">Non attribué</option>
           {draft.volunteerId&&!volunteers.some(v=>v.id===draft.volunteerId)&&<option value={draft.volunteerId}>Ancien responsable</option>}
           {volunteers.map(v=><option key={v.id} value={v.id}>{[v.firstName,v.lastName].filter(Boolean).join(' ')}</option>)}
         </select>
       </label>
-      {draft.volunteerId&&<small>La mission apparaîtra dans le lien privé du bénévole.</small>}
+      <small>{draft.volunteerId?'La mission apparaîtra dans le lien privé du bénévole.':'Sans bénévole attribué, cette intervention reste uniquement dans l’organisation.'}</small>
       {kind==='aid' ? <div className="tf-fields">
         <label>Ouverture<input type="time" {...field('start')}/></label>
         <label>Fermeture<input type="time" {...field('end')}/></label>
       </div> : <label>{kind==='brush'?'Échéance':kind==='marking'?'Date de balisage':'Date prévue'}<input type="date" {...field('date')}/></label>}
       {kind==='marking'&&<label>Date de débalisage<input type="date" {...field('unmarkDate')}/></label>}
       <div className="tf-fields">
-        <label>Statut<select {...field('stage')} className="tf-status-field" style={{'--tone':tone}}>
+        <label>Statut<div className="tf-status" style={{'--tone':tone}}><i aria-hidden="true"/><select {...field('stage')} className="tf-status-field">
           {Object.entries(kind==='marking'?stages:states).map(([id,label])=><option key={id} value={id}>{label}</option>)}
-        </select></label>
+        </select></div></label>
         {kind==='brush' && <label>Priorité<select {...field('priority')}>
           <option value="high">Haute</option><option value="normal">Normale</option><option value="low">Basse</option>
         </select></label>}
       </div>
       </section>
       <details className="tf-form-section tf-optional">
-        <summary>Matériel {draft.equipment.length>0&&'('+draft.equipment.length+')'}</summary>
+        <summary><Icon name="box" small/>Matériel {draft.equipment.length>0&&'('+draft.equipment.length+')'}<Icon name="down" small/></summary>
         <label>Ajouter depuis le catalogue<select value="" onChange={e=>addEquipment(e.target.value)}>
           <option value="">Choisir un matériel…</option>
           {equipmentTypes.filter(t=>!draft.equipment.some(n=>n.typeId===t.id)).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
@@ -152,7 +153,7 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
         <small>Les quantités alimentent les besoins matériels de l’édition.</small>
       </details>
       <details className="tf-form-section tf-optional">
-        <summary>Photos avant / après {Object.keys(draft.photos).length>0&&'('+Object.keys(draft.photos).length+')'}</summary>
+        <summary><Icon name="file" small/>Photos avant / après {Object.keys(draft.photos).length>0&&'('+Object.keys(draft.photos).length+')'}<Icon name="down" small/></summary>
         <div className="tf-photo-grid">{[['before','Avant'],['after','Après']].map(([slot,title])=><div key={slot}>
           {draft.photos[slot]&&<img src={draft.photos[slot]} alt={'Photo '+title.toLowerCase()}/>}
           <label>{title}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value='';photo(slot,file);}}/></label>
@@ -164,8 +165,10 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
       </details>
       {!operations[kind] && !item.id && <small>Ce repère restera privé à la création.</small>}
     </fieldset>
-    {error && <p role="alert" className="org-error">{error}</p>}
-    {!validGeometry && <p className="tf-help">Indiquez un emplacement valide pour enregistrer.</p>}
-    <button className="primary-button tf-save" disabled={busy||photoBusy}>{busy?'Enregistrement…':'Enregistrer'}</button>
+    <footer className="tf-editor-footer">
+      {error && <p role="alert" className="org-error">{error}</p>}
+      {!validGeometry && <p className="tf-help">Indiquez un emplacement valide pour enregistrer.</p>}
+      <button className="primary-button tf-save" disabled={busy||photoBusy}>{busy?'Enregistrement…':'Enregistrer'}</button>
+    </footer>
   </form>;
 }
