@@ -263,7 +263,7 @@
   .kelpost-overview .kp-directory-table :is(.kp-directory-name, .table-sort)::after {
     content: '';
     position: absolute;
-    inset: -10px -8px;
+    inset: -10px 0 -10px -8px;
   }
 }
 @media (max-width: 570px) {
@@ -277,7 +277,8 @@
   .kelpost-overview .kp-directory-table .kp-directory-more { right: 59px; }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1140px) {
+  .kelpost-overview .kp-directory-table .kp-directory-selection { width: auto; }
   .kelpost-overview .kp-directory-table :is(thead, tbody) { display: block; }
   .kelpost-overview .kp-directory-table tr { display: grid; grid-template-columns: 35px minmax(0, 1fr) auto; align-items: center; padding: 10px; border-bottom: 1px solid var(--line); }
   .kelpost-overview .kp-directory-table :is(td, th) { padding: 6px 3px; border: 0; white-space: normal; overflow-wrap: anywhere; }
