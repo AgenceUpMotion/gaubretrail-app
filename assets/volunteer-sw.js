@@ -4,16 +4,26 @@ const safe=url=>url.origin===self.location.origin&&(url.pathname.startsWith('/_n
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('kelpost-volunteer-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 async function put(cache,url){
- const response=await fetch(url,{credentials:'omit'});
- if(response.ok&&response.type==='basic')await cache.put(url,response);
+ const response=await fetch(url,{credentials:'omit',redirect:'error'});
+ if(!response.ok||response.type!=='basic')throw Error('Ressource indisponible');
+ await cache.put(url,response);
 }
 self.addEventListener('message',event=>{
  if(event.data?.type!=='prepare-volunteer')return;
  event.waitUntil((async()=>{
-  const cache=await caches.open(CACHE);
-  await put(cache,ENTRY);
-  const urls=[...new Set((event.data.resources||[]).filter(v=>typeof v==='string'&&safe(new URL(v))).slice(0,300))];
-  await Promise.allSettled(urls.map(url=>put(cache,url)));
+  let ready=false;
+  try {
+   const cache=await caches.open(CACHE);
+   const urls=[...new Set(event.data.resources.filter(v=>typeof v==='string'&&safe(new URL(v))))];
+   if(urls.length>300||!urls.some(url=>/\.m?js$/.test(new URL(url).pathname)))return;
+   // Publish the launch page only after its scripts and styles have been saved.
+   const results=await Promise.allSettled(urls.map(url=>put(cache,url)));
+   const required=urls.map(url=>/\.(?:js|mjs|css)$/.test(new URL(url).pathname));
+   if(results.some((r,i)=>required[i]&&r.status==='rejected'))return;
+   await put(cache,ENTRY);
+   ready=true;
+  } catch { /* Keep the last working shell if this refresh fails. */ }
+  finally { event.ports?.[0]?.postMessage({ready}); }
  })());
 });
 self.addEventListener('fetch',event=>{
