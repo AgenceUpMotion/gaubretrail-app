@@ -543,3 +543,66 @@ body.portal-view {
   #portal .volunteer-app .mission-heading {scroll-margin-top:12px}
   #portal .volunteer-app .dashboard-card h2 {font-size:20px}
 }
+
+/* Volunteer launch, saved missions and field reports */
+#portal .volunteer-start {
+  width: min(90%, 520px);
+  margin: clamp(24px, 6vh, 60px) auto;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#portal .volunteer-start h1 { font: 900 clamp(26px, 6vw, 36px)/1.15 var(--gt-display); }
+#portal .volunteer-start > p { line-height: 1.5; margin: 12px 0 22px; }
+#portal :is(.volunteer-start,.volunteer-app) .mission-lookup { min-width: 0; }
+#portal :is(.volunteer-start,.volunteer-app) .mission-lookup form { display: grid; gap: 12px; }
+#portal :is(.volunteer-start,.volunteer-app) .mission-lookup input { font-size: 16px; }
+#portal :is(.volunteer-start,.volunteer-app) .mission-lookup [role=status] { line-height: 1.4; margin-top: 12px; }
+#portal .volunteer-app :is(.volunteer-install-help,.volunteer-storage) {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--gt-mint, #91e0c3);
+  color: #151515;
+  border-radius: 10px;
+}
+#portal .volunteer-app .volunteer-install-help p { margin: 0; color: inherit; }
+#portal .volunteer-app .volunteer-storage { margin: 0; }
+#portal .volunteer-app .mission-coordinates { font-variant-numeric: tabular-nums; user-select: all; }
+#portal .volunteer-app .mission-terrain summary { min-height: 44px; padding-block: 12px; }
+#portal .volunteer-app .mission-terrain-photos label { display: grid; min-width: 0; gap: 6px; }
+#portal .volunteer-app .mission-terrain-photos input { width: 100%; min-height: 44px; box-sizing: border-box; }
+#portal .volunteer-app .mission-terrain textarea { font-size: 16px; scroll-margin-bottom: 105px; }
+@media (max-width: 600px) {
+  #portal .volunteer-app .mission-terrain-photos { grid-template-columns: minmax(0,1fr); gap: 16px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #portal .volunteer-app.club-setup {
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+    overflow-wrap: anywhere;
+  }
+  #portal .volunteer-app .mission-map-canvas { min-height: 230px; }
+  #portal .volunteer-app .volunteer-tabs {
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+}
+#portal .volunteer-app :is(.volunteer-map,.volunteer-report) { scroll-margin-block: 12px 100px; }
+#portal .volunteer-app .volunteer-report-location {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+#portal .volunteer-app .volunteer-report-location input[type=checkbox] {
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+}
+#portal .volunteer-app .volunteer-map-active > p[role=status]:first-child {
+  min-height: clamp(18rem, 55vh, 32rem);
+}
