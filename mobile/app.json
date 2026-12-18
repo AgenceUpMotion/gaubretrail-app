@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Kelpost Bénévoles",
+    "slug": "kelpost-benevoles",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "fr.kelpost.benevoles",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "fr.kelpost.benevoles",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Kelpost utilise votre position pour la transmettre au PC course lorsque vous activez le partage.",
+          "locationAlwaysAndWhenInUsePermission": "Kelpost transmet votre position au PC course pendant le partage que vous avez activé, même si vous verrouillez le téléphone ou utilisez une autre application.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "icon": "./assets/icon.png"
+  }
+}

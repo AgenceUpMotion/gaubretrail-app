@@ -1,0 +1,177 @@
+import * as Location from 'expo-location';
+import * as TaskManager from 'expo-task-manager';
+import * as SecureStore from 'expo-secure-store';
+import { PermissionsAndroid, Platform } from 'react-native';
+import { configuredOrigin, request } from './api.js';
+import { canSend, freshPoint, missionIdentity, parseMissionLink, shareAllowed, SHARE_MS, trustedOrigin } from './session.js';
+
+const TASK = 'kelpost-gps-sharing-v1';
+const KEY = 'kelpost.private-mission.v1';
+const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+let queue = Promise.resolve();
+function serialized(action) {
+  const result = queue.then(action, action);
+  queue = result.catch(() => {});
+  return result;
+}
+
+export async function readSession() {
+  const raw = await SecureStore.getItemAsync(KEY, options);
+  if (!raw) return null;
+  const value = JSON.parse(raw);
+  if (value.origin !== trustedOrigin(configuredOrigin) || !/^[a-f0-9]{64}$/.test(value.token)) {
+    throw new Error('Le serveur configuré ne correspond plus au lien privé.');
+  }
+  return value;
+}
+async function save(session) {
+  await SecureStore.setItemAsync(KEY, JSON.stringify(session), options);
+  return session;
+}
+async function stopNative() {
+  if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
+}
+async function stopInternal(session, message = 'Partage arrêté.') {
+  if (!session) { await stopNative(); return null; }
+  // Invalidate consent before stopping the task or making another network call.
+  const next = { ...session, shareUntil: 0, lastAttempt: 0, message };
+  try { await save(next); } finally { await stopNative(); }
+  try {
+    await request(session, 'my-mission/position', 'DELETE');
+  } catch {
+    next.message = 'Partage arrêté sur ce téléphone. La dernière position expirera automatiquement.';
+    await save(next);
+  }
+  return next;
+}
+
+export function connect(link) {
+  return serialized(async () => {
+    const previous = await readSession();
+    if (previous) throw new Error('Déconnectez le lien actuel avant d’en associer un autre.');
+    const access = parseMissionLink(link, configuredOrigin);
+    const record = await request(access, 'my-mission');
+    return save({ ...access, ...missionIdentity(record), shareUntil: 0, message: 'Lien privé associé. Le GPS est désactivé.' });
+  });
+}
+
+export function startSharing() {
+  return serialized(async () => {
+    const session = await readSession();
+    if (!session || session.linkExpires <= Date.now()) throw new Error('Ce lien privé a expiré.');
+    if (shareAllowed(session) && await Location.hasStartedLocationUpdatesAsync(TASK)) return session;
+    if (!await TaskManager.isAvailableAsync()) {
+      throw new Error('Le GPS en arrière-plan nécessite la version native installée, pas Expo Go.');
+    }
+    const foreground = await Location.requestForegroundPermissionsAsync();
+    if (!foreground.granted) throw new Error('Autorisez la localisation dans les réglages du téléphone.');
+    const background = await Location.requestBackgroundPermissionsAsync();
+    if (!background.granted) throw new Error('Autorisez la localisation en arrière-plan (Toujours) dans les réglages du téléphone.');
+    if (!await Location.hasServicesEnabledAsync()) throw new Error('Activez le service de localisation du téléphone.');
+    if (!await Location.isBackgroundLocationAvailableAsync()) throw new Error('Le GPS en arrière-plan est indisponible sur cet appareil.');
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+      const notification = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+      if (notification !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Autorisez les notifications pour voir quand le partage GPS est actif.');
+    }
+    const record = await request(session, 'my-mission');
+    const identity = missionIdentity(record);
+    const startedAt = Date.now();
+    const next = { ...session, ...identity, startedAt, shareUntil: Math.min(startedAt + SHARE_MS, identity.linkExpires),
+      lastSentAt: 0, lastCapturedAt: 0, lastAttempt: 0, message: 'Recherche de votre position…' };
+    await save(next);
+    try {
+      await Location.startLocationUpdatesAsync(TASK, {
+        accuracy: Location.Accuracy.High,
+        distanceInterval: 0,
+        timeInterval: 20000,
+        deferredUpdatesInterval: 0,
+        pausesUpdatesAutomatically: false,
+        showsBackgroundLocationIndicator: true,
+        activityType: Location.ActivityType.Other,
+        ...(Platform.OS === 'android' ? { foregroundService: {
+          notificationTitle: 'Kelpost · partage GPS actif',
+          notificationBody: 'Votre position est partagée avec le PC course. Ouvrez Kelpost pour arrêter.',
+          notificationColor: '#f5dc57',
+          killServiceOnDestroy: true,
+        } } : {}),
+      });
+      // Request an initial fix while still in the foreground. The native
+      // task remains the source of subsequent updates when the app is hidden.
+      void Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).then(position =>
+        serialized(() => onLocations({ locations: [position] }, null, startedAt))).catch(() => {});
+      return next;
+    } catch (error) {
+      await stopInternal(next, 'Le suivi GPS n’a pas pu démarrer.');
+      throw error;
+    }
+  });
+}
+
+export function stopSharing() {
+  return serialized(async () => stopInternal(await readSession()));
+}
+
+export function disconnect() {
+  return serialized(async () => {
+    const session = await readSession();
+    if (session) await stopInternal(session);
+    await SecureStore.deleteItemAsync(KEY, options);
+    return null;
+  });
+}
+
+// Never restart tracking automatically. Restore only an ongoing native task
+// with still-valid consent; otherwise clear the previous shared position.
+export function reconcile() {
+  return serialized(async () => {
+    const session = await readSession();
+    const running = await Location.hasStartedLocationUpdatesAsync(TASK);
+    if (!session) { if (running) await stopNative(); return null; }
+    if (session.shareUntil && (!shareAllowed(session) || !running)) {
+      return stopInternal(session, shareAllowed(session) ? 'Le système a interrompu le partage. Réactivez-le si nécessaire.' : 'Durée du partage terminée.');
+    }
+    if (session.shareUntil && running) {
+      const permission = await Location.getBackgroundPermissionsAsync();
+      if (!permission.granted) return stopInternal(session, 'Autorisation GPS retirée. Partage arrêté.');
+    }
+    if (!session.shareUntil && running) await stopNative();
+    return session;
+  });
+}
+
+async function onLocations(data, error, expectedStart) {
+  const session = await readSession();
+  if (expectedStart !== undefined && session?.startedAt !== expectedStart) return;
+  if (!shareAllowed(session)) {
+    if (session?.shareUntil) await stopInternal(session, 'Durée du partage terminée.');
+    else await stopNative();
+    return;
+  }
+  if (error) {
+    await save({ ...session, message: 'GPS momentanément indisponible. Nouvelle tentative automatique.' });
+    return;
+  }
+  const now = Date.now(), point = freshPoint(data?.locations, session, now);
+  if (!point || !canSend(session, now)) return;
+  const attempted = { ...session, lastAttempt: now };
+  await save(attempted);
+  try {
+    const reply = await request(session, 'my-mission/position', 'POST', point);
+    if (!Number.isFinite(reply.at) || reply.ok !== true) throw new Error('Transmission non confirmée.');
+    await save({ ...attempted, lastSentAt: reply.at, lastCapturedAt: point.capturedAt, message: 'Position transmise.' });
+  } catch (error) {
+    if ([401, 403, 404].includes(error.status)) {
+      await stopInternal(attempted, 'Accès GPS refusé ou lien expiré. Vérifiez le lien auprès de l’organisateur.');
+    } else {
+      await save({ ...attempted, message: 'Position non transmise : ' + (error.status ? error.message : 'connexion indisponible') + '. Nouvelle tentative automatique.' });
+    }
+  }
+}
+
+TaskManager.defineTask(TASK, ({ data, error }) => serialized(async () => {
+  try { await onLocations(data, error); }
+  catch {
+    // If access to credentials fails, stop rather than collect or transmit.
+    try { await stopNative(); } catch {}
+  }
+}));
