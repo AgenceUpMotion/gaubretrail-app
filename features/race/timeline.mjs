@@ -1,5 +1,5 @@
 import { clockMinutes, durationMinutes, coordinates, estimatePresence, formatClock, routePosition } from '../../domain.js';
-import { courseCoordinates } from './model.mjs';
+import { courseCoordinates } from '../../map/kilometers.mjs';
 import { raceOperations } from '../../lib/race-state.mjs';
 
 const DAY = 1440;
@@ -12,7 +12,7 @@ const dateOffset = (date, anchor) => Number.isFinite(dayStamp(date)) && Number.i
 export function shiftDate(date, days) {
   return Number.isFinite(dayStamp(date)) ? new Date((dayStamp(date) + days * DAY) * 60000).toISOString().slice(0, 10) : '';
 }
-const pointMatches = (post, course, coords) => post.courseIds?.length ? post.courseIds.includes(course.id) : coordinates(post) && coords.length > 1 && routePosition(coords, post)?.distanceKm <= .1;
+const pointMatches = (post, course, coords) => post.courseIds?.length ? post.courseIds.includes(course.id) : coordinates(post) && coords.length > 0 && routePosition(coords, post)?.distanceKm <= .1;
 
 export function timelinePlan(state, editionId, traces = {}, { courseId = 'all', delay = 0 } = {}) {
   const edition = state.editions.find(item => item.id === editionId);
@@ -29,10 +29,12 @@ export function timelinePlan(state, editionId, traces = {}, { courseId = 'all', 
   const comparisons = posts.map(post => {
     const date = post.date || edition.date || '', assigned = new Set(state.assignments.filter(assignment => assignment.postId === post.id).map(assignment => assignment.volunteerId)).size;
     const passages = courseData.flatMap(({ course, coords }) => {
-      if (!coordinates(post) || coords.length < 2 || !pointMatches(post, course, coords) || routePosition(coords, post)?.distanceKm > .1) return [];
-      const estimate = estimatePresence([{ course, coords }], post);
+      if (post.courseIds?.length && !post.courseIds.includes(course.id)) return [];
+      const position = routePosition(coords, post);
+      if (!position || position.distanceKm > .1) return [];
+      const estimate = estimatePresence([{ course, progress: position.progress }], post);
       if (!estimate) return [];
-      const offset = dateOffset(course.date || edition.date || date, anchor) + delay;
+      const offset = dateOffset(course.date || edition.date || anchor, anchor) + delay;
       return [{ start: clockMinutes(estimate.start.time) + DAY * estimate.start.dayOffset + offset, end: clockMinutes(estimate.end.time) + DAY * estimate.end.dayOffset + offset }];
     });
     let estimate = null;
@@ -45,7 +47,7 @@ export function timelinePlan(state, editionId, traces = {}, { courseId = 'all', 
     const current = slots.map((slot, index) => ({ id: `post:${post.id}:${index}`, postId: post.id, kind: 'post', label: `P${post.number} · ${post.name || ''}`, date: slot.date, start: clockMinutes(slot.start) + dateOffset(slot.date, anchor), end: clockMinutes(slot.end) + dateOffset(slot.endDate || slot.date, anchor), estimated: false, critical: post.priority === 'critical' }));
     if (current.length) rows.push(...current);
     else rows.push({ id: `post:${post.id}`, postId: post.id, kind: 'post', label: `P${post.number} · ${post.name || ''}`, date: estimate?.date || date, start: estimate?.start ?? NaN, end: estimate?.end ?? NaN, estimated: Boolean(estimate), critical: post.priority === 'critical' });
-    return { post, current: slots, estimate, assigned, eligible: Boolean(!assigned && estimate?.date && estimate.end > estimate.start) };
+    return { post, current: slots, estimate, assigned, eligible: Boolean(!assigned && slots.length <= 1 && estimate?.date && estimate.end > estimate.start) };
   });
   const dates = [...new Set([edition.date, ...rows.map(row => row.date)].filter(Boolean))].sort();
   return { edition, anchor, allCourses, courses, posts, rows, comparisons, dates, drafts: (raceOperations(state, editionId).manualShifts || []).filter(draft => courseId === 'all' || posts.some(post => post.id === draft.postId)) };
@@ -75,7 +77,7 @@ export function applyTimelineSchedules(state, editionId, plan, selectedIds) {
   for (const id of selected) {
     const proposal = plan.comparisons.find(item => item.post.id === id);
     const post = next.posts.find(item => item.id === id && item.editionId === editionId);
-    if (!post || !proposal?.eligible || state.assignments.some(assignment => assignment.postId === id)) throw Error('Un poste affecté ou sans estimation ne peut pas être modifié depuis cette sélection.');
+    if (!post || !proposal?.eligible || post.timeSlots?.length > 1 || state.assignments.some(assignment => assignment.postId === id)) throw Error('Un poste affecté, avec relèves ou sans estimation ne peut pas être modifié depuis cette sélection.');
     const estimate = proposal.estimate;
     Object.assign(post, { date: estimate.date, start: estimate.startTime, end: estimate.endTime });
     if (estimate.endDate !== estimate.date) post.endDate = estimate.endDate;

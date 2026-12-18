@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import ActionIcon from '../../components/ui/ActionIcon';
+import { MAX_STATE_BYTES, planRestoration } from '../../lib/restoration.mjs';
 import { publicData } from '../../domain.js';
 import { readLocalBackup } from '../../lib/local-backup.mjs';
 import { downloadFile } from '../../lib/download.mjs';
@@ -47,24 +48,61 @@ export function Backups({ repo, state, onReload }) {
   const [selected, setSelected] = useState(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const [legacy, setLegacy] = useState(null);
   useEffect(() => { try { setLegacy(readLocalBackup(localStorage)); } catch (error) { resource.setError(error.message); } }, []);
+  const [retain, setRetain] = useState(false);
+  const blocked = selected?.changes.some(item => item.reason);
+  async function preview(backup, file) {
+    setBusy(true); resource.setError(''); setNotice(''); setRetain(false);
+    const revision = repo.revision;
+    try {
+      let target;
+      if (file) {
+        // Older downloads were indented. Limit both the input and the actual request.
+        if (file.size > 4 * MAX_STATE_BYTES) throw Error('Fichier trop volumineux (48 Mio maximum).');
+        const raw = JSON.parse(await file.text());
+        if (!raw || typeof raw !== 'object') throw Error('Sauvegarde non reconnue.');
+        target = repo.migrate(raw);
+        if (new Blob([JSON.stringify(target)]).size > MAX_STATE_BYTES) throw Error('Données trop volumineuses (12 Mio maximum).');
+      } else {
+        target = (await repo.request('backups/' + encodeURIComponent(backup.id))).state;
+      }
+      const changes = planRestoration(state, target);
+      setSelected({ ...backup, imported: file ? target : null, baseRevision: revision, changes });
+    } catch (failure) { resource.setError(failure.message); }
+    finally { setBusy(false); }
+  }
   async function restore() {
     setBusy(true); resource.setError('');
-    try { await repo.request('backups/restore', 'POST', { id: selected.id, revision: repo.revision }); setSelected(null); await onReload(); await resource.load(); setNotice('Sauvegarde restaurée. L’état précédent reste disponible dans l’historique.'); }
-    catch (failure) { resource.setError(failure.message); } finally { setBusy(false); }
+    try {
+      const { id, imported, baseRevision: revision } = selected;
+      if (revision !== repo.revision) throw Error('Les données ont changé. Vérifiez à nouveau la sauvegarde.');
+      if (imported) {
+        downloadFile('kelpost-avant-restauration.json', JSON.stringify(state));
+        const query = new URLSearchParams({ import: '1', revision, retain: retain ? '1' : '0' });
+        await repo.request('backups/restore?' + query, 'POST', imported);
+      } else {
+        await repo.request('backups/restore', 'POST', { id, revision, retain });
+      }
+      setSelected(null);
+      setNotice('Sauvegarde restaurée. Vérifiez les missions et les liens individuels.');
+      await onReload(); await resource.load();
+    } catch (failure) { resource.setError(failure.message); }
+    finally { setBusy(false); }
   }
-  async function importFile(event) {
-    const file = event.target.files[0]; event.target.value = ''; if (!file) return;
-    try { if (file.size > 12 * 1024 * 1024) throw Error('Fichier trop volumineux.'); const next = repo.migrate(JSON.parse(await file.text())); setSelected({ imported: next, revision: repo.revision, id: 'import', name: file.name }); }
-    catch (failure) { resource.setError(failure.message); }
+  function importFile(event) {
+    const file = event.target.files[0]; event.target.value = '';
+    if (file) return preview({ name: file.name }, file);
   }
-  async function importConfirmed() {
-    setBusy(true); resource.setError('');
-    try { if (selected.revision !== repo.revision) throw Error('Les données ont changé. Sélectionnez à nouveau le fichier.'); downloadFile('kelpost-avant-restauration.json', JSON.stringify(state, null, 2)); await repo.save(selected.imported); setSelected(null); await onReload(); await resource.load(); }
-    catch (failure) { resource.setError(failure.message); } finally { setBusy(false); }
-  }
-  return <section aria-label="Sauvegardes"><p>Les 100 dernières versions et 30 instantanés quotidiens sont conservés automatiquement lors des modifications. Une restauration remplace les données d’organisation ; les comptes et candidatures reçues séparément sont conservés.</p><p>Conservez aussi un export sur un autre support pour couvrir une panne de l’hébergement.</p><div className="org-toolbar">{repo.user.role==='admin'&&<button onClick={() => downloadFile('kelpost-prive.json', JSON.stringify(state, null, 2))}>Exporter les données privées</button>}<button onClick={() => downloadFile('public.json', JSON.stringify(publicData(state), null, 2))}>Exporter les données publiques</button>{legacy && <button onClick={() => downloadFile('kelpost-recuperation-navigateur.json', JSON.stringify(legacy.data, null, 2))}>Exporter les anciennes données de ce navigateur</button>}{repo.user.role === 'admin' && <label className="file-button">Importer une sauvegarde<input type="file" accept=".json" onChange={importFile}/></label>}<button disabled={busy} onClick={resource.load}>Actualiser</button></div><Feedback resource={resource}/><p role="status">{notice}</p>
-    <div className="backup-list">{resource.value?.backups.map(backup => <article key={backup.id}><div><strong>{backup.type === 'daily' ? 'Instantané quotidien' : 'Version'} · révision {backup.revision}</strong><small>{dateLabel(backup.createdAt)}</small></div>{repo.user.role==='admin'&&<button disabled={busy} onClick={async () => { try { const result = await repo.request(`backups/${encodeURIComponent(backup.id)}`); downloadFile(`kelpost-${backup.revision}.json`, JSON.stringify(result.state, null, 2)); } catch (error) { resource.setError(error.message); } }}>Télécharger</button>}{repo.user.role === 'admin' && <button disabled={busy} onClick={() => setSelected(backup)}>Restaurer</button>}</article>)}</div>{resource.value && !resource.value.backups.length && <p>L’historique apparaîtra après le premier enregistrement.</p>}
-    {selected && <Modal title="Restaurer les données d’organisation" busy={busy} onClose={() => setSelected(null)}><p>{selected.name || `Révision ${selected.revision}`}. Les modifications ultérieures seront remplacées. L’état actuel sera conservé avant remplacement.</p>{resource.error && <p role="alert">{resource.error}</p>}<div className="org-form-actions"><button disabled={busy} onClick={() => setSelected(null)}>Annuler</button><button disabled={busy} onClick={selected.imported ? importConfirmed : restore}>Confirmer la restauration</button></div></Modal>}
+  return <section aria-label="Sauvegardes"><p>Les 100 dernières versions et 30 instantanés quotidiens sont conservés automatiquement lors des modifications. Une restauration remplace les données d’organisation ; les comptes et candidatures reçues séparément sont conservés.</p><p>Conservez aussi un export sur un autre support pour couvrir une panne de l’hébergement.</p><div className="org-toolbar">{repo.user.role==='admin'&&<button onClick={() => downloadFile('kelpost-prive.json', JSON.stringify(state))}>Exporter les données privées</button>}<button onClick={() => downloadFile('public.json', JSON.stringify(publicData(state), null, 2))}>Exporter les données publiques</button>{legacy && <button onClick={() => downloadFile('kelpost-recuperation-navigateur.json', JSON.stringify(legacy.data))}>Exporter les anciennes données de ce navigateur</button>}{repo.user.role === 'admin' && <label className="file-button">Importer une sauvegarde<input type="file" accept=".json" disabled={busy} onChange={importFile}/></label>}<button disabled={busy} onClick={resource.load}>Actualiser</button></div><Feedback resource={resource}/><p role="status">{notice}</p>
+    <div className="backup-list">{resource.value?.backups.map(backup => <article key={backup.id}><div><strong>{backup.type === 'daily' ? 'Instantané quotidien' : 'Version'} · révision {backup.revision}</strong><small>{dateLabel(backup.createdAt)}</small></div>{repo.user.role==='admin'&&<button disabled={busy} onClick={async () => { try { const result = await repo.request(`backups/${encodeURIComponent(backup.id)}`); downloadFile(`kelpost-${backup.revision}.json`, JSON.stringify(result.state)); } catch (error) { resource.setError(error.message); } }}>Télécharger</button>}{repo.user.role === 'admin' && <button disabled={busy} onClick={() => preview(backup)}>Restaurer</button>}</article>)}</div>{resource.value && !resource.value.backups.length && <p>L’historique apparaîtra après le premier enregistrement.</p>}
+    {selected && <Modal title="Restaurer les données d’organisation" busy={busy} onClose={() => setSelected(null)}><p>{selected.name || `Révision ${selected.revision}`}. Les modifications ultérieures seront remplacées. L’état actuel sera conservé avant remplacement.</p>
+      {selected.changes.length > 0 && <section>
+        <strong>Candidatures acceptées à conserver ({selected.changes.length})</strong>
+        <ul>{selected.changes.map(item => <li key={item.details.id}>{item.name}{item.reason && ' · ' + item.reason}</li>)}</ul>
+        {blocked ? <p role="alert">Vérifiez les identités et les éditions ou choisissez une sauvegarde plus récente.</p> :
+          <label className="org-check"><input type="checkbox" checked={retain} onChange={event => setRetain(event.target.checked)}/>
+            Conserver ces participations et les coordonnées manquantes. Les missions seront celles de la sauvegarde.</label>}
+      </section>}
+      {resource.error && <p role="alert">{resource.error}</p>}<div className="org-form-actions"><button disabled={busy} onClick={() => setSelected(null)}>Annuler</button><button disabled={busy || blocked || (selected.changes.length > 0 && !retain)} onClick={restore}>Confirmer la restauration</button></div></Modal>}
   </section>;
 }
 

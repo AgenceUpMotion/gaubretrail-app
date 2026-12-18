@@ -1,5 +1,5 @@
 import { label, normalize, uid, conflicts, coverage, coverageWindows } from '../../domain.js';
-import { availableFor, participates, participationDetails, slotInterval } from '../../lib/participation.mjs';
+import { editionMissionAssignments, isMissionAssignment, availableFor, participates, participationDetails, slotInterval } from '../../lib/participation.mjs';
 
 export function postSlots(post, edition) {
   const date = post.date || edition.date;
@@ -51,7 +51,7 @@ export function planAssignments(state, editionId, { additional = false } = {}) {
   const candidates = state.volunteers.filter(volunteer => !volunteer.organizationMember && participates(volunteer, editionId));
   const preferences = volunteer => participationDetails(volunteer, editionId).missionTypes || [];
   const matches = (volunteer, post) => !preferences(volunteer).length || preferences(volunteer).includes(post.postType || 'Commissaire');
-  const assigned = new Set(state.assignments.filter(a => a.editionId === editionId).map(a => a.volunteerId));
+  const assigned = new Set(editionMissionAssignments(state, editionId).map(a => a.volunteerId));
   const pending = candidates.filter(v => additional || !assigned.has(v.id))
     .sort((a,b)=>Number(assigned.has(a.id))-Number(assigned.has(b.id)));
   const byName = new Map();
@@ -59,7 +59,7 @@ export function planAssignments(state, editionId, { additional = false } = {}) {
   const shifts = posts.map(post => ({post,slots:staffingGaps(state,post,edition)}));
   const planned = [], skipped = [], done = new Set();
   const occupied = new Map(candidates.map(v=>[v.id,[]]));
-  for (const assignment of state.assignments) occupied.get(assignment.volunteerId)?.push(assignment);
+  for (const assignment of state.assignments.filter(isMissionAssignment)) occupied.get(assignment.volunteerId)?.push(assignment);
   function compatible(person,post,slot) {
     const assignments=occupied.get(person.id);
     if (!availableFor(person,editionId,[slot]) || conflicts({assignments},{...slot,volunteerId:person.id}).length) return false;
@@ -72,8 +72,8 @@ export function planAssignments(state, editionId, { additional = false } = {}) {
       return start>=interval[1]+900000 || end<=interval[0]-900000;
     });
   }
-  const presentAssignments = state.assignments.filter(a =>
-    a.editionId === editionId && state.raceOperations?.[editionId]?.attendance?.[a.id]?.status !== 'absent');
+  const presentAssignments = editionMissionAssignments(state, editionId).filter(a =>
+    state.raceOperations?.[editionId]?.attendance?.[a.id]?.status !== 'absent');
   const choose = (people, targetPostId, mate) => shifts
     .filter(({post})=>(!targetPostId||post.id===targetPostId)&&people.every(person=>matches(person,post)))
     .map(({post,slots})=>{
@@ -121,7 +121,7 @@ export function planAssignments(state, editionId, { additional = false } = {}) {
 
 export function planningOverview(state, editionId) {
   const posts = state.posts.filter(post => post.editionId === editionId);
-  const assignments = state.assignments.filter(a => a.editionId === editionId);
+  const assignments = editionMissionAssignments(state, editionId);
   return {
     posts, uncovered: posts.filter(p => coverage(state, p).status !== 'Complet'),
     conflicts: assignments.filter(a => conflicts(state, a).length),

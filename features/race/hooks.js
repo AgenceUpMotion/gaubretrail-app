@@ -3,11 +3,23 @@ import { loadEditionTraces } from './model.mjs';
 
 export function useWrite({ state, repo, onSave, onReload }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  // Only an explicit merge function may be reapplied to a newer revision.
   const write = async next => {
+    const reconcile = typeof next === 'function' ? next : null;
     setBusy(true); setError(''); setNotice('');
     try {
-      if (repo.state && repo.state !== state) throw Error('Les données ont changé. Actualisez avant de réessayer.');
-      await onSave(next); setNotice('Modifications enregistrées.');
+      try {
+        if (repo.state && repo.state !== state) {
+          throw Object.assign(Error('Les données ont changé. Actualisez avant de réessayer.'), { status: 409 });
+        }
+        await onSave(reconcile ? reconcile(state) : next);
+      } catch (failure) {
+        if (failure.status !== 409 || !reconcile || !onReload) throw failure;
+        await onReload();
+        if (!repo.state || repo.state === state) throw failure;
+        await onSave(reconcile(repo.state));
+      }
+      setNotice('Modifications enregistrées.');
       try { await onReload?.(); } catch { setError('Enregistrement confirmé. Actualisation impossible, rechargez avant de poursuivre.'); }
       return true;
     } catch (failure) { setError(failure.message); return false; }

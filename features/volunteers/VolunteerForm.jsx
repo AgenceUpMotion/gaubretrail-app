@@ -4,6 +4,7 @@ import Modal from '../../components/ui/Modal';
 import AvailabilityEditor from '../../components/ui/AvailabilityEditor';
 import { participationDetails } from '../../lib/participation.mjs';
 import { normalize } from '../../domain.js';
+import { activeForEdition, setVolunteerActive } from '../../lib/participation.mjs';
 import { assignmentHours, editionIds, saveVolunteer, volunteerName } from './model.mjs';
 
 const contactFields = [
@@ -75,8 +76,12 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
           <section className="volunteer-profile-section">
             <h3>Statut et publication</h3>
             <div className="volunteer-profile-options">
-              <label className="org-check"><input type="checkbox" name="active" checked={Boolean(draft.active)}
-                onChange={event => update('active', event.target.checked)}/>{organizationMember ? 'Actif dans l’équipe organisation' : 'Bénévole actif'}</label>
+              <label className="org-check"><input type="checkbox" name="active" checked={activeForEdition(draft, editionId)}
+                onChange={event => {
+                  const next = structuredClone(draft);
+                  setVolunteerActive(next, editionId, event.target.checked);
+                  setDraft(next);
+                }}/>{organizationMember ? 'Actif dans l’équipe organisation' : 'Bénévole actif'}</label>
               <label className="org-check"><input type="checkbox" name="publicVisible" checked={Boolean(draft.publicVisible)}
                 onChange={event => update('publicVisible', event.target.checked)}/>Le bénévole autorise la publication de son nom et de ses missions</label>
               <div className="volunteer-profile-edition-permission">

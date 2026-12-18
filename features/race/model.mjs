@@ -1,5 +1,7 @@
 import { eventName } from '../../lib/event-name.mjs';
-import { coordinates, coverage, clockMinutes, durationMinutes, formatClock, estimatePresence, label, profile, routePosition } from '../../domain.js';
+import { timelinePlan } from './timeline.mjs';
+export { courseCoordinates } from '../../map/kilometers.mjs';
+import { coverage, formatClock, label } from '../../domain.js';
 import { staffingGaps } from '../planning/model.mjs';
 import { raceOperations } from '../../lib/race-state.mjs';
 import { editionMissionAssignments, participates } from '../../lib/participation.mjs';
@@ -8,17 +10,13 @@ export const presenceLabels = { expected:'À confirmer', confirmed:'Confirmé', 
 export const postStateLabels = { planned:'À préparer', ready:'Prêt', open:'Ouvert', closed:'Fermé' };
 export const incidentLabels = { open:'Ouvert', handling:'Pris en charge', closed:'Résolu' };
 export function operationalOverview(state, editionId) {
-  const ops = raceOperations(state,editionId), assignments = state.assignments.filter(a => a.editionId === editionId), posts = state.posts.filter(p => p.editionId === editionId);
+  const ops = raceOperations(state,editionId), assignments = editionMissionAssignments(state, editionId), posts = state.posts.filter(p => p.editionId === editionId);
   const active = assignments.filter(a => participates(state.volunteers.find(v => v.id === a.volunteerId),editionId));
   const edition=state.editions.find(e=>e.id===editionId);
   const replacements=posts.flatMap(post=>staffingGaps(state,post,edition,true)
     .map(({slot,remaining})=>({post,slot,missing:remaining})));
   const uncovered=posts.filter(p=>coverage(state,p).status!=='Complet');
   return { assignments, posts, active, ops, replacements, uncoveredOnSite:uncovered, present:active.filter(a => ops.attendance[a.id]?.status === 'present').length, confirmed:active.filter(a => ['confirmed','present'].includes(ops.attendance[a.id]?.status)).length, absent:active.filter(a => ops.attendance[a.id]?.status === 'absent').length, incidents:ops.incidents.filter(i => i.status !== 'closed'), uncovered };
-}
-export function courseCoordinates(course, traces = {}) {
-  const geojson = course.geojson || traces[course.id];
-  return (geojson?.type === 'FeatureCollection' ? geojson.features : geojson?.type === 'Feature' ? [geojson] : []).filter(f => f.geometry?.type === 'LineString').flatMap(f => f.geometry.coordinates);
 }
 export async function fetchCourseTrace(course,fetcher=globalThis.fetch){
   const query=new URLSearchParams({editionId:course.editionId,courseId:course.id});
@@ -34,19 +32,11 @@ export async function loadEditionTraces(state, editionId, fetcher = globalThis.f
   })); return { traces, warnings };
 }
 export function timelineRows(state, editionId, traces = {}) {
-  const edition = state.editions.find(e => e.id === editionId);
-  const courses = state.courses.filter(c => c.editionId === editionId);
-  const rows = courses.map(course => { const start=clockMinutes(course.departureTime), duration=durationMinutes(course.lastDuration);return { id:course.id,kind:'course',label:course.name,date:course.date||edition.date||'',start,end:start+duration,color:course.color||'#181818',estimated:true }; });
-  for (const post of state.posts.filter(p => p.editionId === editionId)) {
-    const associated = courses.filter(c => !post.courseIds?.length || post.courseIds.includes(c.id)).map(course => ({course,coords:courseCoordinates(course,traces)})).filter(item => item.coords.length > 1 && coordinates(post) && routePosition(item.coords,post)?.distanceKm <= .1);
-    const estimate = estimatePresence(associated,post);
-    const date = post.date || edition.date || '';
-    const slots = post.timeSlots?.length ? post.timeSlots : post.start && post.end ? [[post.start,post.end]] : [];
-    if (slots.length) slots.forEach(([start,end],index) => rows.push({id:`${post.id}:${index}`,postId:post.id,kind:'post',label:`${post.number} · ${post.name}`,date,start:clockMinutes(start),end:clockMinutes(end)+(post.endDate&&post.endDate!==date?Math.round((Date.parse(post.endDate)-Date.parse(date))/86400000)*1440:0),estimated:false}));
-    else if (estimate) { const toMinutes=value=>clockMinutes(value.time)+value.dayOffset*1440;rows.push({id:post.id,postId:post.id,kind:'post',label:`${post.number} · ${post.name}`,date,start:toMinutes(estimate.start),end:toMinutes(estimate.end),estimated:true}); }
-    else rows.push({id:post.id,postId:post.id,kind:'post',label:`${post.number} · ${post.name}`,date,start:NaN,end:NaN,estimated:false});
-  }
-  return rows.sort((a,b)=>a.date.localeCompare(b.date)||(Number.isFinite(a.start)?a.start:Infinity)-(Number.isFinite(b.start)?b.start:Infinity));
+  const { rows, anchor } = timelinePlan(state, editionId, traces);
+  return rows.map(row => {
+    const days = row.date && anchor ? (Date.parse(row.date) - Date.parse(anchor)) / 86400000 : 0;
+    return { ...row, start: row.start - days * 1440, end: row.end - days * 1440 };
+  }).sort((a,b) => a.date.localeCompare(b.date) || a.start - b.start);
 }
 export const clockLabel = minutes => { const value=formatClock(minutes);return value?`${value.time}${value.dayOffset?` (+${value.dayOffset} j)`:''}`:'À préciser'; };
 export function supplyPlan(state,editionId) {
@@ -80,8 +70,13 @@ export function communicationDateLabel(value) {
 export function renderCommunication(template, state, editionId, volunteer, link = '', signature = 'L’équipe de ' + eventName(state.settings)) {
   const edition = state.editions.find(item => item.id === editionId);
   const posts = new Map(state.posts.filter(post => post.editionId === editionId).map(post => [post.id, post]));
-  const assignments = editionMissionAssignments(state, editionId).filter(assignment => assignment.volunteerId === volunteer.id)
+  const { attendance } = raceOperations(state, editionId);
+  const planned = editionMissionAssignments(state, editionId).filter(assignment => assignment.volunteerId === volunteer.id);
+  const assignments = planned.filter(assignment => attendance[assignment.id]?.status !== 'absent')
     .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.start || '').localeCompare(b.start || ''));
+  if (planned.length && !assignments.length && ['briefing', 'reminder'].includes(template.id)) {
+    return { subject: edition.name + ' · Absence signalée', text: 'Votre absence est enregistrée pour toutes vos missions. Aucune présence à confirmer.\n\n' + signature };
+  }
   const missions = assignments.map(assignment => {
     const post = posts.get(assignment.postId);
     const title = [post.number && `Poste ${post.number}`, post.name].filter(Boolean).join(' – ');
@@ -101,6 +96,6 @@ export function renderCommunication(template, state, editionId, volunteer, link 
   return { subject: replace(template.subject), text: replace(template.body) };
 }
 export function editionContacts(state,editionId) {
-  const ids=new Set(state.assignments.filter(a=>a.editionId===editionId).map(a=>a.volunteerId));
+  const ids=new Set(editionMissionAssignments(state,editionId).map(a=>a.volunteerId));
   return state.volunteers.filter(v=>participates(v,editionId)&&(ids.has(v.id)||v.organizationMember)).sort((a,b)=>label(a).localeCompare(label(b),'fr'));
 }

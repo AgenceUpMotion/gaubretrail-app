@@ -1,5 +1,5 @@
 // Shared by the browser and server. No DOM, storage or network dependencies.
-import { participates, validAvailability } from './lib/participation.mjs';
+import { isMissionAssignment, participates, validAvailability } from './lib/participation.mjs';
 import { validateRaceOperations } from './lib/race-state.mjs';
 import { terrainKeys } from './lib/terrain-options.mjs';
 export const collections=['editions','courses','volunteers','assignments','posts','aidStations','owners','parcels','equipmentTypes','equipment','providerTypes','providers','messages','mapElements'];
@@ -63,18 +63,25 @@ export function coordinateAtProgress(coords,progress){
 }
 // Return the progress (0..1) and distance of the closest point on a course trace.
 export function routePosition(coords,point){
-  if(!Array.isArray(coords)||coords.length<2||!coordinates(point))return null;
-  const lengths=[],cumulative=[0];let total=0;
-  for(let i=1;i<coords.length;i++){const length=segmentKm(coords[i-1],coords[i]);lengths.push(length);total+=length;cumulative.push(total);}
-  if(!total)return null;
-  const latRad=point.lat*Math.PI/180,scaleX=Math.cos(latRad),px=point.lng*scaleX,py=point.lat;
-  let bestDistance=Infinity,bestTravelled=0;
-  for(let i=1;i<coords.length;i++){
-    const a=coords[i-1],b=coords[i],ax=a[0]*scaleX,ay=a[1],bx=b[0]*scaleX,by=b[1],dx=bx-ax,dy=by-ay,denominator=dx*dx+dy*dy;
-    const ratio=denominator?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/denominator)):0,qx=ax+dx*ratio,qy=ay+dy*ratio,distance=(px-qx)**2+(py-qy)**2;
-    if(distance<bestDistance){bestDistance=distance;bestTravelled=cumulative[i-1]+lengths[i-1]*ratio;}
+  if (!Array.isArray(coords) || !coordinates(point)) return null;
+  const segments = Array.isArray(coords[0]?.[0]) ? coords : [coords];
+  const scaleX = Math.cos(point.lat * Math.PI / 180), px = point.lng * scaleX, py = point.lat;
+  let total = 0, bestDistance = Infinity, bestTravelled = 0;
+  for (const segment of segments) {
+    for (let i = 1; i < segment.length; i++) {
+      const a = segment[i - 1], b = segment[i], length = segmentKm(a, b);
+      if (!length) continue;
+      const ax = a[0] * scaleX, ay = a[1], dx = b[0] * scaleX - ax, dy = b[1] - ay;
+      const ratio = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+      const distance = (px - (ax + dx * ratio)) ** 2 + (py - (ay + dy * ratio)) ** 2;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestTravelled = total + length * ratio;
+      }
+      total += length;
+    }
   }
-  return {progress:bestTravelled/total,distanceKm:Math.sqrt(bestDistance)*111.32};
+  return total ? { progress: bestTravelled / total, distanceKm: Math.sqrt(bestDistance) * 111.32 } : null;
 }
 export function routeProgress(coords,point){return routePosition(coords,point)?.progress??NaN;}
 export function estimatePresence(coursesWithCoords,point,{leadMinutes=15,tailMinutes=15}={}){
@@ -90,14 +97,14 @@ export function estimatePresence(coursesWithCoords,point,{leadMinutes=15,tailMin
   return {start:formatClock(Math.min(...starts)),end:formatClock(Math.max(...ends)),passages};
 }
 export function interval(a){if(!validDate(a?.date)||!validTime(a?.start)||!validTime(a?.end)||a.endDate&&!validDate(a.endDate))return [NaN,NaN];return [Date.parse(`${a.date}T${a.start}:00Z`),Date.parse(`${a.endDate||a.date}T${a.end}:00Z`)];}
-export function conflicts(s,a){const [start,end]=interval(a);return s.assignments.filter(b=>{const [bs,be]=interval(b);return b.id!==a.id&&b.volunteerId===a.volunteerId&&start<be&&bs<end;});}
+export function conflicts(s,a){const [start,end]=interval(a);return s.assignments.filter(b=>{const [bs,be]=interval(b);return isMissionAssignment(a)&&isMissionAssignment(b)&&b.id!==a.id&&b.volunteerId===a.volunteerId&&start<be&&bs<end;});}
 // Within one shift, only assignment boundaries can change the number of people available.
 export function coverageWindows(state, post) {
   const [start,end] = interval(post);
   if (!(start < end)) return [];
   const attendance = state.raceOperations?.[post.editionId]?.attendance;
   const rows = state.assignments
-    .filter(a => a.postId === post.id && a.editionId === post.editionId &&
+    .filter(a => isMissionAssignment(a) && a.postId === post.id && a.editionId === post.editionId &&
       participates(state.volunteers.find(v => v.id === a.volunteerId), post.editionId))
     .map(a => ({id:a.volunteerId, absent:attendance?.[a.id]?.status === 'absent', times:interval(a)}))
     .filter(({times:[from,to]}) => from < end && to > start && from < to);
@@ -199,7 +206,7 @@ export function validate(s){
     if(key==='volunteers'){required(r,['firstName','lastName']);if(r.editionIds!==undefined){if(!Array.isArray(r.editionIds)||(!r.organizationMember&&!r.editionIds.length))throw Error('Sélectionnez au moins une édition pour le bénévole.');for(const id of r.editionIds)ref('editions',id);}}
     if(key==='volunteers'){
       if(r.publicVisible!==undefined&&typeof r.publicVisible!=='boolean')throw Error('La visibilité du bénévole doit être un choix oui/non.');
-      if(r.participations!==undefined){if(!r.participations||typeof r.participations!=='object'||Array.isArray(r.participations))throw Error('Participations invalides.');for(const [editionId,details] of Object.entries(r.participations)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Participation invalide.');if(details.publicVisible!==undefined&&typeof details.publicVisible!=='boolean')throw Error('Autorisation de publication invalide.');if(details.availabilitySlots!==undefined&&!validAvailability(details.availabilitySlots))throw Error('Créneaux de disponibilité invalides.');if(details.status&&!['accepted','pending','rejected'].includes(details.status))throw Error('Statut de participation invalide.');}}
+      if(r.participations!==undefined){if(!r.participations||typeof r.participations!=='object'||Array.isArray(r.participations))throw Error('Participations invalides.');for(const [editionId,details] of Object.entries(r.participations)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Participation invalide.');if(details.active!==undefined&&typeof details.active!=='boolean')throw Error('Activation de la participation invalide.');if(details.publicVisible!==undefined&&typeof details.publicVisible!=='boolean')throw Error('Autorisation de publication invalide.');if(details.availabilitySlots!==undefined&&!validAvailability(details.availabilitySlots))throw Error('Créneaux de disponibilité invalides.');if(details.status&&!['accepted','pending','rejected'].includes(details.status))throw Error('Statut de participation invalide.');}}
     }
     if(key==='posts')for(const field of ['publicContactName','publicContactPhone'])if(r[field]!==undefined&&(typeof r[field]!=='string'||r[field].length>200))throw Error('Contact public du poste invalide.');
     if(key==='owners'){
@@ -272,7 +279,8 @@ export function publicData(state) {
   if (state.settings?.association?.name) settings.association = pick(state.settings.association, ['name', 'contact']);
   return {
     schemaVersion: 3,
-    editions: state.editions.map(edition => pick(edition, ['id', 'season', 'year', 'name', 'date', 'site', 'registration'])),
+    editions: (state.editions.some(e => e.registration !== 'draft')
+      ? state.editions.filter(e => e.registration !== 'draft') : state.editions).map(edition => pick(edition, ['id', 'season', 'year', 'name', 'date', 'site', 'registration'])),
     settings,
   };
 }

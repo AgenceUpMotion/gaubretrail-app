@@ -7,6 +7,7 @@ import VolunteerForm from './VolunteerForm';
 import ContactTransfer, { downloadVolunteerContacts } from './ContactTransfer';
 import { Button, Card, Icon, MetricCard, PageHeader, StatusBadge, initials } from '../organization/overview/Primitives';
 import { assignmentHours, selectVolunteers, validateVolunteerParticipation, volunteerName } from './model.mjs';
+import { activeForEdition, setVolunteerActive } from '../../lib/participation.mjs';
 import { downloadMission } from '../missions/document.mjs';
 
 const avatarStyles = ['pink', 'yellow', 'cream', 'mint'];
@@ -57,7 +58,7 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
     try {
       const next = structuredClone(repository.state);
       const target = next.volunteers.find(item => item.id === volunteer.id);
-      target.active = !volunteer.active;
+      setVolunteerActive(target, editionId, !activeForEdition(volunteer, editionId));
       await save(next);
     } catch (failure) { setError(failure.message); }
   }
@@ -66,7 +67,7 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
       if (repository.state !== state) throw Error('L’annuaire a changé. Vérifiez la sélection avant de réessayer.');
       const ids = new Set(selection.map(({ volunteer }) => volunteer.id));
       const next = structuredClone(state);
-      next.volunteers.forEach(volunteer => { if (ids.has(volunteer.id)) volunteer.active = active; });
+      next.volunteers.forEach(volunteer => { if (ids.has(volunteer.id)) setVolunteerActive(volunteer, editionId, active); });
       await save(next);
       setChecked(new Set());
     } catch (failure) { setError(failure.message); }
@@ -120,7 +121,7 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
 
   function rowActions(volunteer, assignments) {
     const name = volunteerName(volunteer);
-    const activeLabel = volunteer.active ? 'Désactiver' : 'Activer';
+    const activeLabel = activeForEdition(volunteer, editionId) ? 'Désactiver' : 'Activer';
     const transferLabel = organizationOnly ? 'Transférer vers les bénévoles' : 'Transférer vers l’équipe organisation';
     const actions = [
       ['download', 'Fiche mission', `Télécharger la fiche de ${name}`, !assignments.length,
@@ -188,9 +189,9 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
         const displayName = [volunteer.firstName, volunteer.lastName].filter(Boolean).join(' ');
         const editLabel = `Modifier ${name}`;
         const moreLabel = `Autres actions de ${name}`;
-        const status = pending ? 'En attente' : rejected ? 'Refusé' : !volunteer.active ? 'Désactivé' :
+        const status = pending ? 'En attente' : rejected ? 'Refusé' : !activeForEdition(volunteer, editionId) ? 'Désactivé' :
           assignments.length ? `Affecté · ${assignments.length} mission(s)` : organizationOnly ? 'Actif' : 'Validé · sans poste';
-        const tone = pending ? 'warn' : volunteer.active && !rejected && assignments.length ? 'ok' : 'neutral';
+        const tone = pending ? 'warn' : activeForEdition(volunteer, editionId) && !rejected && assignments.length ? 'ok' : 'neutral';
         const isChecked = checked.has(volunteer.id);
         return <tr key={volunteer.id} className={isChecked ? 'kp-directory-selected' : undefined}>
           <td className="kp-directory-selection">
@@ -247,8 +248,8 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
       {selection.length > 0 && <div className="kp-directory-bulk">
         <strong role="status">{selection.length === 1 ? `1 ${person} sélectionné` : `${selection.length} ${person}s sélectionnés`}</strong>
         {organizationOnly ? <>
-          <Button disabled={busy || selection.every(({ volunteer }) => volunteer.active)} onClick={() => setSelectionActive(true)}>Activer</Button>
-          <Button disabled={busy || selection.every(({ volunteer }) => !volunteer.active)} onClick={() => setSelectionActive(false)}>Désactiver</Button>
+          <Button disabled={busy || selection.every(({ volunteer }) => activeForEdition(volunteer, editionId))} onClick={() => setSelectionActive(true)}>Activer</Button>
+          <Button disabled={busy || selection.every(({ volunteer }) => !activeForEdition(volunteer, editionId))} onClick={() => setSelectionActive(false)}>Désactiver</Button>
         </> : <Button icon="check" disabled={busy || !pendingSelection.length} onClick={validateSelection}>Valider ({pendingSelection.length})</Button>}
         <Button className="kp-directory-delete" disabled={busy} onClick={() => confirmRemoval(selection.map(({ volunteer }) => volunteer))}><ActionIcon name="delete"/>Supprimer</Button>
         <Button className="kp-ghost" disabled={busy} onClick={() => setChecked(new Set())}>Tout désélectionner</Button>

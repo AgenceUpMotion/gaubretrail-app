@@ -55,9 +55,24 @@ export function EditionsPage({ state, editionId, api, headingActions }) {
   const [source, setSource] = useState(sources[0]?.id || ''), action = usePageAction();
   function duplicate(record) {
     return api.mutate(next => {
-      const newId = uid(), courseIds = new Map(), postIds = new Map(), copy = item => ({ ...structuredClone(item), id: uid(), editionId: newId });
-      next.editions.push({ ...structuredClone(record), id: newId, name: `${record.name} – copie`, date: '', year: Number(record.year || 0) + 1 });
-      const courses = next.courses.filter(item => item.editionId === record.id).map(item => { const entry = copy(item); courseIds.set(item.id, entry.id); return entry; });
+      const newId = uid(), courseIds = new Map(), postIds = new Map(), copy = item => {
+        const entry = { ...structuredClone(item), id: uid(), editionId: newId };
+        if (entry.endDate && entry.endDate !== entry.date) {
+          delete entry.start;
+          delete entry.end;
+        }
+        delete entry.date;
+        delete entry.endDate;
+        return entry;
+      };
+      next.editions.push({ ...structuredClone(record), id: newId, name: `${record.name} – copie`, date: '', registration: 'draft', year: Number(record.year || 0) + 1 });
+      const courses = next.courses.filter(item => item.editionId === record.id).map(item => {
+        const entry = copy(item);
+        delete entry.participants;
+        delete entry.feeds;
+        courseIds.set(item.id, entry.id);
+        return entry;
+      });
       const posts = next.posts.filter(item => item.editionId === record.id).map(item => { const entry = copy(item); postIds.set(item.id, entry.id); entry.courseIds = (entry.courseIds || []).map(id => courseIds.get(id) || id); return entry; });
       next.courses.push(...courses); next.posts.push(...posts);
       for (const key of ['aidStations', 'parcels', 'mapElements']) next[key].push(...next[key].filter(item => item.editionId === record.id).map(item => { const entry = copy(item); entry.courseIds = (entry.courseIds || []).map(id => courseIds.get(id) || id); if (key === 'aidStations') delete entry.done; if (entry.postId) entry.postId = postIds.get(entry.postId) || entry.postId; return entry; }));

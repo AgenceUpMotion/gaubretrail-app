@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { validate } from '../domain.js';
@@ -14,6 +14,7 @@ const tokenHash = token => createHash('sha256').update(token).digest('hex');
 // and its previous revision, including writes from separate database connections.
 export function createStorage(path, seed, now = Date.now, {existing=false} = {}) {
   validate(seed);
+  if (existing && !existsSync(path)) throw new HttpError(503, 'Base SQLite introuvable. Vérifiez GAUBRE_DATABASE_PATH.');
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path, { timeout: 5000 });
   db.exec(`
@@ -204,15 +205,15 @@ export function readInitialState(env=process.env) {
   return JSON.parse(readFileSync(/* turbopackIgnore: true */ path,'utf8'));
 }
 
-export function getStorage() {
+export function getStorage({ existing = false } = {}) {
   if (!storage) {
     const seed = readInitialState();
     const driver = process.env.GAUBRE_STORAGE_DRIVER || 'sqlite';
     if (driver === 'supabase') {
       storage = import('./supabase-storage.mjs').then(({ createSupabaseStorage }) => createSupabaseStorage({
-        url: process.env.SUPABASE_URL,
+        existing, url: process.env.SUPABASE_URL,
         secretKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
-      }, seed)).then(db => { startAutomaticBackups(db); return db; }).catch(error => { storage = undefined; throw error; });
+      }, seed)).then(db => { if (!existing) startAutomaticBackups(db); return db; }).catch(error => { storage = undefined; throw error; });
       return storage;
     }
     if (driver !== 'sqlite') throw Error('GAUBRE_STORAGE_DRIVER doit être « sqlite » ou « supabase ».');
@@ -220,8 +221,8 @@ export function getStorage() {
     const path = resolve(/* turbopackIgnore: true */ process.env.GAUBRE_DATABASE_PATH || '.storage/gaubretrail.sqlite');
     const publicPath = resolve('public');
     if (path === publicPath || path.startsWith(publicPath + sep)) throw Error('La base doit être stockée hors du dossier public.');
-    const database = createStorage(path, seed);
-    startAutomaticBackups(database);
+    const database = createStorage(path, seed, Date.now, { existing });
+    if (!existing) startAutomaticBackups(database);
     storage = Promise.resolve(database);
   }
   return storage;

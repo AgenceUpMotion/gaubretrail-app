@@ -14,7 +14,8 @@ if (command === 'verify') {
   console.log(`Copie SQLite vérifiée à la révision ${revision}. La base active reste inchangée.`);
 } else if (command === 'export') {
   if (!process.env.GAUBRE_BACKUP_DIRECTORY) throw Error('Configurez GAUBRE_BACKUP_DIRECTORY et GAUBRE_BACKUP_KEY.');
-  const storage = await getStorage();
+  if (process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.RAILWAY_SERVICE_ID) await import('./railway-env.mjs');
+  const storage = await getStorage({ existing: true });
   const path = await writeBackupArchive(storage, process.env.GAUBRE_BACKUP_DIRECTORY, process.env.GAUBRE_BACKUP_KEY);
   await storage.close(); console.log(`Archive chiffrée enregistrée : ${path}`);
 } else throw Error('Commandes disponibles : export, verify archive.json.enc, restore archive.json.enc copie.sqlite');

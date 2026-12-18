@@ -13,7 +13,8 @@ async function run(db,club){
 }
 let main;
 try{
-  main=await getStorage();
+  if (process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.RAILWAY_SERVICE_ID) await import('./railway-env.mjs');
+  main=await getStorage({ existing: true });
   await run(main,null);
 }catch{console.error('Espace principal indisponible.');process.exitCode=1;}
 finally{await main?.close();}
