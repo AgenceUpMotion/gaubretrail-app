@@ -6,12 +6,9 @@ import { types, stages, states, statusOf, operations, measure, isShape, titleOf,
 
 export function makeDraft(kind,row,course,paths) {
   const item=row?.item || {};
-  const suggestedCourse=course || paths[0]?.course.id || '';
-  // Editing must preserve the saved association, including an empty one.
-  const courseId=kind==='marking'
-    ? (row ? item.courseId || '' : paths.some(p=>p.course.id===suggestedCourse) ? suggestedCourse : '')
-    : item.courseId || course || '';
-  const snapped=kind==='marking' && paths.some(p=>p.course.id===courseId);
+  const courseId=item.courseId || course || (kind==='marking' ? paths[0]?.course.id : '') || '';
+  // An existing sector stays linked even if its trace has not loaded.
+  const snapped=kind==='marking' && (row ? !!item.courseId : paths.some(p=>p.course.id===courseId));
   return {
     key:row?.key || 'draft',kind,item,courseId,snapped,anchors:[],
     points:row?.points || [],drawing:!row?.points.length,
@@ -65,6 +62,8 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
     onDraw();
   };
   const courseOptions=kind==='marking' ? paths.map(p=>p.course) : courses;
+  const traceUnavailable=kind==='marking' && draft.snapped && !courseOptions.some(course=>course.id===draft.courseId);
+  const linkedCourse=traceUnavailable ? courses.find(course=>course.id===draft.courseId) : null;
   const note=kind==='aid'?'Informations publiques':'Consigne';
   const tone=colors[statusOf(kind,statusPatch(kind,draft.stage))];
   let validGeometry=false;
@@ -83,17 +82,18 @@ export function TerrainEditor({draft,setDraft,onSave,onCancel,busy,courses,paths
         <select value={draft.courseId||''} onChange={e=>restart({courseId:e.target.value,snapped:!!e.target.value})}>
           {draft.courseId&&!courseOptions.some(c=>c.id===draft.courseId)&&<option value={draft.courseId} disabled>{courses.find(c=>c.id===draft.courseId)?.name||'Parcours associé'} · tracé indisponible</option>}
           {courseOptions.map(course=><option key={course.id} value={course.id}>{course.name}</option>)}
+          {traceUnavailable && <option value={draft.courseId} disabled>{linkedCourse?.name || 'Parcours lié'} (tracé indisponible)</option>}
           <option value="">Dessin libre</option>
         </select>
       </label>}
-      {kind==='marking'&&draft.courseId&&!draft.snapped&&<p className="tf-help">Le parcours associé est conservé. Le tracé n’est pas disponible pour l’accrochage automatique.</p>}
+      {traceUnavailable && <p className="tf-help">Le secteur reste lié à ce parcours. Le tracé est nécessaire pour redessiner le secteur.</p>}
       <div className="tf-location">
         <div><Icon name="pin" small/><strong>{drawHint(draft)}</strong></div>
         {!!points.length && <div>
           <span>{shape ? measure(kind,points) : points[0].slice(0,2).reverse().map(v=>v.toFixed(5)).join(', ')}</span>
           {draft.drawing && shape && <button type="button" onClick={()=>setDraft({...draft,points:points.slice(0,-1),anchors:draft.anchors.slice(0,-1)})}>Retirer le dernier point</button>}
           {draft.drawing && shape && validGeometry && !draft.snapped && <button type="button" onClick={finish}>Terminer le dessin</button>}
-          {!draft.drawing && <button type="button" onClick={()=>restart()}>{shape?'Redessiner':'Déplacer'}</button>}
+          {!draft.drawing && <button type="button" disabled={traceUnavailable} onClick={()=>restart()}>{shape?'Redessiner':'Déplacer'}</button>}
         </div>}
       </div>
       {sector && <p className="tf-help">Km {fmt(sector[0])} → Km {fmt(sector[1])} sur le tracé</p>}
