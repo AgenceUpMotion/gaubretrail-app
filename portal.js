@@ -18,7 +18,7 @@ export async function startPortal({ loadMap = () => import('./app.js') } = {}) {
     mapModule = null,
     mapTask = null,
     unmountPublic = null;
-  if (repo.personal) return { repo, dispose: mountPortal(portal, { repo }) };
+  if (repo.personal || repo.volunteerStart) return { repo, dispose: mountPortal(portal, { repo }) };
   if (repo.activation) {
     const token = new URLSearchParams(location.hash.slice(1)).get('activation');
     history.replaceState(null, '', location.pathname);
