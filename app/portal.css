@@ -492,7 +492,7 @@ body.portal-view {
 .mission-terrain-photos figcaption {font-size:12px}
 .mission-terrain .race-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 
-.volunteer-app {padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+#portal main.volunteer-app.club-setup {padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .volunteer-app [hidden] {display:none!important}
 .volunteer-home,.volunteer-missions {display:grid;gap:12px}
 .volunteer-tabs {position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--surface,#fffdf9);border-top:1px solid #aaa;display:grid;grid-template-columns:repeat(4,1fr);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom));gap:4px}
