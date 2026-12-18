@@ -6,7 +6,11 @@ import { types, stages, states, statusOf, operations, measure, isShape, titleOf,
 
 export function makeDraft(kind,row,course,paths) {
   const item=row?.item || {};
-  const courseId=item.courseId || course || (kind==='marking' ? paths[0]?.course.id : '') || '';
+  const suggestedCourse=course || paths[0]?.course.id || '';
+  // An existing marking sector keeps its saved association, even when empty.
+  const courseId=kind==='marking'
+    ? (row ? item.courseId || '' : paths.some(p=>p.course.id===suggestedCourse) ? suggestedCourse : '')
+    : item.courseId || course || '';
   // An existing sector stays linked even if its trace has not loaded.
   const snapped=kind==='marking' && (row ? !!item.courseId : paths.some(p=>p.course.id===courseId));
   return {
