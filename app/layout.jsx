@@ -1,3 +1,4 @@
+import { volunteerIcon } from '../lib/volunteer-icon.mjs';
 import '@fontsource-variable/inter';
 import '@fontsource/nunito/latin-700.css';
 import '@fontsource/nunito/latin-800.css';
@@ -34,7 +35,10 @@ import './join.css';
 import './organizer-mobile.css';
 
 export const metadata = {
-  icons: { icon: '/assets/kelpost-favicon.svg' },
+  icons: {
+    icon: '/assets/kelpost-favicon.svg',
+    apple: { url: volunteerIcon(180), sizes: '180x180', type: 'image/png' },
+  },
   title: 'Kelpost · Gestion des bénévoles',
   description: 'Organisez vos événements, vos équipes de bénévoles et leurs missions avec Kelpost.',
 };

@@ -25,9 +25,6 @@ export function volunteerDevice(){
     }};
 }
 export function prepareVolunteerApp(onStatus = () => {}) {
-  const link=document.createElement('link');link.rel='manifest';link.href='/manifest.webmanifest';document.head.append(link);
-  const apple=document.createElement('link');apple.rel='apple-touch-icon';apple.href='/benevole-icon/192';document.head.append(apple);
-
   let attempt = 0, timeout, port;
   function cancel() {
     attempt++;
@@ -75,7 +72,5 @@ export function prepareVolunteerApp(onStatus = () => {}) {
     cancel();
     window.removeEventListener('online', prepare);
     navigator.serviceWorker?.removeEventListener?.('controllerchange', prepare);
-    link.remove();
-    apple.remove();
   };
 }

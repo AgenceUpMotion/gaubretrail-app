@@ -7,6 +7,7 @@ import {compressPhoto} from '../../lib/terrain-photo.mjs';
 import ActionIcon from '../../components/ui/ActionIcon';
 import VolunteerLocation from './VolunteerLocation';
 import {prepareVolunteerApp} from './volunteer-pwa.mjs';
+import {volunteerIcon} from '../../lib/volunteer-icon.mjs';
 
 function missionDate(date) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -91,7 +92,7 @@ export default function MyMission({ repo }){
           const message=replies?'Une réponse du PC course est disponible.':'Une nouvelle mission vous a été attribuée.';
           setNotice(message);
           if(notifyRef.current&&navigator.serviceWorker){
-            navigator.serviceWorker.getRegistration().then(r=>r?.showNotification('Kelpost Bénévole',{body:message,icon:'/benevole-icon/192',tag:'kelpost-mission'})).catch(()=>{});
+            navigator.serviceWorker.getRegistration().then(r=>r?.showNotification('Kelpost Bénévole',{body:message,icon:volunteerIcon(192),tag:'kelpost-mission'})).catch(()=>{});
           }
         }
       }
