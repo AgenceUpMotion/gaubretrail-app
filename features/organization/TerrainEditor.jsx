@@ -6,8 +6,12 @@ import { types, stages, states, statusOf, operations, measure, isShape, titleOf,
 
 export function makeDraft(kind,row,course,paths) {
   const item=row?.item || {};
-  const courseId=item.courseId || course || (kind==='marking' ? paths[0]?.course.id : '') || '';
-  const snapped=kind==='marking' && !!paths.find(p=>p.course.id===courseId) && (!row || !!item.courseId);
+  const suggestedCourse=course || paths[0]?.course.id || '';
+  // Editing must preserve the saved association, including an empty one.
+  const courseId=kind==='marking'
+    ? (row ? item.courseId || '' : paths.some(p=>p.course.id===suggestedCourse) ? suggestedCourse : '')
+    : item.courseId || course || '';
+  const snapped=kind==='marking' && paths.some(p=>p.course.id===courseId);
   return {
     key:row?.key || 'draft',kind,item,courseId,snapped,anchors:[],
     points:row?.points || [],drawing:!row?.points.length,
