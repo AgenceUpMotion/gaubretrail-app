@@ -78,7 +78,7 @@ export function renderCommunication(template, state, editionId, volunteer, link 
   if (planned.length && !assignments.length && ['briefing', 'reminder'].includes(template.id)) {
     return { subject: edition.name + ' · Absence signalée', text: 'Votre absence est enregistrée pour toutes vos missions. Aucune présence à confirmer.\n\n' + signature };
   }
-  const missions = assignments.map(assignment => {
+  const postMissions = assignments.map(assignment => {
     const post = posts.get(assignment.postId);
     const title = [post.number && `Poste ${post.number}`, post.name].filter(Boolean).join(' – ');
     const start = assignment.start?.replace(':', 'h') || 'Début à préciser';
