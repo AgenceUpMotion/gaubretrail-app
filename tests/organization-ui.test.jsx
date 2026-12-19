@@ -72,6 +72,44 @@ test('Convocations keeps private links with the right recipient and exports the 
   } finally { cleanup(); }
 });
 
+test('Convocations previews terrain duties and the private link despite a post absence', async () => {
+  const state = seedState();
+  const edition = state.editions[0];
+  const volunteer = { id: 'one', firstName: 'Camille', lastName: 'Martin', active: true };
+  state.volunteers = [volunteer];
+  state.posts = [{ id: 'post', editionId: edition.id, name: 'Carrefour du Bois' }];
+  state.assignments = [{ id: 'assignment', editionId: edition.id, postId: 'post', volunteerId: volunteer.id, status: 'validated' }];
+  state.raceOperations = { [edition.id]: { attendance: { assignment: { status: 'absent' } } } };
+  state.operations = { [edition.id]: { markingSections: [
+    { id: 'section', name: 'Balisage du coteau', terrainVolunteerId: volunteer.id, status: 'to_mark' },
+  ] } };
+  const token = 'a'.repeat(64);
+  const repo = { request: async (path, method, data) => {
+    if (path === 'volunteer-link?editionId=' + edition.id) return { links: [] };
+    assert.equal(path, 'volunteer-link');
+    assert.equal(method, 'POST');
+    assert.deepEqual(data, { volunteerId: volunteer.id, editionId: edition.id });
+    return { token, expires: Date.now() + 100000 };
+  } };
+  try {
+    const screen = render(<Briefing state={state} editionId={edition.id} repo={repo}/>);
+    const createLink = screen.getByRole('button', { name: 'Créer un lien privé' });
+    await waitFor(() => assert.equal(createLink.disabled, false));
+    fireEvent.click(createLink);
+    await screen.findByText('Lien privé créé.');
+    const checkMessage = subject => {
+      const text = screen.getByLabelText(subject).textContent;
+      assert.match(text, /Balisage du coteau/);
+      assert.ok(text.includes('#mission=' + token));
+      assert.doesNotMatch(text, /Carrefour du Bois|Votre absence est enregistrée/);
+    };
+    checkMessage(/Vos missions/);
+    fireEvent.click(screen.getByRole('button', { name: 'Modèles de messages' }));
+    fireEvent.click(screen.getByRole('button', { name: /Rappel avant la course/ }));
+    checkMessage(/Votre rendez-vous approche/);
+  } finally { cleanup(); }
+});
+
 test('Candidatures separates requests from the validated team and counts missions by edition', async () => {
   const state = seedState();
   const [summer, winter] = state.editions;
