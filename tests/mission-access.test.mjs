@@ -14,7 +14,7 @@ function client(db,env={}) {
   }),path.split('?')[0]);
 }
 
-test('A volunteer map requires a current valid assignment and sends only associated courses and its markers',async()=>{
+test('A volunteer map requires a current valid assignment and sends only assigned markers and associated courses',async()=>{
   const state=seedState();
   const [summer,winter]=state.editions;
   const editionId=summer.id;
@@ -47,14 +47,16 @@ test('A volunteer map requires a current valid assignment and sends only associa
     assert.equal(response.headers.get('cache-control'),'no-store');
     const scope=await response.json();
     assert.deepEqual(scope.courses.map(course=>course.id),['course']);
-    assert.deepEqual(scope.posts.map(post=>post.id),['post']);
+    assert.deepEqual(scope.posts.map(post=>post.id),['post','unlinked']);
     assert.deepEqual(scope.courses[0].geojson.features[0].properties,{});
     assert.deepEqual(scope.courses[0].geojson.features[0].geometry.coordinates,[[1.01,45.01],[1.02,45.02]]);
 
     const proposed=structuredClone(state);
     proposed.assignments[0].status='proposed';
     db.save(proposed,1);
-    assert.equal((await request(mapPath,{token})).status,404);
+    const standalone=await (await request(mapPath,{token})).json();
+    assert.deepEqual(standalone.courses,[]);
+    assert.deepEqual(standalone.posts.map(post=>post.id),['unlinked']);
     const unassigned={...state,assignments:[]};
     db.save(unassigned,2);
     assert.equal((await (await request('my-mission',{token})).json()).status,'accepted');

@@ -29,6 +29,7 @@ test('Customization saves branding and terrain options independently and updates
   };
   try {
     await act(async () => { await startPortal(); });
+    fireEvent.change(document.querySelector('#overview-sidebar input[type=search]'), {target:{value:'Personnalisation'}});
     await act(async () => document.querySelector('[data-nav="customization"]').click());
     const form = document.getElementById('customizationForm');
     assert.ok(form);
@@ -170,7 +171,7 @@ test('Organizer navigation stays mounted across views while forms share the same
     sections.scrollTop = 137;
     await act(async () => nav.querySelector('[data-nav="volunteers"]').click());
     assert.equal(group.getAttribute('aria-expanded'), 'false');
-    assert.equal(nav.querySelector('[aria-current="page"]').dataset.nav, 'volunteers');
+    assert.equal(nav.querySelector('[data-nav][aria-current="location"]').dataset.nav, 'volunteers');
     const area = document.querySelector('[data-react-feature="volunteers"]');
     assert.ok(area);
     fireEvent.click(within(area).getByRole('button', { name: 'Modifier Martin Alice' }));
@@ -180,6 +181,7 @@ test('Organizer navigation stays mounted across views while forms share the same
     await waitFor(() => assert.ok(!document.querySelector('dialog.react-dialog')));
     assert.equal(state.volunteers[0].lastName, 'Durand');
     assert.equal(portal.repo.state.volunteers[0].lastName, 'Durand');
+    fireEvent.change(nav.querySelector('input[type=search]'), {target:{value:'Équipe organisation'}});
     await act(async () => nav.querySelector('[data-nav="organizationTeam"]').click());
     const team = within(document.querySelector('#kelpost-overview [data-react-feature="organization-team"]'));
     assert.ok(team.getByRole('heading', { name: 'Équipe organisation' }));
@@ -194,9 +196,9 @@ test('Organizer navigation stays mounted across views while forms share the same
     await act(async () => nav.querySelector('[data-nav="terrain"]').click());
     fireEvent.click(header.getByRole('button', {name:'Ajouter un élément'}));
     for (const kind of ['Panneau','Ravitaillement','Débroussaillage','Balisage']) {
-      assert.ok(within(document.querySelector('.work-modal')).getByRole('button', {name:kind}));
+      assert.ok(within(document.querySelector('.tf-panel')).getByRole('button', {name:kind}));
     }
-    fireEvent.click(within(document.querySelector('.work-modal')).getByRole('button',{name:'Fermer la fiche'}));
+    fireEvent.click(within(document.querySelector('.tf-panel')).getByRole('button',{name:'Annuler'}));
     await act(async () => nav.querySelector('[data-nav="aidStations"]').click());
     assert.ok(header.getByRole('button',{name:'Ajouter un ravito'}));
     assert.ok(header.getByRole('button',{name:'Calcul des consommables'}));
@@ -307,7 +309,7 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(opener.getAttribute('aria-expanded'), 'true');
     await act(async () => menu.querySelector('[data-nav="volunteers"]').click());
     assert.equal(menu.open, false);
-    assert.equal(shell.querySelector('.kp-breadcrumb strong').textContent, 'Bénévoles');
+    assert.equal(shell.querySelector('.kp-breadcrumb strong').textContent, 'Annuaire');
     fireEvent.click(opener);
     assert.equal(menu.open, true);
     const editionPicker = within(menu).getByRole('combobox', { name: 'Édition active' });
@@ -410,6 +412,7 @@ test('Course page saves timing points, opens a sheet and imports GPX and KML fil
     fireEvent.click(within(sheet).getByRole('button', { name: 'Fermer' }));
     assert.equal(sheet.open, false);
 
+    fireEvent.change(document.querySelector('#overview-sidebar input[type=search]'), {target:{value:'Personnalisation'}});
     await act(async () => document.querySelector('[data-nav="customization"]').click());
     assert.equal(sheet.querySelectorAll('.course-sheet').length, 0);
     assert.equal(sheet.querySelectorAll('#customizationForm').length, 1);
