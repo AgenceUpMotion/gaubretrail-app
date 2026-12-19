@@ -6,7 +6,7 @@ import VolunteerAppLink from './VolunteerAppLink';
 import { participationDetails } from '../../lib/participation.mjs';
 import { normalize } from '../../domain.js';
 import { activeForEdition, setVolunteerActive } from '../../lib/participation.mjs';
-import { assignmentHours, editionIds, saveVolunteer, volunteerName } from './model.mjs';
+import { organizationRole, organizationRoles, assignmentHours, editionIds, saveVolunteer, volunteerName } from './model.mjs';
 
 const contactFields = [
   { name: 'firstName', label: 'Prénom', type: 'text', required: true },
@@ -27,7 +27,7 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
   const [error, setError] = useState('');
   const footerRef = useRef(null);
   useEffect(() => {
-    if (error) footerRef.current?.scrollIntoView({ block: 'nearest' });
+    if (error) footerRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [error]);
   const update = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
   const terms = ['firstName', 'lastName', 'phone', 'email'].map(key => normalize(draft[key].trim())).filter(Boolean);

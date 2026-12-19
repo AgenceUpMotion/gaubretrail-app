@@ -6,7 +6,7 @@ import Modal from '../../components/ui/Modal';
 import VolunteerForm from './VolunteerForm';
 import ContactTransfer, { downloadVolunteerContacts } from './ContactTransfer';
 import { Button, Card, Icon, MetricCard, PageHeader, StatusBadge, initials } from '../organization/overview/Primitives';
-import { assignmentHours, selectVolunteers, validateVolunteerParticipation, volunteerName } from './model.mjs';
+import { organizationRole, assignmentHours, selectVolunteers, validateVolunteerParticipation, volunteerName } from './model.mjs';
 import { activeForEdition, setVolunteerActive } from '../../lib/participation.mjs';
 import { downloadMission } from '../missions/document.mjs';
 
@@ -191,7 +191,9 @@ export default function VolunteersPage({ repository, editionId, onSave, onReload
         const moreLabel = `Autres actions de ${name}`;
         const status = pending ? 'En attente' : rejected ? 'Refusé' : !activeForEdition(volunteer, editionId) ? 'Désactivé' :
           assignments.length ? `Affecté · ${assignments.length} mission(s)` : organizationOnly ? 'Actif' : 'Validé · sans poste';
-        const tone = pending ? 'warn' : activeForEdition(volunteer, editionId) && !rejected && assignments.length ? 'ok' : 'neutral';
+        const tone = pending ? 'warn' : organizationOnly
+          ? (activeForEdition(volunteer, editionId) && !rejected ? 'ok' : 'empty')
+          : activeForEdition(volunteer, editionId) && !rejected && assignments.length ? 'ok' : 'neutral';
         const isChecked = checked.has(volunteer.id);
         const rowClass = [isChecked && 'kp-directory-selected', organizationOnly && !volunteer.active && 'kp-directory-inactive'].filter(Boolean).join(' ');
         return <tr key={volunteer.id} className={rowClass || undefined}>

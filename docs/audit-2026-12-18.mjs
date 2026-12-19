@@ -95,6 +95,7 @@ test('Duplication, horaires nocturnes, relèves et conflits de saisie au PC', as
     let portal;
     try {
       await act(async () => { portal = await startPortal(); });
+      fireEvent.change(document.querySelector('#overview-sidebar input[type=search]'), {target:{value:'Éditions'}});
       await click('[data-nav="editions"]');
       await click('[data-edition-duplicate]');
       const { state } = db.read();
