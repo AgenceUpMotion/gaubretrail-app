@@ -1,4 +1,5 @@
 import './dom-environment.mjs';
+import { schedulingWarnings } from '../features/organization/page-model.mjs';
 import React, { useRef, useState } from 'react';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -351,4 +352,18 @@ test('PC course · signaler depuis la supervision, annuler sans écrire et conse
     screen.rerender(<RaceControl {...props} repo={{ user: { role: 'viewer' } }}/>);
     assert.equal(screen.queryByRole('button', { name: 'Signaler un événement' }), null);
   } finally { cleanup(); }
+});
+
+test('Assignment warning gives the actual overlap and ignores self, adjacent and unconfirmed shifts', () => {
+  const other = { id: 'a', volunteerId: 'v', postId: 'b', date: '2026-06-07', start: '09:55', end: '10:40' };
+  const state = { posts: [{ id: 'b', name: 'Poste 7B' }], assignments: [other] };
+  const draft = { ...other, id: 'new', postId: 'a', start: '09:50', end: '10:30' };
+  assert.match(schedulingWarnings(state, draft)[0], /35 min.*Poste 7B.*09:55.*10:40/);
+  for (const change of [{ id: 'a' }, { end: '09:55' }, { volunteerId: 'other' }, { end: '' }]) {
+    assert.deepEqual(schedulingWarnings(state, { ...draft, ...change }), []);
+  }
+  other.status = 'pending';
+  assert.deepEqual(schedulingWarnings(state, draft), []);
+  Object.assign(other, { status: 'confirmed', date: '2026-06-06', start: '23:50', endDate: draft.date, end: '10:10' });
+  assert.match(schedulingWarnings(state, draft)[0], /20 min.*06\/06\/2026.*07\/06\/2026/);
 });

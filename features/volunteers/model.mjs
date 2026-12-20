@@ -1,4 +1,4 @@
-import { normalize, uid } from '../../domain.js';
+import { label, normalize, uid } from '../../domain.js';
 import { activeForEdition, isMissionAssignment, acceptParticipation, legacyApplicationsFor, markLegacyApplicationReviewed } from '../../lib/participation.mjs';
 
 export const organizationRole = volunteer => volunteer.organizationRole?.trim() || 'Membre';
@@ -54,6 +54,34 @@ export function selectVolunteers(state, editionId, { query = '', status = '', po
   return { items, records: rows.map(row => row.volunteer), total: rows.length, active: active.length,
     assigned: active.filter(row => row.assignments.length).length, available: active.filter(row => !row.pending && !row.rejected && !row.assignments.length).length,
     pending: rows.filter(row => row.pending).length };
+}
+
+export function matchingVolunteers(state, draft) {
+  if (draft.id || !draft.email?.trim()) return [];
+  const clean = value => normalize(value?.trim()).replace(/\s+/g, ' ');
+  return state.volunteers.filter(person =>
+    person.email?.trim().toLowerCase() === draft.email.trim().toLowerCase()
+    && clean(person.firstName) === clean(draft.firstName)
+    && clean(person.lastName) === clean(draft.lastName));
+}
+
+// Show a stable, short reference only where identical names need disambiguation.
+export function volunteerOptions(state, people, editionId) {
+  const counts = new Map();
+  const key = person => normalize(label(person).trim());
+  for (const person of people) counts.set(key(person), (counts.get(key(person)) || 0) + 1);
+  return people.map(person => {
+    if (counts.get(key(person)) === 1) return [person.id, label(person)];
+    return [person.id, label(person) + ' · ' + volunteerContext(state, person, editionId)];
+  });
+}
+
+export function volunteerContext(state, person, editionId) {
+  const mission = state.assignments.find(item => item.editionId === editionId && item.volunteerId === person.id && isMissionAssignment(item));
+  const post = mission && state.posts.find(item => item.id === mission.postId);
+  const reference = person.id.slice(-6);
+  const unique = !state.volunteers.some(other => other.id !== person.id && other.id.endsWith(reference));
+  return (post?.name || 'Sans poste') + ' · réf. ' + (unique ? reference : person.id);
 }
 
 export function saveVolunteer(state, draft) {

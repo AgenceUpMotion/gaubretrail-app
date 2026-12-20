@@ -62,3 +62,22 @@
   #organization #orgStatus.feedback-toast { inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px; max-width: none; width: auto; }
   #organization .react-save-status { margin: 12px; }
 }
+
+#organization[data-view='posts'] #orgStatus.feedback-toast[data-kind='success'] {
+  position: static;
+  margin-bottom: 12px;
+}
+#organization .assignment-saved:not(:empty), #orgDialog .schedule-warnings:not(:empty) {
+  grid-column: 1 / -1;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--gt-mint);
+  color: var(--gt-black);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#organization .assignment-saved:not(:empty) { margin-block: 10px; }
+#orgDialog .schedule-warnings:not(:empty) { background: var(--gt-warning); }
+#orgDialog .schedule-warnings:empty, #organization .assignment-saved:empty { display: none; }

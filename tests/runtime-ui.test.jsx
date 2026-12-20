@@ -226,6 +226,8 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(postDialog.open, false);
     assert.equal(state.assignments[0].postId, postId);
     assert.equal(state.assignments[0].volunteerId, 'v');
+    assert.match(within(assignments()).getByRole('status').textContent, /Enregistré/);
+    assert.equal(document.getElementById('orgStatus').textContent, '');
     assert.equal(assignments().open, true);
     await act(async () => fireEvent.click(within(assignments()).getByRole('button', { name: 'Modifier l’affectation de Alice Durand' })));
     fireEvent.change(assignmentForm.getByLabelText('Instructions visibles par le bénévole'), { target: { value: 'Rendez-vous au PC course' } });
