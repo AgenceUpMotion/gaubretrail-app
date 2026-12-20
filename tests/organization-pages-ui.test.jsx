@@ -11,6 +11,7 @@ import { organizationViews, overviewViewNames } from '../features/organization/m
 import { RecordsPage, EquipmentPage, ProvidersPage, EditionsPage } from '../features/organization/DirectoryPages';
 import { FieldPage, TerrainPage } from '../features/organization/FieldPages';
 import { InventoryPage, MessagesPage } from '../features/organization/OperationsPages';
+import { RaceControl } from '../features/race/Views';
 import LivePage from '../features/organization/LivePage';
 import { seedState, testTrace } from './helpers.mjs';
 
@@ -323,4 +324,31 @@ test('Un ravito sans coordonnées propose un placement direct et la première cr
     assert.ok(screen.getByRole('form',{name:'Nouveau ravitaillement'}));
     assert.equal(screen.getByLabelText('Boucle forêt').checked,true);
   } finally {cleanup()}
+});
+
+test('PC course · signaler depuis la supervision, annuler sans écrire et conserver le brouillon de contact', () => {
+  const state = seedState();
+  let writes = 0;
+  const props = { state, editionId, repo: { user: { role: 'organizer' } }, onSave: () => { writes++; } };
+  const screen = render(<RaceControl {...props}/>);
+  try {
+    const report = () => screen.getByRole('button', { name: 'Signaler un événement' });
+    const refresh = () => screen.getByRole('button', { name: 'Actualiser le PC' });
+    assert.equal(screen.getByRole('button', { name: 'Supervision' }).getAttribute('aria-current'), 'page');
+    fireEvent.click(report());
+    assert.equal(refresh().disabled, true);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.input(within(dialog).getByLabelText('Titre'), { target: { value: 'Essai' } });
+    fireEvent.click(within(dialog).getByLabelText('Fermer la fiche'));
+    assert.equal(refresh().disabled, false);
+    const contact = screen.getByLabelText('Nom du responsable');
+    fireEvent.input(contact, { target: { value: 'Camille' } });
+    fireEvent.click(report());
+    fireEvent.click(screen.getByLabelText('Fermer la fiche'));
+    assert.equal(contact.value, 'Camille');
+    assert.equal(refresh().disabled, true);
+    assert.equal(writes, 0);
+    screen.rerender(<RaceControl {...props} repo={{ user: { role: 'viewer' } }}/>);
+    assert.equal(screen.queryByRole('button', { name: 'Signaler un événement' }), null);
+  } finally { cleanup(); }
 });

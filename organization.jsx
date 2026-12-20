@@ -403,7 +403,7 @@ export async function initOrganization({
     renderShell();
     return onMapRequested();
   }
-  function open(nextTab = tab) {
+  function open(nextTab = tab, initialPostStatus) {
     if (parcelMode) endParcelSelection();
     if (picking?.kind === 'polygon') cancelPick();
     const changed = tab !== nextTab;
@@ -414,7 +414,7 @@ export async function initOrganization({
     }
     tab = nextTab;
     setOrganizerVisible(true);
-    render();
+    render(initialPostStatus);
     if (changed) {
       root.querySelector('.org-main').scrollTop = 0;
       referenceHost.scrollTop = 0;
@@ -628,6 +628,7 @@ export async function initOrganization({
       onLogout: logout,
       onCreate: createEntity,
       onSave: commit,
+      onFilterPosts: (status) => open('posts', status),
       onEditPost: (post) => edit('posts', post),
       onMap: close,
       loadTrace: getTrace,
@@ -647,7 +648,7 @@ export async function initOrganization({
       },
     });
   }
-  function render() {
+  function render(initialPostStatus) {
     applyTerrainOptions(state.settings?.terrainOptions, !repo.independent);
     const flat = byId('terrainToggle').disabled;
     paint(
@@ -678,6 +679,7 @@ export async function initOrganization({
     if (overviewViewNames.includes(tab)) return;
     organizationView ||= mountOrganizationView(byId('orgContent'), headingText);
     organizationView.render({
+      initialPostStatus,
       view: tab,
       title: currentPageTitle(),
       repo,

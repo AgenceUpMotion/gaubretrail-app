@@ -445,3 +445,24 @@
     min-height: 44px;
   }
 }
+
+/* Keep long labels and map previews within the width of one post. */
+@media (max-width: 850px) {
+  #organization .reference-post-card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+  #organization .reference-post-card header > div { min-width: 0; }
+  #organization .reference-post-card header .reference-chip { flex: none; }
+  #organization #orgContent .org-toolbar.post-toolbar { padding: 0; }
+  #organization[data-view="posts"] .reference-page-heading p { display: none; }
+  #organization[data-view="posts"] #orgPageActions .post-page-actions button { padding-inline: 9px; }
+  #organization #orgContent .post-toolbar .directory-tool-actions button { white-space: normal; }
+}
+@media (max-width: 380px) {
+  #organization[data-view="posts"] .reference-page-heading h1 { font-size: 24px; }
+  #organization[data-view="posts"] .reference-page-heading { gap: 8px; }
+  #organization[data-view="posts"] .post-page-actions { gap: 6px; }
+  #organization[data-view="posts"] #orgPageActions .post-page-actions button { font-size: 12px; }
+  #organization .reference-post-coverage h2 { font-size: 17px; }
+  #organization .reference-post-coverage { padding: 9px; gap: 4px; }
+  #organization #orgContent [data-react-feature="posts"] { gap: 8px; }
+  #organization #orgContent .post-toolbar { gap: 6px; }
+}

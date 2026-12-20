@@ -458,3 +458,60 @@ test('Course page saves timing points, opens a sheet and imports GPX and KML fil
     history.replaceState(null, '', '/');
   }
 });
+
+test('Les compteurs ouvrent les mêmes postes que les filtres, y compris les horaires et positions manquants', async () => {
+  const state = seedState();
+  const editionId = state.editions[0].id;
+  const date = '2026-07-12';
+  state.editions[0].date = date;
+  const slot = { editionId, date, start: '08:00', end: '10:00' };
+  const post = { ...slot, required: 2, lat: 46, lng: -1 };
+  state.posts = [
+    { ...post, id: 'full', number: '1', name: 'Départ', required: 1 },
+    { ...post, id: 'partial', number: '2', name: 'Contrôle' },
+    { ...post, id: 'empty', number: '3', name: 'Arrivée' },
+    { ...post, id: 'time', number: '4', name: 'Ravito', start: '', end: '' },
+    { ...post, id: 'location', number: '5', name: 'Croisement', lat: null },
+  ];
+  state.volunteers = ['a', 'b'].map(id => ({ id, firstName: id, lastName: 'Test', active: true, editionIds: [editionId] }));
+  state.assignments = ['full', 'partial'].map((postId, i) => ({
+    ...slot, id: 'assignment' + i, volunteerId: state.volunteers[i].id, postId,
+  }));
+  const originalFetch = globalThis.fetch;
+  const previous = localStorage.getItem('gaubretrail-edition');
+  localStorage.setItem('gaubretrail-edition', editionId);
+  history.replaceState(null, '', '/?admin=1');
+  document.body.innerHTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
+  globalThis.fetch = async url => {
+    if (url === './api/session') return Response.json({ available: true, configured: true, admin: true, capabilities: ['state'], user: { role: 'organizer' } });
+    if (url === './api/state') return Response.json({ state, revision: 1 });
+    if (url === './data/forms.json') return Response.json(JSON.parse(readFileSync(new URL('../data/forms.json', import.meta.url), 'utf8')));
+    if (url.startsWith('./api/course-trace?')) return Response.json(testTrace());
+    throw Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    await act(async () => { await startPortal(); });
+    const ids = () => [...document.querySelectorAll('.reference-post-card [data-post-assignments]')].map(el => el.dataset.postAssignments);
+    for (const [label, status, expected] of [
+      ['1 complet', 'complete', ['full']], ['1 à renforcer', 'needs_people', ['partial']],
+      ['1 à affecter', 'empty', ['empty']], ['2 à vérifier', 'review', ['time', 'location']],
+    ]) {
+      const counters = within(document.querySelector('.kp-status-row'));
+      await act(async () => fireEvent.click(counters.getByRole('button', { name: label })));
+      assert.equal(document.querySelector('#orgFilter').value, status);
+      assert.deepEqual(ids(), expected);
+      const posts = within(document.querySelector('[data-react-feature="posts"]'));
+      fireEvent.click(posts.getByRole('button', { name: /Filtres/ }));
+      fireEvent.change(posts.getByLabelText('Trier les postes'), { target: { value: 'desc' } });
+      fireEvent.click(posts.getByRole('button', { name: 'Réinitialiser' }));
+      assert.deepEqual(ids(), state.posts.map(item => item.id));
+      await act(async () => document.querySelector('#overview-sidebar [data-nav="dashboard"]').click());
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous === null) localStorage.removeItem('gaubretrail-edition');
+    else localStorage.setItem('gaubretrail-edition', previous);
+    document.body.replaceChildren();
+    history.replaceState(null, '', '/');
+  }
+});
