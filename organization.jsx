@@ -7,6 +7,7 @@ import { createCadastreSession } from './map/cadastre.mjs';
 import { editionParcels, parcelCourses, parcelIncluded, parcelReference, setParcelEdition, shareParcels } from './lib/parcels.mjs';
 import { isPhotographer, mapSearch, parcelPositions, photographerPoints } from './map/search.mjs';
 import ParcelOwnerPicker from './features/organization/ParcelOwnerPicker';
+import { MapCreationMenu, MapPhotographerForm } from './features/organization/MapCreation';
 import ActionIcon from './components/ui/ActionIcon';
 import {
   kilometerFeatures,
@@ -301,6 +302,7 @@ export async function initOrganization({
         <>
           <div id="interactiveProfile" hidden />
           <div className="org-map-tools" />
+          <div id="mapCreationMenu" role="group" aria-label="Ajouter à cet endroit" hidden />
           <aside id="mapDetailPanel" className="map-detail-panel" hidden />
           <aside id="liveTrafficPanel" hidden />
         </>,
@@ -317,6 +319,7 @@ export async function initOrganization({
     publicDialog = byId('missionDialog'),
     profileBox = byId('interactiveProfile');
   const mapTools = document.querySelector('.org-map-tools'),
+    creationMenu = byId('mapCreationMenu'),
     mapDetail = byId('mapDetailPanel'),
     liveTrafficPanel = byId('liveTrafficPanel');
   let organizerView = null;
@@ -368,12 +371,13 @@ export async function initOrganization({
       ) : null,
     );
   };
-  async function commit(next, { savedPostId } = {}) {
+  async function commit(next, { savedPostId, showLayer } = {}) {
     if (busy) throw Error('Enregistrement en cours.');
     busy = true;
     try {
       await repo.save(next);
       state = shareParcels(repo.state);
+      if (showLayer) byId(showLayer).checked = true;
       const message = repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.';
       const inline = tab === 'posts' && savedPostId && byId('post-assignments-' + savedPostId)?.open;
       status(inline ? '' : message);
@@ -421,6 +425,7 @@ export async function initOrganization({
     return onMapRequested();
   }
   function open(nextTab = tab, initialPostStatus) {
+    hideCreationMenu();
     if (parcelMode) endParcelSelection();
     if (picking?.kind === 'polygon') cancelPick();
     const changed = tab !== nextTab;
@@ -569,6 +574,7 @@ export async function initOrganization({
   }
   function selectEdition(id, focus = true) {
     if (!state.editions.some((e) => e.id === id)) return;
+    hideCreationMenu();
     if (picking) cancelPick();
     if (parcelMode) endParcelSelection();
     if (dialog.open) dialog.close();
@@ -1711,7 +1717,7 @@ export async function initOrganization({
         id="entityForm"
         className="org-form"
         aria-busy={saving}
-        onSubmit={(e) => submit(e, key === 'parcels' ? setSaving : undefined)}
+        onSubmit={(e) => submit(e, ['parcels', 'posts', 'mapElements'].includes(key) ? setSaving : undefined)}
         onChange={key === 'assignments' ? checkSchedule : undefined}
         onInput={search ? query : undefined}
       >
@@ -1876,6 +1882,9 @@ export async function initOrganization({
     courseSheetView?.unmount();
     courseSheetView = null;
     const editing = { key, record: structuredClone(record), editionId };
+    const showLayer = root.hidden && !record.id
+      ? { posts: 'staffToggle', mapElements: 'mapPointsToggle' }[key]
+      : undefined;
     const selection = key === 'parcels' && parcelMode;
     const r = {
       active: true,
@@ -2070,7 +2079,7 @@ export async function initOrganization({
               (post) => post.editionId === next.id && (!post.date || post.date === previousDate),
             ))
               post.date = next.date;
-        }, key === 'assignments' ? { savedPostId: next.postId } : undefined);
+        }, { savedPostId: key === 'assignments' ? next.postId : undefined, showLayer });
         if (form.isConnected) dialog.close();
         if (selection && selection === parcelMode && form.isConnected) {
           selection.ownerId = next.ownerId;
@@ -2093,10 +2102,11 @@ export async function initOrganization({
     else if (key === 'owners') form.querySelector('#ownerEditTitle').focus();
   }
   function pickCoordinates() {
+    const returnToOrganizer = !root.hidden;
     dialog.close();
     close();
     status('Cliquez sur la carte pour choisir la position.');
-    picking = { kind: 'point' };
+    picking = { kind: 'point', returnToOrganizer };
     mapTools.classList.add('is-picking');
     map.getCanvas().style.cursor = 'crosshair';
     renderTools(
@@ -2104,7 +2114,7 @@ export async function initOrganization({
         id="cancelOrgPick"
         onClick={() => {
           cancelPick();
-          open();
+          if (returnToOrganizer) open();
           dialog.showModal();
         }}
       >
@@ -2303,6 +2313,7 @@ export async function initOrganization({
           </small>
           <h2>{heading}</h2>
           {key === 'parcels' && <p className="map-detail-name">{p.name || p.cadastralId || 'Parcelle sans référence'}</p>}
+          {key === 'providers' && p.pointLabel && <p className="map-detail-name">{p.pointLabel}</p>}
           {(key === 'posts' || key === 'aidStations') && p.name && <p className="map-detail-name">{p.name}</p>}
           {mission && <>
             <h3>Affectation de {label(mission.volunteer)}</h3>
@@ -3088,7 +3099,8 @@ export async function initOrganization({
             if (!record) return;
             if (key === 'providers') {
               const [lng, lat] = feature.geometry.coordinates;
-              showPoint({ ...record, lng, lat }, key, 16);
+              const point = record.mapPoints?.find(item => item.id === feature.properties.pointId);
+              showPoint({ ...record, lng, lat, pointLabel: point?.label }, key, 16);
             } else showPoint(record, key);
           });
       };
@@ -3600,14 +3612,64 @@ export async function initOrganization({
     }
     if (!publicDialog.open) publicDialog.showModal();
   }
+  function hideCreationMenu() {
+    creationMenu.hidden = true;
+  }
+  function dismissCreationMenu(event) {
+    if (creationMenu.hidden) return;
+    if (event.type === 'keydown') {
+      if (event.key !== 'Escape') return;
+      map.getCanvas().focus();
+    } else if (creationMenu.contains(event.target)) return;
+    hideCreationMenu();
+  }
+  function showCreationMenu(event) {
+    if (!root.hidden || picking || parcelMode || busy || dialog.open || publicDialog.open ||
+        map.getCanvas().classList.contains('picking-location')) return;
+    const { lat, lng } = event.lngLat.wrap?.() || event.lngLat;
+    if (!coordinates({ lat, lng })) return;
+    event.originalEvent?.preventDefault();
+    hideMapDetail();
+    const position = { lat: Number(lat.toFixed(7)), lng: Number(lng.toFixed(7)) };
+    function choose(key) {
+      hideCreationMenu();
+      if (key === 'providers') {
+        courseSheetView?.unmount();
+        courseSheetView = null;
+        dialog.setAttribute('aria-labelledby', 'photoLocationTitle');
+        paint(dialog, <MapPhotographerForm key={uid()} state={state} position={position}
+          save={change => mutate(change, { showLayer: 'photographersToggle' })}
+          close={() => dialog.close()} />);
+        dialog.showModal();
+      } else {
+        edit(key, position);
+      }
+    }
+    paint(creationMenu, <MapCreationMenu onChoose={choose} />);
+    creationMenu.hidden = false;
+    const stage = creationMenu.parentElement;
+    const { x, y } = event.point;
+    creationMenu.style.left = Math.max(8, Math.min(x, stage.clientWidth - creationMenu.offsetWidth - 8)) + 'px';
+    creationMenu.style.top = Math.max(8, Math.min(y, stage.clientHeight - creationMenu.offsetHeight - 8)) + 'px';
+    creationMenu.querySelector('button').focus({ preventScroll: true });
+  }
+  if (repo.admin && repo.user?.role !== 'viewer') {
+    map.on('contextmenu', showCreationMenu);
+    map.on('movestart', hideCreationMenu);
+    document.addEventListener('pointerdown', dismissCreationMenu, true);
+    document.addEventListener('focusin', dismissCreationMenu);
+    document.addEventListener('keydown', dismissCreationMenu);
+  }
   map.on('click', async (e) => {
+    hideCreationMenu();
     if (!picking && !parcelMode && !mapDetail.hidden && !selectedOwnerId) hideMapDetail();
     if (picking?.kind === 'point') {
+      const { returnToOrganizer } = picking;
       const form = byId('entityForm');
       form.elements.lat.value = e.lngLat.lat.toFixed(7);
       form.elements.lng.value = e.lngLat.lng.toFixed(7);
       cancelPick();
-      open();
+      if (returnToOrganizer) open();
       dialog.showModal();
       return;
     }
@@ -3788,6 +3850,11 @@ export async function initOrganization({
     setVolunteersVisible: () => renderMap(),
     refreshMap: renderMap,
     dispose() {
+      map.off('contextmenu', showCreationMenu);
+      map.off('movestart', hideCreationMenu);
+      document.removeEventListener('pointerdown', dismissCreationMenu, true);
+      document.removeEventListener('focusin', dismissCreationMenu);
+      document.removeEventListener('keydown', dismissCreationMenu);
       if (parcelMode) endParcelSelection();
       terrain?.dispose();
       for (const id of layerToggles)

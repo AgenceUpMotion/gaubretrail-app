@@ -183,6 +183,36 @@
 .reference-empty { padding: 32px 21px; text-align: center; border: 1.5px solid var(--gt-border); border-radius: 15px; background: var(--gt-card); }
 .reference-empty p { color: var(--gt-muted); font-size: 13px; }
 /* Map details share the surfaces and controls of the organization pages. */
+#mapCreationMenu {
+  position: absolute;
+  z-index: 25;
+  width: min(292px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 5px;
+  border: 1.5px solid var(--gt-border);
+  border-radius: 12px;
+  background: var(--gt-card);
+  box-shadow: 3px 3px 0 var(--gt-black), 0 8px 24px #15151526;
+}
+#mapCreationMenu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  background: transparent;
+  color: var(--gt-ink);
+  border: 0;
+  border-radius: 7px;
+  font: 800 14px/1.35 var(--gt-body);
+  cursor: pointer;
+}
+#mapCreationMenu button:is(:hover, :focus-visible) { background: var(--gt-soft); outline-offset: -2px; }
+#mapCreationMenu img { width: 26px; flex: none; }
+#mapCreationMenu small { display: block; margin-top: 2px; color: var(--gt-muted); font: 500 12px/1.4 var(--gt-body); }
 .map-stage .map-detail-panel:not([hidden]) {
   display: flex;
   flex-direction: column;
