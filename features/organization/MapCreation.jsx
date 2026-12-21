@@ -20,15 +20,15 @@ export function MapCreationMenu({ onChoose }) {
   ));
 }
 
-function MapFormHeader({ id, title, edition, close, busy }) {
+export function MapFormHeader({ id, title, edition, close, busy, icon = 'pin' }) {
   return <header className="map-form-header">
-    <span><ActionIcon name="pin" /></span>
+    <span><ActionIcon name={icon} /></span>
     <div><small>{edition.name}</small><h2 id={id}>{title}</h2></div>
     <button type="button" aria-label="Fermer" disabled={busy} onClick={close}><ActionIcon name="x" /></button>
   </header>;
 }
 
-function MapFormFooter({ close, busy, error }) {
+export function MapFormFooter({ close, busy, error }) {
   return <footer className="map-form-footer">
     <p id="entityError" className="org-error" role="alert">{error}</p>
     <div>
@@ -38,12 +38,39 @@ function MapFormFooter({ close, busy, error }) {
   </footer>;
 }
 
+export function MapPosition({ record, busy, pickCoordinates, required = false }) {
+  const positioned = record.lat != null && record.lng != null;
+  return <div className="map-form-position">
+    <label>Latitude{required && ' *'}
+      <input name="lat" type="number" step="any" min="-90" max="90" required={required} defaultValue={record.lat} />
+    </label>
+    <label>Longitude{required && ' *'}
+      <input name="lng" type="number" step="any" min="-180" max="180" required={required} defaultValue={record.lng} />
+    </label>
+    <button type="button" id="pickCoordinates" disabled={busy} onClick={pickCoordinates}>
+      <ActionIcon name="map" />{positioned ? 'Déplacer sur la carte' : 'Choisir sur la carte'}
+    </button>
+  </div>;
+}
+
+export function MapCourses({ courses, record }) {
+  if (!courses.length) return null;
+  return <fieldset className="map-form-courses">
+    <legend>Parcours concernés</legend>
+    {courses.map(course => (
+      <label key={course.id} className="org-check">
+        <input type="checkbox" name="courseIds" value={course.id} defaultChecked={record.courseIds?.includes(course.id)} />
+        <i style={{ backgroundColor: courseColor(course) }} />{course.name}
+      </label>
+    ))}
+  </fieldset>;
+}
+
 const commonKinds = pictograms.filter(([id]) => ['depart', 'arrivee', 'parking', 'secours'].includes(id));
 
 export function MapPointForm({ record, edition, courses, submit, close, pickCoordinates }) {
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState(record.kind || '');
-  const positioned = record.lat != null && record.lng != null;
   return (
     <form id="entityForm" className="org-form map-form" aria-busy={busy} onSubmit={event => submit(event, setBusy)}>
       <MapFormHeader id="mapPointTitle" title={record.id ? 'Modifier le point de terrain' : 'Ajouter un point de terrain'}
@@ -68,22 +95,8 @@ export function MapPointForm({ record, edition, courses, submit, close, pickCoor
             ))}
           </div>
         </div>
-        <div className="map-form-position">
-          <label>Latitude *<input name="lat" type="number" step="any" min="-90" max="90" required defaultValue={record.lat} /></label>
-          <label>Longitude *<input name="lng" type="number" step="any" min="-180" max="180" required defaultValue={record.lng} /></label>
-          <button type="button" id="pickCoordinates" disabled={busy} onClick={pickCoordinates}>
-            <ActionIcon name="map" />{positioned ? 'Déplacer sur la carte' : 'Choisir sur la carte'}
-          </button>
-        </div>
-        {courses.length > 0 && <fieldset className="map-form-courses">
-          <legend>Parcours concernés</legend>
-          {courses.map(course => (
-            <label key={course.id} className="org-check">
-              <input type="checkbox" name="courseIds" value={course.id} defaultChecked={record.courseIds?.includes(course.id)} />
-              <i style={{ backgroundColor: courseColor(course) }} />{course.name}
-            </label>
-          ))}
-        </fieldset>}
+        <MapPosition record={record} busy={busy} pickCoordinates={pickCoordinates} required />
+        <MapCourses courses={courses} record={record} />
         <label className="org-check map-form-visibility">
           <input type="checkbox" name="visible" defaultChecked={record.visible !== false} />
           Afficher publiquement sur la carte

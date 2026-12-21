@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { createMapViews, LivePanel } from './components/mapViews';
 import { volunteerOptions } from './features/volunteers/model.mjs';
 import { participates } from './lib/participation.mjs';
@@ -9,6 +9,7 @@ import { isPhotographer, photographerActive, photographerPoints, setPhotoLocatio
 import { mapSearch, parcelPositions } from './map/search.mjs';
 import ParcelOwnerPicker from './features/organization/ParcelOwnerPicker';
 import { MapCreationMenu, MapPhotographerForm, MapPointForm } from './features/organization/MapCreation';
+import MapPostForm from './features/organization/MapPostForm';
 import ActionIcon from './components/ui/ActionIcon';
 import {
   kilometerFeatures,
@@ -34,7 +35,6 @@ import {
 } from './features/organization/mount';
 import {
   globalCollections as globalKeys,
-  postTypes,
   inferPostType,
   equipmentGroups,
   equipmentGroup as inferEquipmentGroup,
@@ -241,7 +241,6 @@ export async function initOrganization({
   const toggleEnabled = (id) => byId(id)?.checked ?? true;
   const ref = (key, id) => state[key].find((r) => r.id === id),
     name = (key, id) => label(ref(key, id));
-  const equipmentGroupOf = (item) => item?.equipmentGroup || inferEquipmentGroup(item);
   // Landowner information is reserved for organisers: it is neither rendered
   // nor offered as a filter on the public volunteer map.
   if (!repo.admin) {
@@ -888,40 +887,6 @@ export async function initOrganization({
         ? record.name || name('equipmentTypes', record.typeId)
         : label(record);
   }
-  function EquipmentRow({ item, selected, field }) {
-    const [checked, check] = useState(selected.has(item.id));
-    const quantity = useRef(null);
-    return (
-      <label>
-        <input
-          data-equipment-check
-          type="checkbox"
-          name={field}
-          value={item.id}
-          checked={checked}
-          onChange={(e) => {
-            check(e.target.checked);
-            if (e.target.checked) queueMicrotask(() => quantity.current?.focus());
-          }}
-        />
-        <span>
-          {item.name}
-          <small>{item.availableQuantity ?? 0} disponible(s)</small>
-        </span>
-        <input
-          ref={quantity}
-          data-equipment-quantity={item.id}
-          name={field + 'Quantity:' + item.id}
-          type="number"
-          min="1"
-          step="1"
-          defaultValue={selected.get(item.id) || 1}
-          disabled={!checked}
-          aria-label={'Quantité nécessaire de ' + item.name}
-        />
-      </label>
-    );
-  }
   function fieldView([key, title, type, required], r, collection) {
     const value = r[key] ?? (type === 'color' ? '#16875f' : '');
     const caption = title + (required ? ' *' : '');
@@ -949,49 +914,6 @@ export async function initOrganization({
           ))}
         </fieldset>
       );
-    if (type === 'equipmentNeeds') {
-      const selected = new Map((r[key] || []).map((need) => [need.typeId, need.quantity]));
-      const groups = equipmentGroups
-        .map((group) => {
-          const items = state.equipmentTypes
-            .filter(
-              (item) =>
-                equipmentGroupOf(item) === group && (group === 'Commissaire' || selected.has(item.id)),
-            )
-            .sort((a, b) =>
-              String(a.name || '').localeCompare(String(b.name || ''), 'fr', { numeric: true }),
-            );
-          if (!items.length) return null;
-          return (
-            <section key={group} className="equipment-needs-group">
-              <h4>{group === 'Commissaire' ? 'Commissaire · lié au poste' : group + ' · déjà lié'}</h4>
-              {items.map((item) => (
-                <EquipmentRow key={item.id} item={item} selected={selected} field={key} />
-              ))}
-            </section>
-          );
-        })
-        .filter(Boolean);
-      return (
-        <fieldset key={key} className="equipment-needs">
-          <legend>{title}</legend>
-          <p>
-            Sélectionnez le matériel du groupe Commissaire enregistré dans Logistique → Matériel et indiquez
-            la quantité nécessaire.
-          </p>
-          {groups.length ? (
-            groups
-          ) : (
-            <p className="org-muted">
-              Aucun matériel Commissaire enregistré. Ajoutez-le depuis Logistique → Matériel.
-            </p>
-          )}
-          {r.equipmentNeeded && (
-            <small className="legacy-equipment">Ancienne saisie : {r.equipmentNeeded}</small>
-          )}
-        </fieldset>
-      );
-    }
     let input, options;
     const lists = {
       season: { summer: 'Été', winter: 'Hiver' },
@@ -1000,8 +922,7 @@ export async function initOrganization({
       ownerRole: ownerRoleLabels,
     };
     if (lists[type]) options = Object.entries(lists[type]);
-    if (type === 'postType' || type === 'equipmentGroup')
-      options = (type === 'postType' ? postTypes : equipmentGroups).map((v) => [v, v]);
+    if (type === 'equipmentGroup') options = equipmentGroups.map(v => [v, v]);
     if (type === 'courses') options = rows('courses').map((c) => [c.id, c.name]);
     if (type.startsWith('ref:')) {
       const collection = type.slice(4),
@@ -1723,7 +1644,7 @@ export async function initOrganization({
         id="entityForm"
         className="org-form"
         aria-busy={saving}
-        onSubmit={(e) => submit(e, ['parcels', 'posts', 'providers'].includes(key) ? setSaving : undefined)}
+        onSubmit={(e) => submit(e, ['parcels', 'providers'].includes(key) ? setSaving : undefined)}
         onChange={key === 'assignments' ? checkSchedule : key === 'providers' ? event => {
           if (event.target.name === 'typeId') setTypeId(event.target.value);
         } : undefined}
@@ -1916,7 +1837,9 @@ export async function initOrganization({
       ...(key === 'owners' ? ownerForEdition(record, editionId) : record),
     };
     const isCourse = key === 'courses';
+    const MapEditor = key === 'posts' ? MapPostForm : key === 'mapElements' ? MapPointForm : null;
     if (isCourse) dialog.setAttribute('aria-labelledby', 'courseEditTitle');
+    else if (key === 'posts') dialog.setAttribute('aria-labelledby', 'mapPostTitle');
     else if (key === 'mapElements') dialog.setAttribute('aria-labelledby', 'mapPointTitle');
     else if (key === 'owners') dialog.setAttribute('aria-labelledby', 'ownerEditTitle');
     else dialog.removeAttribute('aria-labelledby');
@@ -1924,9 +1847,9 @@ export async function initOrganization({
       dialog,
       isCourse ? (
         <CourseEditor submit={submit} key={uid()} course={r} />
-      ) : key === 'mapElements' ? (
-        <MapPointForm key={uid()} record={r} edition={edition()} courses={rows('courses')} submit={submit}
-          close={() => dialog.close()} pickCoordinates={() => pickCoordinates()} />
+      ) : MapEditor ? (
+        <MapEditor key={uid()} record={r} edition={edition()} courses={rows('courses')} submit={submit}
+          equipmentTypes={state.equipmentTypes} close={() => dialog.close()} pickCoordinates={() => pickCoordinates()} />
       ) : key === 'owners' ? (
         <OwnerEditor submit={submit} key={uid()} record={r} />
       ) : (
@@ -1994,7 +1917,7 @@ export async function initOrganization({
       if (key === 'posts' && next.equipmentNeeds?.length) delete next.equipmentNeeded;
       if (
         key === 'posts' &&
-        next.timeSlots &&
+        next.timeSlots?.length &&
         (next.start !== next.timeSlots[0][0] || next.end !== next.timeSlots.at(-1)[1])
       )
         delete next.timeSlots;
@@ -2114,7 +2037,7 @@ export async function initOrganization({
     }
     if (!dialog.open) dialog.showModal();
     if (isCourse) form.querySelector('#courseEditTitle').focus();
-    else if (key === 'mapElements') form.elements.namedItem('name').focus();
+    else if (MapEditor) form.elements.namedItem(key === 'posts' ? 'number' : 'name').focus();
     else if (key === 'owners') form.querySelector('#ownerEditTitle').focus();
   }
   function pickCoordinates(onPoint) {

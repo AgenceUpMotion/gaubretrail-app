@@ -131,6 +131,92 @@ test('La carte en lecture seule ne propose pas de création au clic droit', asyn
   assert.equal(events.contextmenu, undefined);
 });
 
+test('La fiche de poste garde les saisies lors du placement et enregistre le matériel et les horaires de nuit', async t => {
+  const { repo, events, app } = await setup(t);
+  repo.state.equipmentTypes.push({ id: 'walkie', name: 'Radio de piste', equipmentGroup: 'Commissaire', availableQuantity: 4 });
+  const dialog = document.getElementById('orgDialog');
+  await act(async () => events.contextmenu({ lngLat: { lat: 46.91, lng: -1.02 }, point: { x: 120, y: 210 } }));
+  fireEvent.click(within(document.getElementById('mapCreationMenu')).getByRole('button', { name: 'Créer une fiche de poste' }));
+  assert.equal(dialog.getAttribute('aria-labelledby'), 'mapPostTitle');
+  const form = dialog.querySelector('form');
+  const fields = form.elements;
+  assert.equal(document.activeElement, fields.number);
+  assert.equal(fields.publicVisible.checked, false);
+  assert.equal(fields.required.value, '1');
+  fields.number.value = 'C-92';
+  fields.namedItem('name').value = 'Pont du moulin';
+  fields.postType.value = 'Surveillance';
+  fields.required.value = '2';
+  fields.date.value = '2027-03-06';
+  fields.start.value = '22:30';
+  fields.endDate.value = '2027-03-07';
+  fields.end.value = '00:30';
+  fields.instructions.value = 'Guider les coureurs';
+  const courses = within(form).getByRole('group', { name: 'Parcours concernés' });
+  const boxes = within(courses).getAllByRole('checkbox').slice(0, 2);
+  boxes.forEach(box => fireEvent.click(box));
+  fireEvent.click(within(form).getByText('Matériel nécessaire'));
+  const quantity = within(form).getByLabelText('Quantité nécessaire de Radio de piste');
+  assert.ok(quantity.disabled);
+  fireEvent.click(within(form).getByLabelText(/^Radio de piste/));
+  assert.equal(quantity.disabled, false);
+  quantity.value = '2';
+  fireEvent.click(within(form).getByText('Référent du poste'));
+  fields.publicContactName.value = 'Alex';
+  fields.publicContactPhone.value = '0102030405';
+  fireEvent.click(fields.publicVisible);
+  fireEvent.click(form.querySelector('#pickCoordinates'));
+  await act(async () => events.click({ lngLat: { lat: 46.97, lng: -1.06 } }));
+  assert.equal(form.checkValidity(), true);
+  await act(async () => fireEvent.submit(form));
+  assert.equal(dialog.open, false);
+  const post = repo.state.posts.at(-1);
+  assert.equal(post.editionId, app.getEdition().id);
+  assert.equal(post.name, 'Pont du moulin');
+  assert.equal(post.postType, 'Surveillance');
+  assert.equal(post.required, 2);
+  assert.deepEqual([post.lat, post.lng], [46.97, -1.06]);
+  assert.deepEqual([post.date, post.start, post.endDate, post.end], ['2027-03-06', '22:30', '2027-03-07', '00:30']);
+  assert.deepEqual(post.courseIds, boxes.map(box => box.value));
+  assert.deepEqual(post.equipmentNeeds, [{ typeId: 'walkie', quantity: 2 }]);
+  assert.equal(post.instructions, 'Guider les coureurs');
+  assert.equal(post.publicVisible, true);
+  assert.equal(post.publicContactName, 'Alex');
+  assert.equal(post.publicContactPhone, '0102030405');
+});
+
+test('Modifier une consigne depuis les postes conserve les relèves, les affectations et les besoins déjà liés', async t => {
+  const { repo, app } = await setup(t);
+  const editionId = app.getEdition().id;
+  const post = {
+    id: 'bridge', editionId, number: 'C-80', name: 'Passerelle', required: 1, postType: 'Signaleur',
+    date: '2027-03-06', timeSlots: [['08:00', '09:00'], ['10:00', '12:00']],
+    equipmentNeeds: [{ typeId: 'barrier', quantity: 2 }], publicContactName: 'Alex',
+  };
+  repo.state.posts.push(post);
+  repo.state.volunteers.push({ id: 'helper', firstName: 'Anne', lastName: 'Test' });
+  const assignment = { id: 'shift', editionId, volunteerId: 'helper', postId: post.id, date: post.date, start: '08:00', end: '09:00' };
+  repo.state.assignments.push(assignment);
+  await act(async () => app.open('posts'));
+  fireEvent.click(document.querySelector('[data-edit-post="bridge"]'));
+  const form = document.getElementById('entityForm');
+  assert.equal(form.elements.postType.value, 'Signaleur');
+  assert.equal(form.elements.start.value, '08:00');
+  assert.equal(form.elements.end.value, '12:00');
+  assert.equal(form.elements.lat.required, false);
+  form.elements.instructions.value = 'Attendre la relève';
+  assert.equal(form.checkValidity(), true);
+  await act(async () => fireEvent.submit(form));
+  assert.equal(document.getElementById('orgDialog').open, false);
+  const edited = repo.state.posts.find(p => p.id === post.id);
+  assert.equal(edited.instructions, 'Attendre la relève');
+  assert.equal(edited.postType, post.postType);
+  assert.equal(edited.publicContactName, post.publicContactName);
+  assert.deepEqual(edited.timeSlots, post.timeSlots);
+  assert.deepEqual(edited.equipmentNeeds, post.equipmentNeeds);
+  assert.deepEqual(repo.state.assignments.at(-1), assignment);
+});
+
 test('Un point accepte un type libre et reste modifiable depuis la liste', async t => {
   const { repo, events, app } = await setup(t);
   const dialog = document.getElementById('orgDialog');
