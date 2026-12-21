@@ -2,6 +2,7 @@ import { HeaderButton, WorkActions } from './WorkList';
 import React, { useState } from 'react';
 import { coordinates, label, normalize, scoped, uid } from '../../domain.js';
 import OwnersPage from './OwnersPage';
+import { parcelCourses, parcelIncluded, setParcelEdition } from '../../lib/parcels.mjs';
 import {terrainRecords} from '../../lib/terrain-work.mjs';
 import { equipmentGroup, equipmentGroups, globalCollections, nameOf, volunteerInEdition } from './page-model.mjs';
 import { EmptyRow, IconButton, Metrics, PageFeedback, Search, Select, Sort, Table, usePageAction } from './PagePrimitives';
@@ -77,7 +78,12 @@ export function EditionsPage({ state, editionId, api, headingActions }) {
       });
       const posts = next.posts.filter(item => item.editionId === record.id).map(item => { const entry = copy(item); postIds.set(item.id, entry.id); entry.courseIds = (entry.courseIds || []).map(id => courseIds.get(id) || id); return entry; });
       next.courses.push(...courses); next.posts.push(...posts);
-      for (const key of ['aidStations', 'parcels', 'mapElements']) next[key].push(...next[key].filter(item => item.editionId === record.id).map(item => { const entry = copy(item); entry.courseIds = (entry.courseIds || []).map(id => courseIds.get(id) || id); if (key === 'aidStations') delete entry.done; if (entry.postId) entry.postId = postIds.get(entry.postId) || entry.postId; return entry; }));
+      for (const parcel of next.parcels) {
+        const links = parcelCourses(parcel, record.id).map(id => courseIds.get(id)).filter(Boolean);
+        if (links.length && parcelIncluded(parcel, record.id))
+          setParcelEdition(parcel, newId, { courseIds: links });
+      }
+      for (const key of ['aidStations', 'mapElements']) next[key].push(...next[key].filter(item => item.editionId === record.id).map(item => { const entry = copy(item); entry.courseIds = (entry.courseIds || []).map(id => courseIds.get(id) || id); if (key === 'aidStations') delete entry.done; if (entry.postId) entry.postId = postIds.get(entry.postId) || entry.postId; return entry; }));
       if (next.operations?.[record.id]) {
         const operations = structuredClone(next.operations[record.id]);
         for (const item of [...(operations.signs || []), ...(operations.brushZones || [])]) item.done = false;

@@ -28,7 +28,7 @@ function fixture() {
   state.owners = [{id:'owner',firstName:'Jean',lastName:'Dupont',email:'jean@example.test'}];
   state.providerTypes = [{id:'medic',name:'Secours'},{id:'food',name:'Restauration'}];
   state.providers = [{id:'provider',company:'Secours Trail',typeId:'medic',editionDetails:{[editionId]:{cost:120,validated:true}}},{id:'food-provider',company:'Boulangerie',typeId:'food'}];
-  state.parcels = [{id:'parcel',editionId,name:'Prairie',ownerId:'owner'}];
+  state.parcels = [{id:'parcel',name:'Prairie',ownerId:'owner'}];
   state.mapElements = [{id:'point',editionId,name:'Départ',kind:'Départ',courseIds:['course'],visible:true}];
   state.aidStations = [{id:'aid',editionId,name:'Ravito forêt',courseIds:['course'],postId:'post'}];
   state.messages = [{id:'conversation',editionId,volunteerId:'person',postId:'post',status:'nouveau',entries:[{author:'volunteer',text:'Quelle entrée ?',at:'2027-01-01T10:00:00Z'}]}];
@@ -100,7 +100,10 @@ test('Providers combine type and contact searches with edition-specific costs', 
 
 test('Duplicating an edition remaps courses, posts and stations without copying assignments', async () => {
   let saved;
-  const initial=fixture(),screen=render(<Harness View={EditionsPage} initial={initial} onState={next=>saved=next}/>);
+  const initial=fixture();
+  initial.parcels[0].editionDetails={[editionId]:{courseIds:['course']}};
+  initial.owners[0].editionDetails={[editionId]:{agreementStatus:'approved'}};
+  const screen=render(<Harness View={EditionsPage} initial={initial} onState={next=>saved=next}/>);
   try {
     const row=screen.getByText(initial.editions.find(item=>item.id===editionId).name).closest('tr');
     fireEvent.click(within(row).getByRole('button',{name:'Dupliquer'}));
@@ -108,6 +111,10 @@ test('Duplicating an edition remaps courses, posts and stations without copying 
     const copy=saved.editions.at(-1),course=saved.courses.find(item=>item.editionId===copy.id),post=saved.posts.find(item=>item.editionId===copy.id),aid=saved.aidStations.find(item=>item.editionId===copy.id);
     assert.notEqual(course.id,'course'); assert.deepEqual(post.courseIds,[course.id]);
     assert.equal(aid.postId,post.id); assert.deepEqual(aid.courseIds,[course.id]);
+    assert.equal(saved.parcels.length,1);
+    assert.deepEqual(saved.parcels[0].editionDetails[copy.id].courseIds,[course.id]);
+    assert.deepEqual(saved.parcels[0].editionDetails[editionId].courseIds,['course']);
+    assert.equal(saved.owners[0].editionDetails[copy.id],undefined);
     assert.equal(saved.assignments.some(item=>item.editionId===copy.id),false);
   } finally { cleanup(); }
 });
@@ -228,20 +235,19 @@ for (const overnight of [false, true]) {
   });
 }
 
-test('Un contact commun garde ses suivis séparés et ouvre sa fiche pour reprendre une parcelle',async()=>{
+test('Un contact et sa parcelle sont communs, les parcours et les suivis restent séparés',async()=>{
   const state=fixture();
   const prior=state.editions.find(e=>e.id!==editionId).id;
   state.owners[0].agreementStatus='approved';
   state.owners[0].editionDetails={[prior]:{agreementStatus:'approved',thankedStatus:'done'}};
-  state.parcels[0].editionId=prior;
   state.parcels[0].cadastralId='AB0123';
-  state.parcels[0].courseIds=['old'];
+  state.parcels[0].editionDetails={[prior]:{courseIds:['old']}};
   let edit,saved;
   const api={edit:(...args)=>{edit=args},mutate:async change=>{saved=structuredClone(state);change(saved)}};
   const screen=render(<RecordsPage state={state} view="owners" editionId={editionId} api={api}/>);
   try{
     fireEvent.change(screen.getByRole('searchbox'),{target:{value:'AB0123'}});
-    assert.ok(screen.getByText('Parcelle à reprendre'));
+    assert.ok(screen.getByRole('button',{name:'Prairie'}));
     const agreement=screen.getByLabelText('Accord de Jean Dupont');
     assert.equal(agreement.value,'to_contact');
     fireEvent.click(screen.getByRole('button',{name:'Modifier Jean Dupont'}));
@@ -258,7 +264,7 @@ test('Un contact commun garde ses suivis séparés et ouvre sa fiche pour repren
 
 test('Une seule ligne et un seul accord par propriétaire pour plusieurs parcelles', async () => {
   const state = fixture();
-  state.parcels.push({...state.parcels[0],id:'bois',name:'Bois',cadastralId:'XY123',courseIds:['course']});
+  state.parcels.push({...state.parcels[0],id:'bois',name:'Bois',cadastralId:'XY123',editionDetails:{[editionId]:{courseIds:['course']}}});
   let saved;
   const screen = render(<Harness View={RecordsPage} view="owners" initial={state} onState={next=>saved=next}/>);
   try {

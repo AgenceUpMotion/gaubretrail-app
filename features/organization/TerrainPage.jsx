@@ -100,7 +100,8 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   const [view,setView]=useState('map'),[advanced,setAdvanced]=useState(false);
   const [assignee,setAssignee]=useState('');
   const [picker,setPicker]=useState(null), [draft,setDraft]=useState(null);
-  const [focus,setFocus]=useState(null), [layers,setLayers]=useState(()=>({posts:false,plots:state.parcels.some(p=>p.editionId===editionId&&p.geometry)}));
+  const allPlots=useMemo(()=>terrainParcels(state,editionId),[state.parcels,state.owners,editionId]);
+  const [focus,setFocus]=useState(null), [layers,setLayers]=useState(()=>({posts:false,plots:allPlots.some(p=>p.geometry)}));
   const [hint,setHint]=useState(''), [feedback,setFeedback]=useState('');
   const mapRef=useRef(null), panel=useRef(null), list=useRef(null);
   const action=usePageAction();
@@ -109,7 +110,6 @@ export default function TerrainPage({api,state,editionId,headingActions,MapView=
   const {paths,loading,failed}=usePaths(courses,api.loadTrace);
   const data=api.operations();
   const volunteers=useMemo(()=>state.volunteers.filter(v=>participates(v,editionId)).sort((a,b)=>(a.lastName||'').localeCompare(b.lastName||'','fr')),[state.volunteers,editionId]);
-  const allPlots=useMemo(()=>terrainParcels(state,editionId),[state.parcels,state.owners,editionId]);
   const material=useMemo(()=>terrainMaterialTotals(state,editionId),[state,editionId]);
   const items=useMemo(()=>terrainRows(state,editionId,data),[data,state,editionId]);
   const warningsByKey=useMemo(()=>new Map(items.map(row=>[row.key,terrainWarnings(row.kind,row.points,allPlots)])),[items,allPlots]);

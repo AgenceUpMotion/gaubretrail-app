@@ -5,6 +5,7 @@ import { downloadFile } from '../../lib/download.mjs';
 import { MetricCard } from './overview/Primitives';
 import Modal from '../../components/ui/Modal';
 import { ownerForEdition, updateFollowUp } from '../../lib/owner-followup.mjs';
+import { parcelCourses, parcelIncluded } from '../../lib/parcels.mjs';
 import { ownerFields } from './page-model.mjs';
 import { PageFeedback, Search, Select, Sort, usePageAction } from './PagePrimitives';
 import { Notice, EmptyList, WorkActions, HeaderButton } from './WorkList';
@@ -88,26 +89,16 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
     [scope, setScope] = useState('');
   const action = usePageAction();
   const edition = state.editions.find((e) => e.id === editionId);
-  const byOwner = new Map(),
-    reusable = new Map();
-  const currentIds = new Set(
-    scoped(state, 'parcels', editionId)
-      .map((p) => p.cadastralId)
-      .filter(Boolean),
-  );
+  const byOwner = new Map();
   for (const parcel of state.parcels) {
-    if (parcel.editionId === editionId || currentIds.has(parcel.cadastralId)) continue;
-    if (!reusable.has(parcel.ownerId)) reusable.set(parcel.ownerId, new Map());
-    reusable.get(parcel.ownerId).set(parcel.cadastralId || parcel.id, parcel);
-  }
-  for (const parcel of scoped(state, 'parcels', editionId)) {
     if (!byOwner.has(parcel.ownerId)) byOwner.set(parcel.ownerId, []);
     byOwner.get(parcel.ownerId).push(parcel);
   }
   const people = new Map(state.volunteers.map((v) => [v.id, v]));
   const courses = new Map(scoped(state, 'courses', editionId).map((c) => [c.id, c.name]));
+  const links = (p) => parcelIncluded(p, editionId) ? parcelCourses(p, editionId) : [];
   const courseNames = (p) =>
-    (p.courseIds || [])
+    links(p)
       .map((id) => courses.get(id))
       .filter(Boolean)
       .join(', ');
@@ -119,6 +110,7 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
     const parcels = byOwner.get(o.id) || [];
     if (
       (scope === 'linked' && !parcels.length) ||
+      (scope === 'courses' && !parcels.some(p => links(p).length)) ||
       (scope === 'missing' && parcels.length) ||
       (scope === 'unassigned' && o.referentId) ||
       (scope === 'thanks' && o.thankedStatus === 'done')
@@ -132,7 +124,6 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
       o.notes,
       label(people.get(o.referentId)),
       ...parcels.flatMap((p) => [p.name, p.cadastralId, p.kind, p.notes, courseNames(p)]),
-      ...Array.from(reusable.get(o.id)?.values() || []).flatMap((p) => [p.name, p.cadastralId]),
     ].join(' ');
     return normalize(text).includes(normalize(query.trim()));
   });
@@ -193,7 +184,7 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
         <div className="work-tools">
           <div className="work-title">
             <h2>Parcelles et interlocuteurs</h2>
-            <small>Données réservées aux organisateurs · {edition.name}</small>
+            <small>Parcelles de l’association · Parcours et accords de {edition.name}</small>
           </div>
           <Search placeholder="Nom, parcelle, parcours…" value={query} onChange={setQuery} />
           <details className="work-transfer">
@@ -213,6 +204,7 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
                   options={[
                     ['', 'Tous les contacts'],
                     ['linked', 'Avec parcelle'],
+                    ['courses', 'Liés aux parcours de cette édition'],
                     ['missing', 'Sans parcelle'],
                     ['unassigned', 'Sans référent'],
                     ['thanks', 'À remercier'],
@@ -242,7 +234,6 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
               const legacy =
                 agreement(contact) !== 'to_contact' || contact.thankedStatus === 'done' || contact.referentId;
 
-              const previous = !parcels.length && reusable.has(o.id);
               return (
                 <tr key={o.id}>
                     <td data-label="Lieu / parcelle">
@@ -256,7 +247,8 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
                             {p.name || p.cadastralId}
                           </button>
                           <small>
-                            {[p.cadastralId !== p.name && p.cadastralId, p.notes || p.kind]
+                            {[p.cadastralId !== p.name && p.cadastralId, p.notes || p.kind,
+                              !parcelIncluded(p, editionId) && 'Retirée de cette édition']
                               .filter(Boolean)
                               .join(' · ')}
                           </small>
@@ -264,7 +256,7 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
                       ))}
                       {!parcels.length && (
                         <span className="kp-muted">
-                          {previous ? 'Parcelle à reprendre' : 'Sans parcelle'}
+                          Sans parcelle
                         </span>
                       )}
                     </td>
@@ -285,7 +277,7 @@ export default function OwnersPage({ state, editionId, api, headingActions }) {
                       </div>
                     </td>
                     <td data-label="Parcours">
-                      {[...new Set(parcels.flatMap((p) => p.courseIds || []))]
+                      {[...new Set(parcels.flatMap(links))]
                         .map((id) => courses.get(id))
                         .filter(Boolean)
                         .join(' / ') || '—'}

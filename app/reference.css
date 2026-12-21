@@ -225,6 +225,12 @@
 .map-detail-panel .map-detail-actions button:hover { background: var(--gt-soft); }
 .map-detail-panel .map-detail-actions button[data-map-assignments] { border-color: var(--gt-black); background: var(--gt-black); color: var(--gt-cream); box-shadow: 2px 2px 0 var(--gt-pink); }
 .map-detail-panel .map-detail-actions button[data-map-assignments]:hover { background: color-mix(in srgb, var(--gt-black), white 15%); }
+.map-detail-panel .map-detail-actions .map-parcel-delete { border-color: var(--gt-danger); color: var(--gt-danger); }
+.map-detail-panel .map-parcel-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.map-detail-panel .map-parcel-actions button:first-child { grid-column: 1 / -1; }
+#parcelCoursesControl { padding-left: 14px; gap: 12px; font-size: 13px; }
+#parcelCoursesControl input { flex-shrink: 0; }
+.map-detail-panel .map-detail-error { grid-column: 1 / -1; margin: 0; color: var(--gt-danger); font-size: 13px; overflow-wrap: anywhere; }
 
 /* Assignment conflicts use the same outlined card and badges as the posts. */
 #organization #orgContent .planning-conflict-alert { display: block; margin: 0; padding: 21px; border: 1.5px solid var(--gt-border); border-radius: 15px; background: var(--gt-card); color: var(--gt-ink); box-shadow: 3px 3px 0 var(--gt-pink); }
