@@ -15,12 +15,16 @@
 
 ## Propriétaires et parcelles
 
-Chaque association conserve son annuaire. Les coordonnées, le rôle et les notes de la fiche sont communs aux éditions. Le référent, l’accord de passage et le remerciement concernent l’édition sélectionnée. Un accord couvre le contact pour cette édition. Si les conditions diffèrent selon les parcelles, préciser ces conditions dans les notes des parcelles avant de valider.
+Chaque association dispose d’un annuaire et d’une carte des parcelles communs à ses éditions. Modifier le contact, le contour ou les contraintes permanentes d’une parcelle met à jour la fiche commune. Les parcours, le référent, l’accord de passage et le remerciement concernent l’édition sélectionnée. Un accord couvre les parcelles du contact pour cette édition.
 
-1. Ouvrir **Propriétaires** et rechercher le contact par nom ou référence cadastrale. Vérifier l’édition affichée.
-2. Ouvrir **Parcelles et suivi**. Choisir au cadastre, dessiner une emprise ou reprendre une parcelle déjà saisie. Vérifier le propriétaire et les parcours avant d’enregistrer. Les contacts suggérés viennent de l’historique de l’association. Le cadastre public ne fournit pas le nom des propriétaires particuliers.
-3. Vérifier l’autorisation pour cette édition. Les anciens suivis sans édition restent visibles. Utiliser **Rattacher à cette édition** uniquement après confirmation. Dupliquer une édition copie les emprises et conserve les liens vers l’annuaire. Les accords restent à confirmer.
-4. L’export des contacts contient les informations communes et le suivi de l’édition active. À l’import, un suivi sans identifiant d’édition correspondant est ignoré avec un avertissement. Conserver les identifiants de contacts pour mettre à jour les fiches existantes.
+1. Dans **Propriétaires & parcelles**, rechercher un nom ou une référence cadastrale. Pour une nouvelle parcelle, choisir au cadastre ou dessiner une emprise.
+2. Ouvrir la parcelle et cocher les parcours concernés. Sur la **Carte générale**, activer **Parcelles liées aux parcours de l’édition uniquement** pour limiter l’affichage aux parcelles cochées pour ces parcours.
+3. Vérifier l’accord pour cette édition. Dupliquer une édition reporte les liens avec les parcours dupliqués. Les accords restent à confirmer.
+4. **Retirer de cette édition** masque la parcelle sur les cartes et la retire des contrôles terrain de l’édition. **Réintégrer à cette édition** sur la fiche du propriétaire rétablit aussi les liens avec les parcours. **Supprimer définitivement** efface la parcelle dans toutes les éditions de l’association.
+
+À la lecture des anciennes données, les fiches ayant la même référence cadastrale sont regroupées. Les parcelles dessinées sont regroupées si le contour et le contact sont identiques. La fiche de l’édition la plus récente sert de base. À dates identiques, la première fiche enregistrée est retenue. Les informations des autres fiches figurent dans **Historique des fiches regroupées**. La prochaine sauvegarde enregistre cette conversion.
+
+L’export des contacts contient les informations communes et le suivi de l’édition active. À l’import, un suivi sans identifiant d’édition correspondant est ignoré avec un avertissement. Conserver les identifiants de contacts pour mettre à jour les fiches existantes.
 
 ## Carte et ressources privées
 

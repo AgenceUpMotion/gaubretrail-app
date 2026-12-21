@@ -167,6 +167,10 @@ export default memo(function MapWorkspace() {
                 </span>
                 <input id="ownersToggle" type="checkbox" defaultChecked />
               </label>
+              <label id="parcelCoursesControl" hidden>
+                <span>Parcelles liées aux parcours de l’édition uniquement</span>
+                <input id="parcelCoursesToggle" type="checkbox" />
+              </label>
               <label>
                 <span>
                   <img src="/assets/kelpost-map/ravito.svg" alt="" />

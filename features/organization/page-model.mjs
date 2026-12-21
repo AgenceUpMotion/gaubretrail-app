@@ -1,6 +1,6 @@
 import { conflicts, interval, label, normalize, scoped } from '../../domain.js';
 
-export const globalCollections = ['editions', 'volunteers', 'owners', 'equipmentTypes', 'equipment', 'providerTypes', 'providers'];
+export const globalCollections = ['editions', 'volunteers', 'owners', 'parcels', 'equipmentTypes', 'equipment', 'providerTypes', 'providers'];
 export const postTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement', 'Surveillance', 'Logistique', 'Animation', 'Photographie'];
 export const equipmentGroups = ['Sur site', 'Commissaire', 'Parcours', 'Ravitaillement'];
 export const ownerFields = {

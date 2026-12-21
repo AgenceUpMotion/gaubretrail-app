@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { validate } from '../domain.js';
+import { shareParcels } from '../lib/parcels.mjs';
 import { HttpError } from './errors.mjs';
 import { stateChanges } from './change-log.mjs';
 import { startAutomaticBackups } from './backup-archive.mjs';
@@ -49,7 +50,7 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
 
   const read = () => {
     const row = db.prepare('SELECT revision, payload FROM state WHERE id = 1').get();
-    return { revision: row.revision, state: JSON.parse(row.payload) };
+    return { revision: row.revision, state: shareParcels(JSON.parse(row.payload)) };
   };
 
   const audit = (actor, action, details = []) => {
@@ -57,7 +58,7 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
     db.exec('DELETE FROM audit_log WHERE id NOT IN (SELECT id FROM audit_log ORDER BY created_at DESC LIMIT 1000)');
   };
   const save = (state, revision, actor, action = 'state.save', application) => {
-      try { validate(state); } catch (error) { throw new HttpError(422, error.message); }
+      try { state = validate(state); } catch (error) { throw new HttpError(422, error.message); }
       const payload = JSON.stringify(state);
       db.exec('BEGIN IMMEDIATE');
       try {
@@ -149,7 +150,7 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
       const [type, key] = String(id).split(':');
       const row = type === 'revision' ? db.prepare('SELECT payload FROM state_versions WHERE revision = ?').get(key) : type === 'day' ? db.prepare('SELECT payload FROM daily_backups WHERE day = ?').get(key) : null;
       if (!row) throw new HttpError(404, 'Sauvegarde introuvable.');
-      const state = JSON.parse(row.payload); validate(state); return state;
+      return validate(JSON.parse(row.payload));
     },
     listAudit() { return db.prepare('SELECT * FROM audit_log ORDER BY created_at DESC, rowid DESC LIMIT 200').all().map(row => ({ id: row.id, createdAt: row.created_at, actor: JSON.parse(row.actor), action: row.action, details: JSON.parse(row.details) })); },
     exportArchive() {

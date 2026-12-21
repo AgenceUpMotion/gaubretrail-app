@@ -4,8 +4,10 @@ import { createMapViews, LivePanel } from './components/mapViews';
 import { volunteerOptions } from './features/volunteers/model.mjs';
 import { participates } from './lib/participation.mjs';
 import { createCadastreSession } from './map/cadastre.mjs';
+import { editionParcels, parcelCourses, parcelIncluded, parcelReference, setParcelEdition, shareParcels } from './lib/parcels.mjs';
 import { isPhotographer, mapSearch, parcelPositions, photographerPoints } from './map/search.mjs';
 import ParcelOwnerPicker from './features/organization/ParcelOwnerPicker';
+import { MapCreationMenu, MapPhotographerForm } from './features/organization/MapCreation';
 import ActionIcon from './components/ui/ActionIcon';
 import {
   kilometerFeatures,
@@ -193,7 +195,7 @@ export async function initOrganization({
     )),
   );
   const params = new URLSearchParams(location.search);
-  let state = repo.state,
+  let state = shareParcels(repo.state),
     editionId =
       state.editions.find(
         (e) => e.id === (params.get('edition') || localStorage.getItem('gaubretrail-edition')),
@@ -300,6 +302,7 @@ export async function initOrganization({
         <>
           <div id="interactiveProfile" hidden />
           <div className="org-map-tools" />
+          <div id="mapCreationMenu" role="group" aria-label="Ajouter à cet endroit" hidden />
           <aside id="mapDetailPanel" className="map-detail-panel" hidden />
           <aside id="liveTrafficPanel" hidden />
         </>,
@@ -316,6 +319,7 @@ export async function initOrganization({
     publicDialog = byId('missionDialog'),
     profileBox = byId('interactiveProfile');
   const mapTools = document.querySelector('.org-map-tools'),
+    creationMenu = byId('mapCreationMenu'),
     mapDetail = byId('mapDetailPanel'),
     liveTrafficPanel = byId('liveTrafficPanel');
   let organizerView = null;
@@ -367,12 +371,13 @@ export async function initOrganization({
       ) : null,
     );
   };
-  async function commit(next, { savedPostId } = {}) {
+  async function commit(next, { savedPostId, showLayer } = {}) {
     if (busy) throw Error('Enregistrement en cours.');
     busy = true;
     try {
       await repo.save(next);
-      state = repo.state;
+      state = shareParcels(repo.state);
+      if (showLayer) byId(showLayer).checked = true;
       const message = repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.';
       const inline = tab === 'posts' && savedPostId && byId('post-assignments-' + savedPostId)?.open;
       status(inline ? '' : message);
@@ -389,6 +394,21 @@ export async function initOrganization({
     fn(next);
     await commit(next, options);
   };
+  function confirmParcelChange(parcel, action) {
+    const reference = parcel.name || parcel.cadastralId;
+    const title = reference ? 'la parcelle « ' + reference + ' »' : 'cette parcelle';
+    if (action === 'restore') return true;
+    if (action === 'exclude') return window.confirm('Retirer ' + title + ' de l’édition « ' + edition().name + ' » ?');
+    return window.confirm('Supprimer définitivement ' + title + ' de l’association et de toutes ses éditions ?');
+  }
+  function changeParcel(parcel, action) {
+    return mutate(next => {
+      const current = next.parcels.find(item => item.id === parcel.id);
+      if (!current) throw Error('Cette parcelle est introuvable.');
+      if (action === 'delete') next.parcels = next.parcels.filter(item => item.id !== parcel.id);
+      else setParcelEdition(current, editionId, { excluded: action === 'exclude' });
+    });
+  }
   function setOrganizerVisible(visible) {
     root.hidden = !visible;
     document.body.classList.toggle('dashboard-view', visible);
@@ -405,6 +425,7 @@ export async function initOrganization({
     return onMapRequested();
   }
   function open(nextTab = tab, initialPostStatus) {
+    hideCreationMenu();
     if (parcelMode) endParcelSelection();
     if (picking?.kind === 'polygon') cancelPick();
     const changed = tab !== nextTab;
@@ -541,7 +562,7 @@ export async function initOrganization({
   }
   async function reloadOrganization() {
     postNotice = null;
-    state = await repo.reload();
+    state = shareParcels(await repo.reload());
     terrain?.replaceState(legacyState(state, editionId));
     if (!state.editions.some((item) => item.id === editionId)) {
       updateEditionOptions();
@@ -553,6 +574,7 @@ export async function initOrganization({
   }
   function selectEdition(id, focus = true) {
     if (!state.editions.some((e) => e.id === id)) return;
+    hideCreationMenu();
     if (picking) cancelPick();
     if (parcelMode) endParcelSelection();
     if (dialog.open) dialog.close();
@@ -733,8 +755,9 @@ export async function initOrganization({
           const points = parcelPositions(item);
           if (!points.length) return;
           const bounds = mapBounds(points);
-          if (!byId('ownersToggle').checked) {
+          if (!byId('ownersToggle').checked || byId('parcelCoursesToggle').checked) {
             byId('ownersToggle').checked = true;
+            byId('parcelCoursesToggle').checked = false;
             await renderMap();
           }
           const [[west, south], [east, north]] = bounds.toArray();
@@ -762,11 +785,12 @@ export async function initOrganization({
       deleteField: async (item, key) => {
         if (
           key === 'courses' &&
-          ['posts', 'aidStations', 'mapElements'].some((collection) =>
-            state[collection].some((point) => point.courseIds?.includes(item.id)),
-          )
+          (state.parcels.some(p => parcelCourses(p, item.editionId).includes(item.id)) ||
+            ['posts', 'aidStations', 'mapElements'].some((collection) =>
+              state[collection].some((point) => point.courseIds?.includes(item.id)),
+            ))
         )
-          throw Error('Retirez d’abord ce parcours des postes et points qui lui sont liés.');
+          throw Error('Retirez d’abord ce parcours des postes, points et parcelles qui lui sont liés.');
         if (!confirm(`Supprimer définitivement « ${item.name} » ?`)) return false;
         await mutate((next) => {
           next[key] = next[key].filter((value) => value.id !== item.id);
@@ -898,10 +922,10 @@ export async function initOrganization({
     const caption = title + (required ? ' *' : '');
     if (type === 'courses' && collection === 'parcels') return (
       <fieldset key={key} className="parcel-courses">
-        <legend>{title}</legend>
+        <legend>{title} · {edition().name}</legend>
         {rows('courses').map((course) => (
           <label key={course.id} className="org-check">
-            <input type="checkbox" name={key} value={course.id} defaultChecked={value.includes(course.id)} />
+            <input type="checkbox" name={key} value={course.id} defaultChecked={parcelCourses(r, editionId).includes(course.id)} />
             {course.name}
           </label>
         ))}
@@ -1453,11 +1477,7 @@ export async function initOrganization({
       Object.hasOwn(ownerAgreementLabels, record.agreementStatus) ? record.agreementStatus : 'to_contact',
     );
     const parcels = state.parcels.filter((p) => p.ownerId === record.id);
-    const current = parcels.filter((p) => p.editionId === editionId);
-    const previous = parcels.filter((p) => p.editionId !== editionId);
-    const existingReferences = new Set(rows('parcels').map((p) => p.cadastralId).filter(Boolean));
-    const reusable = [...new Map(previous.filter((p) => !existingReferences.has(p.cadastralId))
-      .map((p) => [p.cadastralId || p.id, p])).values()];
+    const inHistory = state.parcels.some(p => p.history?.some(entry => entry.ownerId === record.id));
     const contact = ref('owners', record.id);
     const legacy = contact && ((contact.agreementStatus && contact.agreementStatus !== 'to_contact') ||
       contact.thankedStatus === 'done' || contact.referentId);
@@ -1479,33 +1499,13 @@ export async function initOrganization({
     const fields = (keys) => keys.map((key) =>
       fieldView(forms.owners.fields.find(([field]) => field === key), record, 'owners'),
     );
-    const parcelList = (items, editable = false) => (
-      <ul className="owner-edit-parcels">
-        {items.map((p) => (
-          <li key={p.id}>
-            <img src="/assets/kelpost-map/parcelle.svg" alt="" />
-            <div>
-              <strong>{p.name || p.cadastralId || 'Parcelle sans référence'}</strong>
-              <small>{[p.cadastralId !== p.name && p.cadastralId, p.kind, name('editions', p.editionId)].filter(Boolean).join(' · ')}</small>
-              {editable && <div className="owner-edit-parcel-actions">
-                {p.geometry && <button type="button" disabled={busy} onClick={() => manage(async () => {
-                  await pageApi().map(p, 'parcels');
-                  dialog.close();
-                })}>Carte</button>}
-                <button type="button" disabled={busy} onClick={() => manage(() => edit('parcels', p))}>Modifier la parcelle</button>
-                <button type="button" disabled={busy} aria-label={'Supprimer ' + p.name} onClick={() => {
-                  if (confirm('Supprimer la parcelle « ' + p.name + ' » de cette édition ?'))
-                    manage(async () => {
-                      await mutate((next) => { next.parcels = next.parcels.filter((item) => item.id !== p.id); });
-                      reopen();
-                    });
-                }}><ActionIcon name="delete" /></button>
-              </div>}
-            </div>
-          </li>
-        ))}
-      </ul>
-    );
+    function updateParcel(parcel, action) {
+      if (!confirmParcelChange(parcel, action)) return;
+      manage(async () => {
+        await changeParcel(parcel, action);
+        reopen();
+      });
+    }
     return (
       <form id="entityForm" className="org-form owner-edit-form" aria-busy={busy}
         onChange={() => setDirty(true)} onSubmit={(event) => submit(event, setSaving)}>
@@ -1570,7 +1570,7 @@ export async function initOrganization({
             <section className="owner-edit-section" aria-labelledby="ownerParcelsTitle">
               <div className="owner-edit-section-heading">
                 <h3 id="ownerParcelsTitle">Parcelles associées</h3>
-                <span className="owner-edit-edition">{current.length} · cette édition</span>
+                <span className="owner-edit-edition">{parcels.length} · association</span>
               </div>
               <div className="owner-edit-parcel-actions">
                 <button type="button" disabled={busy} onClick={() => manage(async () => {
@@ -1582,30 +1582,43 @@ export async function initOrganization({
                   dialog.close();
                 })}>Dessiner une parcelle</button>
               </div>
-              {current.length ? parcelList(current, true) : <p className="owner-edit-empty">Aucune parcelle associée pour cette édition.</p>}
-              {previous.length > 0 && (
-                <details className="owner-edit-history">
-                  <summary>Autres éditions ({previous.length})</summary>
-                  {parcelList(previous)}
-                </details>
-              )}
-              {reusable.length > 0 && (
-                <details className="owner-edit-history">
-                  <summary>Reprendre une parcelle d’une autre édition</summary>
-                  {reusable.map((p) => <div key={p.id} className="owner-edit-section">
-                    <p>{p.name} · {name('editions', p.editionId)}</p>
-                    <button type="button" disabled={busy} onClick={() => manage(() => edit('parcels', {
-                      name: p.name, ownerId: record.id, cadastralId: p.cadastralId,
-                      kind: p.kind, geometry: p.geometry, courseIds: [],
-                    }))}>Reprendre et vérifier</button>
-                  </div>)}
-                </details>
-              )}
+              {parcels.length ? (
+                <ul className="owner-edit-parcels">
+                  {parcels.map(p => {
+                    const included = parcelIncluded(p, editionId);
+                    return (
+                      <li key={p.id}>
+                        <img src="/assets/kelpost-map/parcelle.svg" alt="" />
+                        <div>
+                          <strong>{p.name || p.cadastralId || 'Parcelle sans référence'}</strong>
+                          <small>{[p.cadastralId !== p.name && p.cadastralId, p.kind,
+                            !included && 'Retirée de cette édition'].filter(Boolean).join(' · ')}</small>
+                          <div className="owner-edit-parcel-actions">
+                            {included && p.geometry && <button type="button" disabled={busy} onClick={() => manage(async () => {
+                              await pageApi().map(p, 'parcels');
+                              dialog.close();
+                            })}>Carte</button>}
+                            <button type="button" disabled={busy} onClick={() => manage(() => edit('parcels', p))}>Modifier la parcelle</button>
+                            {repo.user?.role !== 'viewer' && <>
+                              <button type="button" disabled={busy} onClick={() => updateParcel(p, included ? 'exclude' : 'restore')}>
+                                {included ? 'Retirer de cette édition' : 'Réintégrer à cette édition'}
+                              </button>
+                              <button type="button" className="owner-edit-remove" disabled={busy}
+                                onClick={() => updateParcel(p, 'delete')}>Supprimer définitivement</button>
+                            </>}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : <p className="owner-edit-empty">Aucune parcelle associée.</p>}
             </section>
           )}
           {record.id && <details className="owner-edit-section owner-edit-history">
             <summary>Gestion du contact</summary>
-            {parcels.length > 0 ? <p>Réattribuez ou supprimez les parcelles de ce contact dans chaque édition avant de supprimer la fiche.</p> :
+            {inHistory ? <p>Ce contact figure dans l’historique des parcelles de l’association.</p> :
+              parcels.length > 0 ? <p>Réattribuez ou supprimez les parcelles de ce contact avant de supprimer la fiche.</p> :
               <button type="button" className="owner-edit-remove" disabled={busy} onClick={() => {
                 if (confirm('Supprimer la fiche de ' + label(record) + ' pour toutes les éditions ?'))
                   manage(async () => {
@@ -1704,7 +1717,7 @@ export async function initOrganization({
         id="entityForm"
         className="org-form"
         aria-busy={saving}
-        onSubmit={(e) => submit(e, key === 'parcels' ? setSaving : undefined)}
+        onSubmit={(e) => submit(e, ['parcels', 'posts', 'mapElements'].includes(key) ? setSaving : undefined)}
         onChange={key === 'assignments' ? checkSchedule : undefined}
         onInput={search ? query : undefined}
       >
@@ -1722,6 +1735,12 @@ export async function initOrganization({
         </p>
         {key === 'parcels' ? (
           <>
+            {!parcelIncluded(r, editionId) && (
+              <label className="org-check">
+                <input type="checkbox" name="restoreParcel" defaultChecked={!!parcelMode} />
+                Réintégrer à l’édition « {edition().name} »
+              </label>
+            )}
             <ParcelOwnerPicker state={state} editionId={editionId} parcel={r} batch={batch} />
             <section className="parcel-form-section">
               {fieldView(forms.parcels.fields.find(([field]) => field === 'courseIds'), r, key)}
@@ -1736,6 +1755,14 @@ export async function initOrganization({
               </div>
               {fieldView(forms.parcels.fields.find(([field]) => field === 'notes'), r, key)}
             </details>
+            {!!r.history?.length && (
+              <details className="parcel-options parcel-form-section">
+                <summary>Historique des fiches regroupées</summary>
+                {r.history.map(entry => <p key={entry.id}>
+                  {[name('editions', entry.editionId), name('owners', entry.ownerId), entry.name, entry.kind, entry.notes].filter(Boolean).join(' · ')}
+                </p>)}
+              </details>
+            )}
           </>
         ) : (
           <div className="org-form-grid">{forms[key].fields.map(f => (
@@ -1855,6 +1882,9 @@ export async function initOrganization({
     courseSheetView?.unmount();
     courseSheetView = null;
     const editing = { key, record: structuredClone(record), editionId };
+    const showLayer = root.hidden && !record.id
+      ? { posts: 'staffToggle', mapElements: 'mapPointsToggle' }[key]
+      : undefined;
     const selection = key === 'parcels' && parcelMode;
     const r = {
       active: true,
@@ -1987,14 +2017,20 @@ export async function initOrganization({
           )
             throw Error('Créez une nouvelle édition pour changer de saison sans mélanger les parcours.');
           if (key === 'parcels') {
+            if (editing.record.id && i < 0) throw Error('Cette parcelle a été supprimée.');
             const references = new Set(s.parcels
-              .filter(p => p.id !== next.id && p.editionId === next.editionId)
-              .map(p => p.cadastralId));
-            for (const { cadastralId } of batch || [next]) {
-              if (cadastralId && references.has(cadastralId))
-                throw Error(`La parcelle ${cadastralId} est déjà associée dans cette édition.`);
-              references.add(cadastralId);
+              .filter(p => p.id !== next.id).map(parcelReference));
+            for (const parcel of batch || [next]) {
+              const reference = parcelReference(parcel);
+              if (reference && references.has(reference))
+                throw Error(`La parcelle ${reference} existe déjà dans l’association.`);
+              references.add(reference);
             }
+            setParcelEdition(next, editing.editionId, {
+              courseIds: next.courseIds,
+              excluded: !parcelIncluded(next, editing.editionId) && !data.has('restoreParcel'),
+            });
+            delete next.courseIds;
           }
           if (key === 'parcels' && data.has('newOwner')) {
             const owner = {
@@ -2020,7 +2056,7 @@ export async function initOrganization({
             }
           }
           if (batch) {
-            for (const parcel of batch) s.parcels.push({ ...next, ...parcel, id: uid() });
+            for (const parcel of batch) s.parcels.push({ ...structuredClone(next), ...parcel, id: uid() });
             return;
           }
           if (i < 0) {
@@ -2043,7 +2079,7 @@ export async function initOrganization({
               (post) => post.editionId === next.id && (!post.date || post.date === previousDate),
             ))
               post.date = next.date;
-        }, key === 'assignments' ? { savedPostId: next.postId } : undefined);
+        }, { savedPostId: key === 'assignments' ? next.postId : undefined, showLayer });
         if (form.isConnected) dialog.close();
         if (selection && selection === parcelMode && form.isConnected) {
           selection.ownerId = next.ownerId;
@@ -2066,10 +2102,11 @@ export async function initOrganization({
     else if (key === 'owners') form.querySelector('#ownerEditTitle').focus();
   }
   function pickCoordinates() {
+    const returnToOrganizer = !root.hidden;
     dialog.close();
     close();
     status('Cliquez sur la carte pour choisir la position.');
-    picking = { kind: 'point' };
+    picking = { kind: 'point', returnToOrganizer };
     mapTools.classList.add('is-picking');
     map.getCanvas().style.cursor = 'crosshair';
     renderTools(
@@ -2077,7 +2114,7 @@ export async function initOrganization({
         id="cancelOrgPick"
         onClick={() => {
           cancelPick();
-          open();
+          if (returnToOrganizer) open();
           dialog.showModal();
         }}
       >
@@ -2192,6 +2229,43 @@ export async function initOrganization({
         : { top: 80, left: 60, right: 390, bottom: 80 },
     });
   }
+  function ParcelMapActions({ parcel }) {
+    const [removing, setRemoving] = useState(false);
+    const [error, setError] = useState('');
+
+    async function remove(event, action) {
+      const button = event.currentTarget;
+      if (!confirmParcelChange(parcel, action)) return;
+      setError('');
+      setRemoving(true);
+      try {
+        await changeParcel(parcel, action);
+        if (button.isConnected && !mapDetail.hidden) hideMapDetail();
+      } catch (failure) {
+        setError(failure.message);
+      } finally {
+        setRemoving(false);
+      }
+    }
+
+    return (
+      <div className="map-detail-actions map-parcel-actions" aria-busy={removing}>
+        <button type="button" disabled={removing} onClick={() => {
+          hideMapDetail();
+          edit('parcels', ref('parcels', parcel.id));
+        }}>Modifier la parcelle ou le contact associé</button>
+        {repo.user?.role !== 'viewer' && <>
+          <button type="button" disabled={removing} onClick={event => remove(event, 'exclude')}>
+            Retirer de cette édition
+          </button>
+          <button type="button" className="map-parcel-delete" disabled={removing} onClick={event => remove(event, 'delete')}>
+            Supprimer définitivement
+          </button>
+        </>}
+        {error && <p className="map-detail-error" role="alert">{error}</p>}
+      </div>
+    );
+  }
   function openMapDetail(p, key, mission) {
     if (!p) return;
     const c = key === 'posts' ? coverage(state, p) : null,
@@ -2238,7 +2312,8 @@ export async function initOrganization({
                   : key === 'providers' ? 'PHOTOGRAPHE' : 'POINT OPÉRATIONNEL'}
           </small>
           <h2>{heading}</h2>
-          {key === 'parcels' && <p className="map-detail-name">{p.name || 'Parcelle sans référence'}</p>}
+          {key === 'parcels' && <p className="map-detail-name">{p.name || p.cadastralId || 'Parcelle sans référence'}</p>}
+          {key === 'providers' && p.pointLabel && <p className="map-detail-name">{p.pointLabel}</p>}
           {(key === 'posts' || key === 'aidStations') && p.name && <p className="map-detail-name">{p.name}</p>}
           {mission && <>
             <h3>Affectation de {label(mission.volunteer)}</h3>
@@ -2275,13 +2350,21 @@ export async function initOrganization({
                   ''
                 )}
                 <div>
-                  <dt>Accord</dt>
+                  <dt>Accord · {edition().name}</dt>
                   <dd>
                     <span className="map-owner-agreement" data-owner-field="agreementStatus" data-tone={agreementTone}>
                       {ownerAgreementLabels[agreementTone]}
                     </span>
                   </dd>
                 </div>
+                <div>
+                  <dt>Parcours · {edition().name}</dt>
+                  <dd>{parcelCourses(p, editionId).map(id => name('courses', id)).join(', ') || 'Aucun parcours associé'}</dd>
+                </div>
+                {p.notes && <div>
+                  <dt>Notes communes</dt>
+                  <dd>{p.notes}</dd>
+                </div>}
               </dl>
               {owner.email ? (
                 <a
@@ -2336,14 +2419,7 @@ export async function initOrganization({
           {key === 'aidStations' && p.information && <p className="map-detail-instructions">{p.information}</p>}
           {mission && links(p)}
         </div>
-        {repo.admin && key === 'parcels' && (
-          <div className="map-detail-actions">
-            <button onClick={() => {
-              hideMapDetail();
-              edit('parcels', ref('parcels', p.id));
-            }}>Modifier la parcelle ou le contact associé</button>
-          </div>
-        )}
+        {repo.admin && key === 'parcels' && <ParcelMapActions key={p.id} parcel={p} />}
         {repo.admin && key === 'posts' ? (
           <div className="map-detail-actions">
             <button
@@ -2977,9 +3053,13 @@ export async function initOrganization({
   let mapGeneration = 0,
     operationalMapBound = false;
   function renderParcelData() {
+    const show = repo.admin && toggleEnabled('ownersToggle');
+    byId('parcelCoursesControl').hidden = !show;
+    const linkedOnly = byId('parcelCoursesToggle').checked;
+    const parcels = show ? editionParcels(state, editionId) : [];
     source('org-parcels', {
       type: 'FeatureCollection',
-      features: repo.admin && toggleEnabled('ownersToggle') ? rows('parcels').map((parcel) => {
+      features: parcels.filter(p => !linkedOnly || parcelCourses(p, editionId).length).map((parcel) => {
         const owner = ref('owners', parcel.ownerId);
         const status = ownerForEdition(owner || {}, editionId).agreementStatus;
         const ownerName = owner && label(owner) !== '—' ? label(owner) : 'Propriétaire inconnu';
@@ -2994,7 +3074,7 @@ export async function initOrganization({
           },
           geometry: parcel.geometry,
         };
-      }) : [],
+      }),
     });
   }
   async function renderMap() {
@@ -3019,7 +3099,8 @@ export async function initOrganization({
             if (!record) return;
             if (key === 'providers') {
               const [lng, lat] = feature.geometry.coordinates;
-              showPoint({ ...record, lng, lat }, key, 16);
+              const point = record.mapPoints?.find(item => item.id === feature.properties.pointId);
+              showPoint({ ...record, lng, lat, pointLabel: point?.label }, key, 16);
             } else showPoint(record, key);
           });
       };
@@ -3177,7 +3258,7 @@ export async function initOrganization({
       map.on('click', 'org-parcels-fill', (e) => {
         if (picking || parcelMode || dialog.open || !repo.admin) return;
         const p = ref('parcels', e.features?.[0]?.properties.id);
-        if (p) showPoint({ lng: e.lngLat.lng, lat: e.lngLat.lat, ...p }, 'parcels');
+        if (p && parcelIncluded(p, editionId)) showPoint({ lng: e.lngLat.lng, lat: e.lngLat.lat, ...p }, 'parcels');
       });
     }
     for (const course of rows('courses').filter(isVisible)) {
@@ -3418,7 +3499,10 @@ export async function initOrganization({
     const toggle = byId({
       posts: 'staffToggle', aidStations: 'aidToggle', providers: 'photographersToggle', owners: 'ownersToggle',
     }[key]);
-    if (key === 'owners') selectedOwnerId = item.id;
+    if (key === 'owners') {
+      selectedOwnerId = item.id;
+      byId('parcelCoursesToggle').checked = false;
+    }
     if (!toggle.checked) {
       toggle.checked = true;
       renderMap();
@@ -3528,14 +3612,64 @@ export async function initOrganization({
     }
     if (!publicDialog.open) publicDialog.showModal();
   }
+  function hideCreationMenu() {
+    creationMenu.hidden = true;
+  }
+  function dismissCreationMenu(event) {
+    if (creationMenu.hidden) return;
+    if (event.type === 'keydown') {
+      if (event.key !== 'Escape') return;
+      map.getCanvas().focus();
+    } else if (creationMenu.contains(event.target)) return;
+    hideCreationMenu();
+  }
+  function showCreationMenu(event) {
+    if (!root.hidden || picking || parcelMode || busy || dialog.open || publicDialog.open ||
+        map.getCanvas().classList.contains('picking-location')) return;
+    const { lat, lng } = event.lngLat.wrap?.() || event.lngLat;
+    if (!coordinates({ lat, lng })) return;
+    event.originalEvent?.preventDefault();
+    hideMapDetail();
+    const position = { lat: Number(lat.toFixed(7)), lng: Number(lng.toFixed(7)) };
+    function choose(key) {
+      hideCreationMenu();
+      if (key === 'providers') {
+        courseSheetView?.unmount();
+        courseSheetView = null;
+        dialog.setAttribute('aria-labelledby', 'photoLocationTitle');
+        paint(dialog, <MapPhotographerForm key={uid()} state={state} position={position}
+          save={change => mutate(change, { showLayer: 'photographersToggle' })}
+          close={() => dialog.close()} />);
+        dialog.showModal();
+      } else {
+        edit(key, position);
+      }
+    }
+    paint(creationMenu, <MapCreationMenu onChoose={choose} />);
+    creationMenu.hidden = false;
+    const stage = creationMenu.parentElement;
+    const { x, y } = event.point;
+    creationMenu.style.left = Math.max(8, Math.min(x, stage.clientWidth - creationMenu.offsetWidth - 8)) + 'px';
+    creationMenu.style.top = Math.max(8, Math.min(y, stage.clientHeight - creationMenu.offsetHeight - 8)) + 'px';
+    creationMenu.querySelector('button').focus({ preventScroll: true });
+  }
+  if (repo.admin && repo.user?.role !== 'viewer') {
+    map.on('contextmenu', showCreationMenu);
+    map.on('movestart', hideCreationMenu);
+    document.addEventListener('pointerdown', dismissCreationMenu, true);
+    document.addEventListener('focusin', dismissCreationMenu);
+    document.addEventListener('keydown', dismissCreationMenu);
+  }
   map.on('click', async (e) => {
+    hideCreationMenu();
     if (!picking && !parcelMode && !mapDetail.hidden && !selectedOwnerId) hideMapDetail();
     if (picking?.kind === 'point') {
+      const { returnToOrganizer } = picking;
       const form = byId('entityForm');
       form.elements.lat.value = e.lngLat.lat.toFixed(7);
       form.elements.lng.value = e.lngLat.lng.toFixed(7);
       cancelPick();
-      open();
+      if (returnToOrganizer) open();
       dialog.showModal();
       return;
     }
@@ -3568,7 +3702,7 @@ export async function initOrganization({
       const parcel = await selection.lookup(e);
       if (parcelMode !== selection) return;
       const existing = parcel.id ? parcel :
-        rows('parcels').find(p => p.cadastralId === parcel.cadastralId);
+        state.parcels.find(p => parcelReference(p) === parcelReference(parcel));
       if (selection.bulk) {
         if (existing) message = `${existing.name} est déjà associée à ${name('owners', existing.ownerId)}.`;
         else selection.toggle(parcel);
@@ -3587,6 +3721,9 @@ export async function initOrganization({
   function beginParcelSelection(ownerId) {
     if (parcelMode) endParcelSelection();
     hideMapDetail();
+    byId('parcelCoursesToggle').checked = false;
+    byId('ownersToggle').checked = true;
+    renderParcelData();
     parcelMode = createCadastreSession(
       map, state.settings.parcelApi, ownerId,
       () => !picking && !dialog.open && !parcelMode.pending,
@@ -3687,7 +3824,8 @@ export async function initOrganization({
   };
   updateEditionOptions();
   byId('editionSelect').onchange = (e) => selectEdition(e.target.value);
-  for (const id of ['staffToggle', 'ownersToggle', 'aidToggle', 'photographersToggle', 'mapPointsToggle'])
+  const layerToggles = ['staffToggle', 'ownersToggle', 'parcelCoursesToggle', 'aidToggle', 'photographersToggle', 'mapPointsToggle'];
+  for (const id of layerToggles)
     byId(id)?.addEventListener('change', renderMap);
   selectEdition(editionId, false);
   const token = personalToken || new URLSearchParams(location.hash.slice(1)).get('message');
@@ -3712,9 +3850,14 @@ export async function initOrganization({
     setVolunteersVisible: () => renderMap(),
     refreshMap: renderMap,
     dispose() {
+      map.off('contextmenu', showCreationMenu);
+      map.off('movestart', hideCreationMenu);
+      document.removeEventListener('pointerdown', dismissCreationMenu, true);
+      document.removeEventListener('focusin', dismissCreationMenu);
+      document.removeEventListener('keydown', dismissCreationMenu);
       if (parcelMode) endParcelSelection();
       terrain?.dispose();
-      for (const id of ['staffToggle', 'ownersToggle', 'aidToggle', 'photographersToggle', 'mapPointsToggle'])
+      for (const id of layerToggles)
         byId(id)?.removeEventListener('change', renderMap);
       for (const id of ['managerButton', 'editionSelect', 'publicVolunteerSearch']) {
         const control = byId(id);

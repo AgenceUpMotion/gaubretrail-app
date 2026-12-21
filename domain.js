@@ -3,6 +3,7 @@ import { isMissionAssignment, participates, validAvailability } from './lib/part
 import { validateRaceOperations } from './lib/race-state.mjs';
 import { terrainKeys } from './lib/terrain-options.mjs';
 import { validateTerrainWork } from './lib/terrain-work.mjs';
+import { parcelReference, shareParcels } from './lib/parcels.mjs';
 export const collections=['editions','courses','volunteers','assignments','posts','aidStations','owners','parcels','equipmentTypes','equipment','providerTypes','providers','messages','mapElements'];
 export const uid=()=>crypto.randomUUID();
 export const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -171,8 +172,9 @@ export function validate(s){
   const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
   const time=r=>{const [a,b]=interval(r);if(!date(r.date)||(r.endDate&&!date(r.endDate))||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.end)||!Number.isFinite(a)||!Number.isFinite(b)||b<=a)throw Error('Les horaires doivent former un intervalle valide (date de fin pour la nuit).');};
   const geometry=g=>{if(!g||!['LineString','Polygon','MultiPolygon'].includes(g.type))throw Error('Géométrie non reconnue.');const lines=g.type==='LineString'?[g.coordinates]:g.type==='Polygon'?g.coordinates:g.coordinates?.flat();if(!Array.isArray(lines)||!lines.length)throw Error('Géométrie vide.');for(const line of lines){if(!Array.isArray(line)||line.length<(g.type==='LineString'?2:4)||line.some(c=>!Array.isArray(c)||!coordinates({lng:c[0],lat:c[1]})||c.slice(2).some(n=>!Number.isFinite(n))))throw Error('Coordonnées de géométrie invalides.');if(g.type!=='LineString'&&(line[0][0]!==line.at(-1)[0]||line[0][1]!==line.at(-1)[1]))throw Error('Le contour de parcelle doit être fermé.');}};
+  const parcelReferences = new Set();
   for(const key of collections)for(const r of s[key]){
-    if(['courses','assignments','posts','aidStations','messages','mapElements','parcels'].includes(key)){required(r,['editionId']);ref('editions',r.editionId);}
+    if(['courses','assignments','posts','aidStations','messages','mapElements'].includes(key)){required(r,['editionId']);ref('editions',r.editionId);}
     if(r.lat!==undefined&&r.lat!==null&&r.lat!==''||r.lng!==undefined&&r.lng!==null&&r.lng!==''){if(!coordinates(r))throw Error('Coordonnées GPS invalides.');}
     if(r.color&&!/^#[0-9a-f]{6}$/i.test(r.color))throw Error('Couleur hexadécimale invalide.');
     if(r.geometry)geometry(r.geometry);
@@ -234,7 +236,40 @@ export function validate(s){
     if(key==='providers'){required(r,['company','typeId']);ref('providerTypes',r.typeId);if(r.mapPoints!==undefined){if(!Array.isArray(r.mapPoints)||r.mapPoints.some(point=>!coordinates(point)))throw Error('Les points prestataire doivent contenir des coordonnées valides.');}if(r.editionDetails!==undefined){if(!r.editionDetails||Array.isArray(r.editionDetails))throw Error('Historique prestataire invalide.');for(const [editionId,details] of Object.entries(r.editionDetails)){ref('editions',editionId);if(!details||typeof details!=='object'||Array.isArray(details))throw Error('Détail d’édition prestataire invalide.');if(details.cost!==undefined&&(!Number.isFinite(details.cost)||details.cost<0))throw Error('Le coût prestataire doit être positif.');if(details.validated!==undefined&&typeof details.validated!=='boolean')throw Error('Le statut prestataire doit être booléen.');}}}
     if(key==='equipment'){ref('equipmentTypes',r.typeId);for(const f of ['quantity','tables','chairs'])if(!Number.isInteger(r[f]??0)||(r[f]??0)<(f==='quantity'?1:0))throw Error('Quantités entières positives attendues.');}
     if(key==='equipmentTypes'){if(r.equipmentGroup!==undefined&&!['Sur site','Commissaire','Parcours','Ravitaillement'].includes(r.equipmentGroup))throw Error('Groupe de matériel invalide.');for(const f of ['width','depth','height'])if(r[f]!==undefined&&(!Number.isFinite(r[f])||r[f]<=0))throw Error('Dimensions positives attendues.');if(r.availableQuantity!==undefined&&(!Number.isInteger(r.availableQuantity)||r.availableQuantity<0))throw Error('La quantité disponible doit être un entier positif.');}
-    if(key==='parcels'){ref('owners',r.ownerId);if(!['Polygon','MultiPolygon'].includes(r.geometry?.type))throw Error('Une géométrie de parcelle est nécessaire.');}
+    if(key==='parcels'){
+      ref('owners',r.ownerId);
+      if(!['Polygon','MultiPolygon'].includes(r.geometry?.type))throw Error('Une géométrie de parcelle est nécessaire.');
+      if(r.editionId !== undefined){
+        ref('editions',r.editionId);
+        if(r.editionDetails !== undefined)throw Error('Format de parcelle ambigu.');
+        continue;
+      }
+      const reference = parcelReference(r);
+      if(reference && parcelReferences.has(reference))throw Error('Cette parcelle existe déjà dans l’association.');
+      parcelReferences.add(reference);
+      const details = r.editionDetails;
+      if(r.courseIds !== undefined || (details !== undefined && (!details || typeof details !== 'object' || Array.isArray(details))))
+        throw Error('Affectation de parcelle invalide.');
+      for(const [id, usage] of Object.entries(details || {})){
+        ref('editions',id);
+        if(!usage || typeof usage !== 'object' || Array.isArray(usage) ||
+          (usage.excluded !== undefined && typeof usage.excluded !== 'boolean') ||
+          (usage.courseIds !== undefined && !Array.isArray(usage.courseIds)))
+          throw Error('Affectation de parcelle invalide.');
+        for(const courseId of usage.courseIds || []){
+          if(!s.courses.some(course => course.id === courseId && course.editionId === id))
+            throw Error('Le parcours de la parcelle est absent de cette édition.');
+        }
+      }
+      if(r.history !== undefined){
+        if(!Array.isArray(r.history))throw Error('Historique de parcelle invalide.');
+        for(const entry of r.history){
+          ref('editions',entry?.editionId);
+          ref('owners',entry.ownerId);
+          if(entry.geometry)geometry(entry.geometry);
+        }
+      }
+    }
     if(key==='posts'){required(r,['number']);if(!Number.isInteger(r.required)||r.required<1)throw Error('Effectif requis : entier supérieur à zéro.');if(r.equipmentNeeds!==undefined){if(!Array.isArray(r.equipmentNeeds))throw Error('Liste de matériel invalide.');for(const need of r.equipmentNeeds){ref('equipmentTypes',need.typeId);if(!Number.isInteger(need.quantity)||need.quantity<1)throw Error('Quantité de matériel invalide.');}}if(r.date&&(r.start||r.end))time(r);else if(r.date&&!date(r.date))throw Error('La date du poste est invalide.');else if(r.start||r.end){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.end)||r.end<=r.start)throw Error('Les horaires du poste sont invalides.');}if(r.timeSlots!==undefined&&(!Array.isArray(r.timeSlots)||!r.timeSlots.length||r.timeSlots.some(slot=>!Array.isArray(slot)||slot.length!==2||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot[0])||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot[1])||slot[1]<=slot[0])))throw Error('Les créneaux du poste sont invalides.');}
     if(key==='assignments'){required(r,['volunteerId','postId','date']);ref('volunteers',r.volunteerId);ref('posts',r.postId);const volunteer=s.volunteers.find(v=>v.id===r.volunteerId);if(!volunteer.organizationMember&&Array.isArray(volunteer.editionIds)&&!volunteer.editionIds.includes(r.editionId))throw Error('Le bénévole ne participe pas à cette édition.');if(s.posts.find(p=>p.id===r.postId).editionId!==r.editionId)throw Error('Le poste appartient à une autre édition.');if(r.start||r.end)time(r);else if(!date(r.date))throw Error('La date de l’affectation est invalide.');}
     if(key==='aidStations'&&r.passagesPerRunner!==undefined&&(!Number.isSafeInteger(r.passagesPerRunner)||r.passagesPerRunner<1||r.passagesPerRunner>100))throw Error('Nombre de passages par coureur invalide.');
@@ -243,7 +278,7 @@ export function validate(s){
   }
   validateTerrainWork(s);
   for(const e of s.editions){const numbers=new Set();for(const p of scoped(s,'posts',e.id)){if(numbers.has(String(p.number)))throw Error('Numéro de poste déjà utilisé dans cette édition.');numbers.add(String(p.number));}}
-  return s;
+  return shareParcels(s);
 }
 export const signupMissionTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement'];
 

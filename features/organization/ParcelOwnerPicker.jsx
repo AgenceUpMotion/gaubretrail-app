@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { label, normalize } from '../../domain.js';
 import { ownerFields } from './page-model.mjs';
-import { ownerForEdition, previousParcelContacts } from '../../lib/owner-followup.mjs';
+import { ownerForEdition } from '../../lib/owner-followup.mjs';
 
 function AgreementField({ status = 'to_contact' }) {
   const [value, setValue] = useState(status);
@@ -30,21 +30,6 @@ export default function ParcelOwnerPicker({ state, editionId, parcel, batch }) {
   const [selected, setSelected] = useState(parcel.ownerId || '');
   const [creating, setCreating] = useState(!state.owners.length);
   const [query, setQuery] = useState('');
-  const previous = previousParcelContacts(state, editionId, parcel.cadastralId);
-  const editions = new Map(state.editions.map((e) => [e.id, e]));
-  const lastEdition = new Map();
-  const date = (e) => e?.date || String(e?.year || '');
-  if (previous.length) {
-    for (const p of state.parcels) {
-      if (p.cadastralId !== parcel.cadastralId || p.editionId === editionId) continue;
-      const edition = editions.get(p.editionId);
-      if (!lastEdition.has(p.ownerId) || date(edition) > date(lastEdition.get(p.ownerId)))
-        lastEdition.set(p.ownerId, edition);
-    }
-  }
-  const suggestions = previous
-    .map((owner) => ({ owner, edition: lastEdition.get(owner.id) }))
-    .sort((a, b) => date(b.edition).localeCompare(date(a.edition)));
   const terms = normalize(query).trim().split(/\s+/);
   const matches = state.owners
     .filter((o) => {
@@ -70,6 +55,9 @@ export default function ParcelOwnerPicker({ state, editionId, parcel, batch }) {
       )}
       {!parcel.id && <p>Le cadastre fournit les limites de la parcelle. Les contacts proviennent de votre association.</p>}
       <h3 className="parcel-section-title">Propriétaire / exploitant</h3>
+      {parcel.id && (creating || selected !== parcel.ownerId) && (
+        <p>Le changement de contact s’applique à toutes les éditions de l’association.</p>
+      )}
       {creating ? (
         <>
           <input type="hidden" name="newOwner" value="yes" />
@@ -123,16 +111,6 @@ export default function ParcelOwnerPicker({ state, editionId, parcel, batch }) {
         </>
       ) : (
         <>
-          {previous.length > 0 && (
-            <div className="work-tools">
-              <strong>Déjà associé lors d’une autre édition</strong>
-              {suggestions.map(({ owner: o, edition }) => (
-                <button type="button" key={o.id} onClick={() => setSelected(o.id)}>
-                  Choisir {description(o)} · {edition?.name}
-                </button>
-              ))}
-            </div>
-          )}
           <label>
             Rechercher un propriétaire ou un exploitant
             <input

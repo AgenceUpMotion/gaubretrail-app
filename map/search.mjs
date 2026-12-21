@@ -1,5 +1,6 @@
 import { coordinates, label, normalize, scoped } from '../domain.js';
 import { isMissionAssignment } from '../lib/participation.mjs';
+import { editionParcels } from '../lib/parcels.mjs';
 
 const words = (value) => normalize(value).match(/[\p{L}\p{N}]+/gu) || [];
 
@@ -66,7 +67,7 @@ export function mapSearch(state, editionId, query) {
       disabled: !points.length }, item.name, item.company, item.contact, item.firstName, item.lastName, ...points.map((point) => point.name));
   }
   const byOwner = new Map();
-  for (const parcel of scoped(state, 'parcels', editionId)) {
+  for (const parcel of editionParcels(state, editionId)) {
     if (!byOwner.has(parcel.ownerId)) byOwner.set(parcel.ownerId, []);
     byOwner.get(parcel.ownerId).push(parcel);
   }

@@ -187,15 +187,20 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
     fireEvent.change(document.getElementById('editionSelect'), { target: { value: next.id } }),
   );
   assert.equal(app.getEdition().id, next.id);
+  const mappedIds = () => host.map.getSource('org-parcels').options.data.features.map(f => f.properties.id);
+  assert.deepEqual(mappedIds(), repo.state.parcels.map(p => p.id));
   await select();
   await clickMap();
-  assert.equal(form().elements.ownerId, undefined);
-  fireEvent.click(within(form()).getByRole('button', { name: 'Choisir Martin · ' + current.name }));
   assert.equal(form().elements.ownerId.value, repo.state.owners[0].id);
   assert.equal(accord().value, 'to_contact');
+  const course = form().querySelector('[name="courseIds"]');
+  fireEvent.click(course);
   await act(async () => fireEvent.submit(form()));
-  assert.equal(repo.state.parcels.length, 3);
-  assert.equal(repo.state.parcels[2].editionId, next.id);
+  assert.equal(repo.state.parcels.length, 2);
+  const shared = repo.state.parcels[1];
+  assert.equal(shared.editionId, undefined);
+  assert.deepEqual(shared.editionDetails[next.id].courseIds, [course.value]);
+  assert.deepEqual(shared.editionDetails[current.id].courseIds, []);
   assert.equal(repo.state.owners.length, 1);
   assert.equal(repo.state.owners[0].editionDetails[current.id].agreementStatus, 'approved');
   checkMap();
@@ -219,7 +224,7 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   fireEvent.click(tools.getByRole('button', { name: 'Associer (2)' }));
   fireEvent.click(document.getElementById('entityCancel'));
   assert.equal(selected().length, 2);
-  assert.equal(repo.state.parcels.length, 3);
+  assert.equal(repo.state.parcels.length, 2);
   fireEvent.click(tools.getByRole('button', { name: 'Associer (2)' }));
   fireEvent.click(within(form()).getByRole('button', { name: 'Changer de contact' }));
   fireEvent.click(within(form()).getByRole('button', { name: '+ Créer un contact' }));
@@ -232,13 +237,13 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.equal(document.getElementById('entityError').textContent, 'Enregistrement impossible');
   assert.equal(selected().length, 2);
   assert.equal(repo.state.owners.length, 1);
-  assert.equal(repo.state.parcels.length, 3);
+  assert.equal(repo.state.parcels.length, 2);
   assert.ok(document.getElementById('orgDialog').open);
   repo.save = save;
   await act(async () => fireEvent.submit(form()));
   checkMap();
   assert.equal(repo.state.owners.length, 2);
-  assert.equal(repo.state.parcels.length, 5);
+  assert.equal(repo.state.parcels.length, 4);
   assert.equal(selected().length, 0);
   assert.deepEqual(
     repo.state.parcels.slice(-2).map((p) => p.name),
@@ -247,9 +252,71 @@ test('Le cadastre permet de créer un contact, puis de réutiliser sa fiche sans
   assert.ok(
     repo.state.parcels
       .slice(-2)
-      .every((p) => p.ownerId === repo.state.owners[1].id && p.editionId === next.id),
+      .every((p) => p.ownerId === repo.state.owners[1].id && p.editionId === undefined),
   );
   assert.match(document.getElementById('parcelHint').textContent, /Dupré/);
   await act(async () => app.open('owners'));
   assert.equal(document.getElementById('parcelHint'), null);
+
+  await t.test('Le filtre et le retrait ciblent une édition, la suppression définitive cible l’association', async (t) => {
+    await act(async () => fireEvent.click(ui.getByRole('button', { name: 'Ouvrir la carte générale' })));
+    const filter = document.getElementById('parcelCoursesToggle');
+    await act(async () => fireEvent.click(filter));
+    assert.deepEqual(mappedIds(), [shared.id]);
+    await act(async () => fireEvent.click(filter));
+    assert.equal(mappedIds().length, 4);
+    const openParcel = () => act(async () => parcelClick({
+      features: [{ properties: { id: shared.id } }],
+      lngLat: { lng: 1, lat: 45 },
+    }));
+    const switchEdition = id => act(async () =>
+      fireEvent.change(document.getElementById('editionSelect'), { target: { value: id } }));
+    const previousOwners = structuredClone(repo.state.owners);
+    let confirmed = true;
+    const confirm = t.mock.method(window, 'confirm', () => confirmed);
+    await openParcel();
+    assert.ok(within(detail).getByText('Accord · ' + next.name));
+    assert.ok(within(detail).getByText(repo.state.courses.find(c => c.id === course.value).name));
+    await act(async () => fireEvent.click(within(detail).getByRole('button', { name: 'Retirer de cette édition' })));
+    assert.ok(!mappedIds().includes(shared.id));
+    assert.equal(repo.state.parcels.length, 4);
+    await switchEdition(current.id);
+    assert.ok(mappedIds().includes(shared.id));
+    await openParcel();
+    assert.ok(within(detail).getByText('Aucun parcours associé'));
+    assert.equal(detail.querySelector('.map-owner-agreement').dataset.tone, 'approved');
+    await switchEdition(next.id);
+    assert.ok(!mappedIds().includes(shared.id));
+    await act(async () => app.open('owners'));
+    await act(async () => fireEvent.click(ui.getByRole('button', { name: 'Modifier Martin' })));
+    await act(async () => fireEvent.click(within(form()).getByRole('button', { name: 'Réintégrer à cette édition' })));
+    assert.ok(mappedIds().includes(shared.id));
+    fireEvent.click(document.getElementById('entityCancel'));
+    await act(async () => fireEvent.click(ui.getByRole('button', { name: 'Ouvrir la carte générale' })));
+    await openParcel();
+    const previousParcels = structuredClone(repo.state.parcels);
+    const remove = () => within(detail).getByRole('button', { name: 'Supprimer définitivement' });
+    confirmed = false;
+    await act(async () => fireEvent.click(remove()));
+    assert.match(confirm.mock.calls.at(-1).arguments[0], /AB002.*toutes ses éditions/);
+    assert.deepEqual(repo.state.parcels, previousParcels);
+    assert.equal(detail.hidden, false);
+
+    confirmed = true;
+    const failingSave = t.mock.method(repo, 'save', async () => { throw Error('Enregistrement impossible'); });
+    await act(async () => fireEvent.click(remove()));
+    assert.match(within(detail).getByRole('alert').textContent, /Enregistrement impossible/);
+    assert.deepEqual(repo.state.parcels, previousParcels);
+    assert.equal(detail.hidden, false);
+    failingSave.mock.restore();
+
+    await act(async () => fireEvent.click(remove()));
+    const remaining = previousParcels.filter((p) => p.id !== shared.id);
+    assert.deepEqual(repo.state.parcels, remaining);
+    assert.deepEqual(repo.state.owners, previousOwners);
+    assert.deepEqual(mappedIds(), remaining.map(p => p.id));
+    await switchEdition(current.id);
+    assert.deepEqual(mappedIds(), remaining.map(p => p.id));
+    assert.equal(detail.hidden, true);
+  });
 });

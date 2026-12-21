@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { validate } from '../domain.js';
+import { shareParcels } from '../lib/parcels.mjs';
 import { HttpError } from './errors.mjs';
 import { stateChanges } from './change-log.mjs';
 
@@ -82,13 +83,13 @@ export async function createSupabaseStorage({ url, secretKey, existing = false, 
     const rows = await request('/rest/v1/gaubretrail_state?select=revision,payload&id=eq.1');
     const row = rows?.[0];
     if (!row) throw configurationError('la table gaubretrail_state est vide. Vérifiez la migration SQL.');
-    return { revision: Number(row.revision), state: parsePayload(row.payload) };
+    return { revision: Number(row.revision), state: shareParcels(parsePayload(row.payload)) };
   };
 
   if (existing) await read();
 
   const save = async (state, revision, actor = { id: 'system', name: 'Système' }, action = 'state.save', application = null) => {
-    try { validate(state); } catch (error) { throw new HttpError(422, error.message); }
+    try { state = validate(state); } catch (error) { throw new HttpError(422, error.message); }
     const before = await read();
     const nextRevision = await rpc('commit_gaubretrail_state', { expected_revision: revision, next_payload: state, change_actor: actor, change_action: action, change_details: stateChanges(before.state, state), review_application: application });
     return { revision: Number(nextRevision) };
