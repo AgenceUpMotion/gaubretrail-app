@@ -1,14 +1,9 @@
 import { coordinates, label, normalize, scoped } from '../domain.js';
 import { isMissionAssignment } from '../lib/participation.mjs';
 import { editionParcels } from '../lib/parcels.mjs';
+import { isPhotographer, photographerActive, photographerPoints } from '../lib/photographers.mjs';
 
 const words = (value) => normalize(value).match(/[\p{L}\p{N}]+/gu) || [];
-
-export const isPhotographer = (provider, type) => normalize(`${provider.typeId || ''} ${type?.name || ''}`).includes('photo');
-
-export function photographerPoints(provider) {
-  return (provider.mapPoints?.length ? provider.mapPoints : [provider]).filter(coordinates);
-}
 
 export function parcelPositions(parcel) {
   const { type, coordinates: points } = parcel.geometry || {};
@@ -60,11 +55,12 @@ export function mapSearch(state, editionId, query) {
   }
   const providerTypes = new Map(state.providerTypes.map((type) => [type.id, type]));
   for (const item of state.providers.filter((provider) => isPhotographer(provider, providerTypes.get(provider.typeId)))) {
-    const points = photographerPoints(item);
+    if (!photographerActive(item, editionId)) continue;
+    const points = photographerPoints(item, editionId);
     const detail = points.length ? `${points.length} emplacement${points.length > 1 ? 's' : ''}` : 'Sans position';
     add({ id: `providers:${item.id}`, key: 'providers', icon: 'pin', title: label(item), item, points, detail,
       description: `Photographe · ${detail}`,
-      disabled: !points.length }, item.name, item.company, item.contact, item.firstName, item.lastName, ...points.map((point) => point.name));
+      disabled: !points.length }, item.name, item.company, item.contact, item.firstName, item.lastName, ...points.map(point => point.label || point.name));
   }
   const byOwner = new Map();
   for (const parcel of editionParcels(state, editionId)) {

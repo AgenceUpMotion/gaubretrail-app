@@ -2,6 +2,7 @@ import { HeaderButton, WorkActions } from './WorkList';
 import React, { useState } from 'react';
 import { coordinates, label, normalize, scoped, uid } from '../../domain.js';
 import OwnersPage from './OwnersPage';
+import { isPhotographer, photographerActive, photographerPoints, setPhotoLocations } from '../../lib/photographers.mjs';
 import { parcelCourses, parcelIncluded, setParcelEdition } from '../../lib/parcels.mjs';
 import {terrainRecords} from '../../lib/terrain-work.mjs';
 import { equipmentGroup, equipmentGroups, globalCollections, nameOf, volunteerInEdition } from './page-model.mjs';
@@ -47,10 +48,47 @@ export function EquipmentPage({ state, api, headingActions }) {
 
 export function ProvidersPage({ state, editionId, api, headingActions }) {
   const [query, setQuery] = useState(''), [filter, setFilter] = useState(''), [sort, setSort] = useState('asc'), action = usePageAction();
-  const points = item => (item.mapPoints?.length ? item.mapPoints : [item]).filter(coordinates);
+  const photo = item => isPhotographer(item, state.providerTypes.find(type => type.id === item.typeId));
+  const points = item => photo(item) ? photographerPoints(item, editionId) : (item.mapPoints?.length ? item.mapPoints : [item]).filter(coordinates);
+  const onMap = item => points(item).length > 0 && (!photo(item) || photographerActive(item, editionId));
+  const edition = nameOf(state, 'editions', editionId);
   const items = state.providers.filter(item => (!filter || item.typeId === filter) && normalize(`${item.company} ${nameOf(state, 'providerTypes', item.typeId)} ${item.firstName} ${item.lastName} ${item.phone} ${item.email} ${item.address}`).includes(normalize(query))).sort((a, b) => String(a.company || '').localeCompare(String(b.company || ''), 'fr', { numeric: true }) * (sort === 'asc' ? 1 : -1));
-  return <section data-react-feature="providers"><WorkActions target={headingActions}><HeaderButton primary icon="plus" id="orgAdd" onClick={() => api.edit('providers')}>Ajouter un prestataire</HeaderButton></WorkActions><p className="edition-scope-note">Annuaire commun à toutes les éditions.</p><Metrics items={[[state.providers.length, 'prestataires'], [new Set(state.providers.map(item => item.typeId).filter(Boolean)).size, 'types représentés'], [state.providers.filter(item => points(item).length).length, 'positionnés sur la carte']]}/><PageFeedback action={action}/><div className="org-toolbar volunteer-toolbar"><Search value={query} onChange={setQuery} label="Rechercher un prestataire"/><Select id="orgFilter" aria-label="Filtrer par type" value={filter} onChange={setFilter} options={ [['', 'Tous les types'], ...[...state.providerTypes].sort((a,b) => label(a).localeCompare(label(b),'fr')).map(item => [item.id, label(item)])] }/><Sort value={sort} onChange={setSort}/></div><div id="orgRows"><p>{items.length} résultat(s)</p>
-    <Table headings={['Société', 'Type', 'Contact', 'Coordonnées', 'Points carte', 'Édition · coût', 'Statut', 'Actions']} className="volunteer-table provider-table">{items.map(item => { const details = item.editionDetails?.[editionId] || {}; return <tr key={item.id}><td data-label="Société"><button className="org-link" data-provider-edit={item.id} onClick={() => api.edit('providers', item)}>{item.company}</button></td><td data-label="Type">{nameOf(state, 'providerTypes', item.typeId)}</td><td data-label="Contact">{[item.firstName, item.lastName].filter(Boolean).join(' ') || '—'}</td><td data-label="Coordonnées" className="volunteer-contact">{item.phone && <a href={`tel:${item.phone.replace(/[^+\d]/g, '')}`}>{item.phone}</a>}{item.email && <a href={`mailto:${item.email}`}>{item.email}</a>}</td><td data-label="Points carte">{points(item).length}<small>{points(item).length ? 'point(s) attribué(s)' : 'À positionner'}</small></td><td data-label="Édition · coût">{Number.isFinite(details.cost) ? details.cost.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '—'}</td><td data-label="Statut">{details.validated ? 'Validé' : 'À valider'}</td><td data-label="Actions" className="org-row-actions"><IconButton icon="map" data-provider-map={item.id} aria-label={`Voir ${item.company} sur la carte`} disabled={!points(item).length} onClick={() => action.run(() => api.map(item, 'providers'))}/><IconButton icon="edit" data-provider-edit={item.id} aria-label={`Modifier ${item.company}`} onClick={() => api.edit('providers', item)}/><IconButton icon="delete" data-provider-delete={item.id} aria-label={`Supprimer ${item.company}`} disabled={action.busy} onClick={() => { if (confirm(`Supprimer le prestataire « ${item.company} » ?`)) action.run(() => api.mutate(next => { next.providers = next.providers.filter(entry => entry.id !== item.id); })); }}/></td></tr>; })}{!items.length && <EmptyRow columns={8}/>}</Table></div></section>;
+  return <section data-react-feature="providers"><WorkActions target={headingActions}><HeaderButton primary icon="plus" id="orgAdd" onClick={() => api.edit('providers')}>Ajouter un prestataire</HeaderButton></WorkActions><p className="edition-scope-note">Annuaire commun à toutes les éditions. Les emplacements des photographes concernent uniquement {edition}.</p><Metrics items={[[state.providers.length, 'prestataires'], [new Set(state.providers.map(item => item.typeId).filter(Boolean)).size, 'types représentés'], [state.providers.filter(onMap).length, 'positionnés sur la carte']]}/><PageFeedback action={action}/><div className="org-toolbar volunteer-toolbar"><Search value={query} onChange={setQuery} label="Rechercher un prestataire"/><Select id="orgFilter" aria-label="Filtrer par type" value={filter} onChange={setFilter} options={ [['', 'Tous les types'], ...[...state.providerTypes].sort((a,b) => label(a).localeCompare(label(b),'fr')).map(item => [item.id, label(item)])] }/><Sort value={sort} onChange={setSort}/></div><div id="orgRows"><p>{items.length} résultat(s)</p>
+    <Table headings={['Société', 'Type', 'Contact', 'Coordonnées', 'Points carte', 'Édition · coût', 'Statut', 'Actions']} className="volunteer-table provider-table">
+      {items.map(item => {
+        const details = item.editionDetails?.[editionId] || {};
+        const count = points(item).length;
+        const active = photographerActive(item, editionId);
+        return <tr key={item.id}>
+          <td data-label="Société"><button className="org-link" data-provider-edit={item.id} onClick={() => api.edit('providers', item)}>{item.company}</button></td>
+          <td data-label="Type">{nameOf(state, 'providerTypes', item.typeId)}</td>
+          <td data-label="Contact">{[item.firstName, item.lastName].filter(Boolean).join(' ') || '—'}</td>
+          <td data-label="Coordonnées" className="volunteer-contact">
+            {item.phone && <a href={`tel:${item.phone.replace(/[^+\d]/g, '')}`}>{item.phone}</a>}
+            {item.email && <a href={`mailto:${item.email}`}>{item.email}</a>}
+          </td>
+          <td data-label="Points carte">{count}<small>{count ? 'point(s) attribué(s)' : 'À positionner'}</small></td>
+          <td data-label="Édition · coût">{Number.isFinite(details.cost) ? details.cost.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '—'}</td>
+          <td data-label="Statut">
+            {details.validated ? 'Validé' : 'À valider'}
+            {photo(item) && <label className="org-check">
+              <input type="checkbox" checked={active} disabled={action.busy} aria-label={`Activer ${item.company} pour ${edition}`}
+                onChange={() => action.run(() => api.mutate(next => {
+                  const provider = next.providers.find(p => p.id === item.id);
+                  setPhotoLocations(provider, editionId, photographerPoints(provider, editionId), !active);
+                }))} />
+              {active ? 'Actif' : 'Inactif'}
+            </label>}
+          </td>
+          <td data-label="Actions" className="org-row-actions">
+            <IconButton icon="map" data-provider-map={item.id} aria-label={`Voir ${item.company} sur la carte`} disabled={!onMap(item)} onClick={() => action.run(() => api.map(item, 'providers'))}/>
+            <IconButton icon="edit" data-provider-edit={item.id} aria-label={`Modifier ${item.company}`} onClick={() => api.edit('providers', item)}/>
+            <IconButton icon="delete" data-provider-delete={item.id} aria-label={`Supprimer ${item.company}`} disabled={action.busy} onClick={() => { if (confirm(`Supprimer le prestataire « ${item.company} » de toutes les éditions ?`)) action.run(() => api.mutate(next => { next.providers = next.providers.filter(entry => entry.id !== item.id); })); }}/>
+          </td>
+        </tr>;
+      })}
+      {!items.length && <EmptyRow columns={8}/>}
+    </Table></div></section>;
 }
 
 export function EditionsPage({ state, editionId, api, headingActions }) {

@@ -4,10 +4,11 @@ import { createMapViews, LivePanel } from './components/mapViews';
 import { volunteerOptions } from './features/volunteers/model.mjs';
 import { participates } from './lib/participation.mjs';
 import { createCadastreSession } from './map/cadastre.mjs';
-import { editionParcels, parcelCourses, parcelIncluded, parcelReference, setParcelEdition, shareParcels } from './lib/parcels.mjs';
-import { isPhotographer, mapSearch, parcelPositions, photographerPoints } from './map/search.mjs';
+import { editionParcels, parcelCourses, parcelIncluded, parcelReference, setParcelEdition } from './lib/parcels.mjs';
+import { isPhotographer, photographerActive, photographerPoints, setPhotoLocations } from './lib/photographers.mjs';
+import { mapSearch, parcelPositions } from './map/search.mjs';
 import ParcelOwnerPicker from './features/organization/ParcelOwnerPicker';
-import { MapCreationMenu, MapPhotographerForm } from './features/organization/MapCreation';
+import { MapCreationMenu, MapPhotographerForm, MapPointForm } from './features/organization/MapCreation';
 import ActionIcon from './components/ui/ActionIcon';
 import {
   kilometerFeatures,
@@ -21,7 +22,6 @@ import {
   ownerForEdition,
   updateFollowUp,
 } from './lib/owner-followup.mjs';
-import { pictograms } from './map/pictograms.mjs';
 import { applyTerrainOptions } from './map/terrain-controls.mjs';
 import { OVERVIEW_LABEL } from './lib/organization-pages.mjs';
 import { eventName } from './lib/event-name.mjs';
@@ -51,6 +51,7 @@ import {
   scoped,
   label,
   normalize,
+  normalizeOrganization,
   coordinates,
   coverage,
   legacyState,
@@ -195,7 +196,7 @@ export async function initOrganization({
     )),
   );
   const params = new URLSearchParams(location.search);
-  let state = shareParcels(repo.state),
+  let state = normalizeOrganization(repo.state),
     editionId =
       state.editions.find(
         (e) => e.id === (params.get('edition') || localStorage.getItem('gaubretrail-edition')),
@@ -291,7 +292,7 @@ export async function initOrganization({
                 event.preventDefault();
             }}
             onClose={(event) => {
-              if (!event.currentTarget.open) event.currentTarget.removeAttribute('aria-labelledby');
+              if (!event.currentTarget.open && !picking) event.currentTarget.removeAttribute('aria-labelledby');
             }}
           />
           <dialog id="missionDialog" onClick={closeBackdrop} />
@@ -376,7 +377,7 @@ export async function initOrganization({
     busy = true;
     try {
       await repo.save(next);
-      state = shareParcels(repo.state);
+      state = normalizeOrganization(repo.state);
       if (showLayer) byId(showLayer).checked = true;
       const message = repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.';
       const inline = tab === 'posts' && savedPostId && byId('post-assignments-' + savedPostId)?.open;
@@ -562,7 +563,7 @@ export async function initOrganization({
   }
   async function reloadOrganization() {
     postNotice = null;
-    state = shareParcels(await repo.reload());
+    state = normalizeOrganization(await repo.reload());
     terrain?.replaceState(legacyState(state, editionId));
     if (!state.editions.some((item) => item.id === editionId)) {
       updateEditionOptions();
@@ -751,7 +752,11 @@ export async function initOrganization({
       map: async (item, key) => {
         await close();
         if (key === 'courses') await focusCourse(item);
-        else if (key === 'parcels') {
+        else if (key === 'providers' && isPhotographer(item, ref('providerTypes', item.typeId))) {
+          const points = photographerPoints(item, editionId);
+          if (!photographerActive(item, editionId) || !points.length) return;
+          focusSearchResult({ key, item, points, title: label(item), detail: `${points.length} emplacements` });
+        } else if (key === 'parcels') {
           const points = parcelPositions(item);
           if (!points.length) return;
           const bounds = mapBounds(points);
@@ -1033,17 +1038,6 @@ export async function initOrganization({
       );
     else if (type === 'checkbox') input = <input type="checkbox" name={key} defaultChecked={!!value} />;
     else if (type === 'textarea') input = <textarea name={key} rows="3" defaultValue={value} />;
-    else if (collection === 'mapElements' && key === 'kind')
-      input = (
-        <>
-          <input name={key} list="pointKinds" defaultValue={value} required={!!required} />
-          <datalist id="pointKinds">
-            {pictograms.map(([id, label]) => (
-              <option key={id} value={label} />
-            ))}
-          </datalist>
-        </>
-      );
     else if (type === 'duration')
       input = (
         <input
@@ -1363,9 +1357,12 @@ export async function initOrganization({
     );
   }
 
-  function ProviderDetails({ record: r }) {
+  function ProviderDetails({ record: r, photo }) {
     const currentDetails = providerEditionDetails(r);
-    const [points, setPoints] = useState(() => photographerPoints(r).map((p) => ({ ...p, id: p.id || uid() })));
+    const [points, setPoints] = useState(() => {
+      const saved = photo ? photographerPoints(r, editionId) : (r.mapPoints?.length ? r.mapPoints : [r]).filter(coordinates);
+      return saved.map(p => ({ ...p, id: p.id || uid() }));
+    });
     const history = Object.entries(r.editionDetails || {}).map(([id, details]) => (
       <li key={id}>
         {name('editions', id)} ·{' '}
@@ -1404,17 +1401,17 @@ export async function initOrganization({
             <span>Nom du point</span>
             <input
               name="providerPointLabel"
-              defaultValue={point.label || ''}
+              defaultValue={point.label || point.name || ''}
               placeholder="Ex. Arrivée, km 12…"
             />
           </label>
           <label>
             <span>Latitude</span>
-            <input name="providerPointLat" type="number" step="any" defaultValue={point.lat} required />
+            <input name="providerPointLat" type="number" step="any" min="-90" max="90" defaultValue={point.lat} required />
           </label>
           <label>
             <span>Longitude</span>
-            <input name="providerPointLng" type="number" step="any" defaultValue={point.lng} required />
+            <input name="providerPointLng" type="number" step="any" min="-180" max="180" defaultValue={point.lng} required />
           </label>
         </div>
       </article>
@@ -1422,6 +1419,10 @@ export async function initOrganization({
     return (
       <section className="provider-edition-details">
         <h3>{edition().name} · engagement</h3>
+        {photo && <label className="org-check">
+          <input type="checkbox" name="providerActive" defaultChecked={!r.id || photographerActive(r, editionId)} />
+          Actif pour {edition().name}
+        </label>}
         <label>
           Coût TTC (€)
           <input
@@ -1445,8 +1446,8 @@ export async function initOrganization({
         <div className="provider-points-heading">
           <div>
             <span className="eyebrow">CARTE</span>
-            <h3>Points attribués</h3>
-            <p>Ajoutez tous les endroits où ce photographe doit intervenir.</p>
+            <h3>Points attribués{photo && ' · ' + edition().name}</h3>
+            <p>{photo ? 'Désactiver le photographe masque ses emplacements sans les supprimer.' : 'Ajoutez les emplacements du prestataire.'}</p>
           </div>
           <button
             type="button"
@@ -1466,6 +1467,9 @@ export async function initOrganization({
         <div id="providerMapPoints" className="provider-map-points">
           {points.map(pointRow)}
         </div>
+        {photo && <button type="button" onClick={() => pickCoordinates(position => {
+          setPoints(previous => [...previous, { id: uid(), ...position }]);
+        })}>Ajouter sur la carte</button>}
         <h3>Historique des éditions</h3>
         <ul>{history.length ? history : <li>Aucun historique d’édition.</li>}</ul>
       </section>
@@ -1642,6 +1646,8 @@ export async function initOrganization({
     );
   }
   function EntityForm({ collection: key, record: r, submit, batch }) {
+    const [typeId, setTypeId] = useState(r.typeId);
+    const photo = key === 'providers' && isPhotographer({ typeId }, ref('providerTypes', typeId));
     const [warnings, setWarnings] = useState(() => key === 'assignments' ? schedulingWarnings(state, r) : []);
     function checkSchedule(event) {
       const form = event.currentTarget;
@@ -1717,8 +1723,10 @@ export async function initOrganization({
         id="entityForm"
         className="org-form"
         aria-busy={saving}
-        onSubmit={(e) => submit(e, ['parcels', 'posts', 'mapElements'].includes(key) ? setSaving : undefined)}
-        onChange={key === 'assignments' ? checkSchedule : undefined}
+        onSubmit={(e) => submit(e, ['parcels', 'posts', 'providers'].includes(key) ? setSaving : undefined)}
+        onChange={key === 'assignments' ? checkSchedule : key === 'providers' ? event => {
+          if (event.target.name === 'typeId') setTypeId(event.target.value);
+        } : undefined}
         onInput={search ? query : undefined}
       >
         <h2>
@@ -1767,15 +1775,15 @@ export async function initOrganization({
         ) : (
           <div className="org-form-grid">{forms[key].fields.map(f => (
             <React.Fragment key={f[0]}>
-              {fieldView(f, r, key)}
+              {!(photo && ['lat', 'lng'].includes(f[0])) && fieldView(f, r, key)}
               {key === 'assignments' && f[0] === 'postId' && <div role="status" className="schedule-warnings">
                 {warnings.map((warning, index) => <div key={index}>{warning}</div>)}
               </div>}
             </React.Fragment>
           ))}</div>
         )}
-        {forms[key].fields.some((f) => f[0] === 'lat') && (
-          <button id="pickCoordinates" type="button" onClick={pickCoordinates}>
+        {!photo && forms[key].fields.some((f) => f[0] === 'lat') && (
+          <button id="pickCoordinates" type="button" onClick={() => pickCoordinates()}>
             Choisir sur la carte
           </button>
         )}
@@ -1843,7 +1851,7 @@ export async function initOrganization({
               )}
             </>
           )}
-          {key === 'providers' && <ProviderDetails record={r} />}
+          {key === 'providers' && <ProviderDetails key={String(photo)} record={r} photo={photo} />}
         </div>
         <p id="entityError" className="org-error" role="alert"></p>
         <div className="org-form-actions">
@@ -1909,12 +1917,16 @@ export async function initOrganization({
     };
     const isCourse = key === 'courses';
     if (isCourse) dialog.setAttribute('aria-labelledby', 'courseEditTitle');
+    else if (key === 'mapElements') dialog.setAttribute('aria-labelledby', 'mapPointTitle');
     else if (key === 'owners') dialog.setAttribute('aria-labelledby', 'ownerEditTitle');
     else dialog.removeAttribute('aria-labelledby');
     paint(
       dialog,
       isCourse ? (
         <CourseEditor submit={submit} key={uid()} course={r} />
+      ) : key === 'mapElements' ? (
+        <MapPointForm key={uid()} record={r} edition={edition()} courses={rows('courses')} submit={submit}
+          close={() => dialog.close()} pickCoordinates={() => pickCoordinates()} />
       ) : key === 'owners' ? (
         <OwnerEditor submit={submit} key={uid()} record={r} />
       ) : (
@@ -1940,6 +1952,7 @@ export async function initOrganization({
           }));
         else if (['number', 'integer'].includes(type)) {
           const v = data.get(name);
+          if (v == null) continue;
           if (v === '') delete next[name];
           else next[name] = Number(v);
         } else next[name] = String(data.get(name) || '').trim();
@@ -1953,7 +1966,9 @@ export async function initOrganization({
             lng: Number(row.querySelector('[name="providerPointLng"]').value),
           }))
           .filter(coordinates);
-        if (points.length) {
+        if (isPhotographer(next, ref('providerTypes', next.typeId))) {
+          setPhotoLocations(next, editing.editionId, points, data.has('providerActive'));
+        } else if (points.length) {
           next.mapPoints = points;
           next.lat = points[0].lat;
           next.lng = points[0].lng;
@@ -2099,14 +2114,15 @@ export async function initOrganization({
     }
     if (!dialog.open) dialog.showModal();
     if (isCourse) form.querySelector('#courseEditTitle').focus();
+    else if (key === 'mapElements') form.elements.namedItem('name').focus();
     else if (key === 'owners') form.querySelector('#ownerEditTitle').focus();
   }
-  function pickCoordinates() {
+  function pickCoordinates(onPoint) {
     const returnToOrganizer = !root.hidden;
     dialog.close();
     close();
     status('Cliquez sur la carte pour choisir la position.');
-    picking = { kind: 'point', returnToOrganizer };
+    picking = { kind: 'point', returnToOrganizer, onPoint };
     mapTools.classList.add('is-picking');
     map.getCanvas().style.cursor = 'crosshair';
     renderTools(
@@ -3099,8 +3115,7 @@ export async function initOrganization({
             if (!record) return;
             if (key === 'providers') {
               const [lng, lat] = feature.geometry.coordinates;
-              const point = record.mapPoints?.find(item => item.id === feature.properties.pointId);
-              showPoint({ ...record, lng, lat, pointLabel: point?.label }, key, 16);
+              showPoint({ ...record, lng, lat, pointLabel: feature.properties.pointLabel }, key, 16);
             } else showPoint(record, key);
           });
       };
@@ -3146,10 +3161,9 @@ export async function initOrganization({
       ? rows('aidStations').filter((p) => coordinates(p) && (repo.admin || p.visible !== false))
       : [];
     const visiblePhotographers = toggleEnabled('photographersToggle')
-      ? rows('providers').filter((p) => {
-          const type = ref('providerTypes', p.typeId);
-          return photographerPoints(p).length && isPhotographer(p, type);
-        })
+      ? rows('providers')
+          .filter(p => isPhotographer(p, ref('providerTypes', p.typeId)) && photographerActive(p, editionId))
+          .map(record => ({ record, points: photographerPoints(record, editionId) }))
       : [];
     const visiblePoints = toggleEnabled('mapPointsToggle')
       ? rows('mapElements').filter((p) => coordinates(p) && (repo.admin || p.visible !== false))
@@ -3516,7 +3530,7 @@ export async function initOrganization({
       </div>);
       fitMapDetail(mapBounds(key === 'owners' ? points : points.map(({ lng, lat }) => [lng, lat])), key === 'owners' ? 18 : 16);
     } else {
-      const point = key === 'providers' ? { ...item, lng: points[0].lng, lat: points[0].lat } : item;
+      const point = key === 'providers' ? { ...item, lng: points[0].lng, lat: points[0].lat, pointLabel: points[0].label || points[0].name } : item;
       showPoint(point, key, key === 'posts' ? 17 : 16, volunteer && { volunteer, assignments });
     }
     mapDetail.querySelector('.map-detail-close')?.focus({ preventScroll: true });
@@ -3637,10 +3651,11 @@ export async function initOrganization({
         courseSheetView?.unmount();
         courseSheetView = null;
         dialog.setAttribute('aria-labelledby', 'photoLocationTitle');
-        paint(dialog, <MapPhotographerForm key={uid()} state={state} position={position}
-          save={change => mutate(change, { showLayer: 'photographersToggle' })}
+        paint(dialog, <MapPhotographerForm key={uid()} state={state} edition={edition()} position={position}
+          save={(change, active) => mutate(change, { showLayer: active && 'photographersToggle' })}
           close={() => dialog.close()} />);
         dialog.showModal();
+        dialog.querySelector('select, input').focus();
       } else {
         edit(key, position);
       }
@@ -3664,13 +3679,18 @@ export async function initOrganization({
     hideCreationMenu();
     if (!picking && !parcelMode && !mapDetail.hidden && !selectedOwnerId) hideMapDetail();
     if (picking?.kind === 'point') {
-      const { returnToOrganizer } = picking;
+      const { returnToOrganizer, onPoint } = picking;
       const form = byId('entityForm');
-      form.elements.lat.value = e.lngLat.lat.toFixed(7);
-      form.elements.lng.value = e.lngLat.lng.toFixed(7);
+      const lat = e.lngLat.lat.toFixed(7), lng = e.lngLat.lng.toFixed(7);
+      if (onPoint) onPoint({ lat: Number(lat), lng: Number(lng) });
+      else {
+        form.elements.lat.value = lat;
+        form.elements.lng.value = lng;
+      }
       cancelPick();
       if (returnToOrganizer) open();
       dialog.showModal();
+      form.querySelector('#pickCoordinates')?.focus();
       return;
     }
     if (picking?.kind === 'polygon') {

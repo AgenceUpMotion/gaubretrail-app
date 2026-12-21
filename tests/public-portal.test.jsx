@@ -98,9 +98,9 @@ test('The protected map focuses post previews and searches operational points an
     postId: unpositioned.id, status: 'proposed' });
   const aid = { id: 'search-aid', editionId: post.editionId, number: '73', name: 'Fontaine du bois', lat: 45.03, lng: 1.03, visible: false };
   state.aidStations.push(aid);
-  state.providers.push({ id: 'search-photo', typeId: 'photographer', company: 'Studio des Pins', mapPoints: [
+  state.providers.push({ id: 'search-photo', typeId: 'photographer', company: 'Studio des Pins', editionDetails: { [post.editionId]: { active: true, mapPoints: [
     { name: 'Lisière', lat: 45.04, lng: 1.04 }, { name: 'Étang', lat: 45.05, lng: 1.05 },
-  ] });
+  ] } } });
   state.owners.push({ id: 'search-owner', firstName: 'André', lastName: 'Rivière' }, { id: 'other-owner', name: 'Autre contact' });
   const ring = [[1.05, 45.045], [1.052, 45.045], [1.052, 45.048], [1.05, 45.045]];
   state.parcels.push(

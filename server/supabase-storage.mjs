@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { validate } from '../domain.js';
-import { shareParcels } from '../lib/parcels.mjs';
+import { normalizeOrganization, validate } from '../domain.js';
 import { HttpError } from './errors.mjs';
 import { stateChanges } from './change-log.mjs';
 
@@ -83,7 +82,7 @@ export async function createSupabaseStorage({ url, secretKey, existing = false, 
     const rows = await request('/rest/v1/gaubretrail_state?select=revision,payload&id=eq.1');
     const row = rows?.[0];
     if (!row) throw configurationError('la table gaubretrail_state est vide. Vérifiez la migration SQL.');
-    return { revision: Number(row.revision), state: shareParcels(parsePayload(row.payload)) };
+    return { revision: Number(row.revision), state: normalizeOrganization(parsePayload(row.payload)) };
   };
 
   if (existing) await read();
