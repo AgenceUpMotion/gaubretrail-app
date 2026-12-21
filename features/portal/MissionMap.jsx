@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {LngLatBounds,Map,NavigationControl,setWorkerUrl} from 'maplibre-gl';
 import {loadBaseStyle} from '../../map/base-style.mjs';
+import {mountMapTheme} from '../../map/night-style.mjs';
 import {ensurePostIcon} from '../../map/operational-layers.js';
 
 function displayData(record) {
@@ -31,7 +32,10 @@ export function MapCanvas({record,position,pc=false}) {
       });
       mapRef.current=map;
       map.addControl(new NavigationControl({showCompass:false}));
-      map.once('style.load',()=>setReady(true));
+      map.once('style.load',()=>{
+        mountMapTheme(map,style.layers);
+        setReady(true);
+      });
     }).catch(()=>{if(active)setError(true);});
     return ()=>{active=false;mapRef.current?.remove();mapRef.current=null;};
   },[]);

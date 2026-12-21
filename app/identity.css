@@ -138,8 +138,52 @@ body.portal-view { background: var(--gt-canvas); color: var(--gt-ink); }
 [data-theme='dark'] :is(.eyebrow, .edition-info, .dashboard-tip, .dashboard-task, .portal-footer, .race-feature-intro p) { color: var(--gt-muted) !important; }
 [data-theme='dark'] :is(.maplibregl-popup-content,.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale,.maplibregl-ctrl-group) { background: var(--gt-card) !important; color: var(--gt-ink) !important; border-color: var(--gt-line) !important; }
 [data-theme='dark'] .maplibregl-ctrl button .maplibregl-ctrl-icon { filter: invert(1); }
-[data-theme='dark'] .maplibregl-canvas { filter: brightness(.68) saturate(.8) contrast(1.13); }
 [data-theme='dark'] :is(.map-stage,.mission-map-canvas) { background: var(--gt-canvas); }
+[data-theme='dark'] .maplibregl-ctrl-attrib a { color: var(--gt-mint); }
+[data-theme='dark'] .maplibregl-ctrl-attrib-button { filter: invert(1); }
+[data-theme='dark'] .topbar-actions :is(.topbar-action,.mobile-map-home),
+[data-theme='dark'] .panel .panel-section,
+[data-theme='dark'] .map-stage .mobile-sheet-close {
+  background: var(--gt-paper);
+  color: var(--gt-ink);
+  border-color: var(--gt-line);
+}
+[data-theme='dark'] .topbar-actions :is(.topbar-action,.mobile-map-home):hover {
+  background: var(--gt-mint);
+  color: var(--gt-black);
+}
+[data-theme='dark'] .panel-heading::before { background: var(--gt-mint); }
+[data-theme='dark'] .panel :is(.edition-card select,.route,.post-status-legend,.mobile-sheet-close) {
+  background: var(--gt-soft);
+  color: var(--gt-ink);
+  border-color: var(--gt-line);
+}
+[data-theme='dark'] .panel :is(.route-note,.edition-card small,.post-status-legend span,.landscape-status,.panel-footer small) {
+  color: var(--gt-muted);
+  border-color: var(--gt-line);
+}
+[data-theme='dark'] .panel .route.active {
+  background: #193b32;
+  border-color: var(--gt-mint);
+  box-shadow: none;
+}
+[data-theme='dark'] .panel .route:hover { border-color: var(--gt-ink); }
+[data-theme='dark'] .panel .route.active::after { color: var(--gt-black); }
+[data-theme='dark'] .panel .toggles input { background: var(--gt-line); }
+[data-theme='dark'] .panel .toggles input:checked { background: var(--gt-mint); }
+[data-theme='dark'] .panel .toggles input:checked::after { background: var(--gt-black); }
+[data-theme='dark'] #reliefScale { accent-color: var(--gt-mint); }
+[data-theme='dark'] #courseBoard[aria-pressed=false]:not([hidden]) {
+  background: var(--gt-soft);
+  border-color: var(--gt-line);
+  color: var(--gt-ink);
+}
+[data-theme='dark'] #courseBoard[aria-pressed=false] small { color: var(--gt-muted); }
+[data-theme='dark'] .map-stage :is(.map-title h1,.map-title strong,.event-village-popup strong),
+[data-theme='dark'] .mobile-map-dock button:not([aria-expanded=true],:active),
+[data-theme='dark'] .org-map-tools button { color: var(--gt-ink); }
+[data-theme='dark'] .org-map-tools button:hover { color: var(--gt-ink) !important; }
+[data-theme='dark'] .volunteer-finder input::placeholder { color: var(--gt-muted); }
 [data-theme='dark'] .primary-button { color: var(--gt-on-accent) !important; }
 [data-theme='dark'] :is(.team-label, .portal-icon, .mission-heading, .mission-heading h1) { color: var(--gt-black) !important; }
 [data-theme='dark'] :is(.dashboard-card,.race-actions) a { color: var(--gt-mint); }

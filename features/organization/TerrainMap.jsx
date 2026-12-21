@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { coordinates } from '../../domain.js';
 import { loadBaseStyle } from '../../map/base-style.mjs';
+import { mountMapTheme } from '../../map/night-style.mjs';
 import { colors, isShape, titleOf, terrainIcon, validPoint } from './terrain-model.mjs';
 import { Button } from './overview/Primitives';
 
@@ -97,6 +98,7 @@ export default function TerrainMap({edition,paths,rows,draft,active,focus,onSele
       map.addControl(new lib.NavigationControl({showCompass:false}),'top-right');
       map.once('style.load',()=>{
         if (disposed) return;
+        mountMapTheme(map,style.layers);
         for (const src of sources) map.addSource('field-'+src,{type:'geojson',data:collection([])});
         layers.forEach(([src,type,paint],index)=>map.addLayer({
           id:'field-'+index,type,source:'field-'+src,paint,
