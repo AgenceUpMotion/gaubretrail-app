@@ -22,7 +22,7 @@ writeFileSync(join(geometry,'routes','42.geojson'),JSON.stringify(trace));
 writeFileSync(join(geometry,'sites.geojson'),JSON.stringify({type:'FeatureCollection',features:[]}));
 writeFileSync(join(geometry,'plan-gaubretrail-2026.jpg'),Buffer.from([0xff,0xd8,0xff,0xd9]));
 const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
-  env: { ...process.env, GAUBRE_NJUKO: '', GAUBRE_NJUKO_DIRECTORY: '', GAUBRE_NJUKO_KEY: '', GAUBRE_CLUB_DOMAIN: '', GAUBRE_STORAGE_DRIVER: 'sqlite', GAUBRE_BACKUP_DIRECTORY: '', GAUBRE_BACKUP_KEY: '', GAUBRE_DATABASE_PATH: join(directory, 'test.sqlite'), GAUBRE_GEOMETRY_DIRECTORY:geometry, GAUBRE_ADMIN_USERNAME: 'test', GAUBRE_ADMIN_PASSWORD_HASH: await hashPassword('http-test-password'), GAUBRE_APP_ORIGIN: origin },
+  env: { ...process.env, GAUBRE_NJUKO: '', GAUBRE_NJUKO_DIRECTORY: '', GAUBRE_NJUKO_KEY: '', GAUBRE_CLUB_DOMAIN: '', GAUBRE_CLUB_DIRECTORY: '', GAUBRE_STORAGE_DRIVER: 'sqlite', GAUBRE_BACKUP_DIRECTORY: '', GAUBRE_BACKUP_KEY: '', GAUBRE_DATABASE_PATH: join(directory, 'test.sqlite'), GAUBRE_GEOMETRY_DIRECTORY:geometry, GAUBRE_ADMIN_USERNAME: 'test', GAUBRE_ADMIN_PASSWORD_HASH: await hashPassword('http-test-password'), GAUBRE_APP_ORIGIN: origin },
   stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
 });
 let output = '';
@@ -72,6 +72,21 @@ try {
   assert.match(login.headers.get('set-cookie'), /Secure/);
   cookie = login.headers.get('set-cookie').split(';')[0];
   const initial = await (await api('state')).json();
+  assert.ok((await (await api('session')).json()).capabilities.includes('clubs'));
+  const marsi={slug:'la-marsi',name:'La Marsi',event:'Été',season:'summer',date:'2027-06-06',site:'Parc',contact:'contact@example.test'};
+  assert.equal((await api('clubs','POST',marsi)).status,201);
+  assert.equal((await api('clubs','POST',marsi)).status,409);
+  const target='state?association=la-marsi';
+  const other=await (await api(target)).json();
+  assert.equal(other.state.settings.association.name,marsi.name);
+  assert.equal(other.state.volunteers.length,0);
+  assert.equal(other.state.editions[0].registration,'draft');
+  other.state.editions.push({...other.state.editions[0],id:'second',name:'Hiver',season:'winter'});
+  assert.equal((await api(target,'PUT',other.state,{'If-Match':String(other.revision)})).status,200);
+  assert.equal((await (await api('clubs?association=la-marsi')).json()).clubs[1].editions.length,2);
+  assert.deepEqual(await (await api('state')).json(),initial);
+  assert.equal((await api('state?association=inconnu')).status,404);
+  assert.equal((await api(target+'&association=inconnu')).status,404);
   const analysisInput = { revision:initial.revision, editionId:'summer-2026', courseIds:['summer-42'], useOsm:false };
   const analysis = await api('route-analysis','POST',analysisInput);
   assert.equal(analysis.status,200);

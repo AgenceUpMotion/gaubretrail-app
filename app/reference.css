@@ -563,6 +563,17 @@
 :is(#orgDialog, .react-dialog) .org-form { display: grid; gap: 16px; }
 :is(#orgDialog, .react-dialog) .org-form label { display: grid; gap: 7px; color: var(--gt-ink); font-size: 13px; font-weight: 650; text-transform: none; letter-spacing: normal; }
 :is(#orgDialog, .react-dialog) .org-form label.org-check { display: flex; align-items: center; }
+#organization #orgContent .account-dialog .org-form > fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.account-dialog .account-password { display: grid; gap: 6px; }
+.account-dialog .account-password small,
+.account-dialog .org-form > p { margin: 0; color: var(--gt-muted); font-size: 13px; line-height: 1.5; }
+.account-dialog .org-form > [role="alert"] { color: var(--gt-ink); font-weight: 700; }
+.account-dialog .org-check { min-height: 32px; cursor: pointer; }
+.account-dialog .org-check input { margin: 0 3px 0 0; }
 :is(#orgDialog, .react-dialog) button { min-height: 44px; padding: 10px 15px; border: 1.5px solid var(--gt-border); border-radius: 9px; background: var(--gt-paper); color: var(--gt-ink); font: 700 13px/1.3 var(--gt-body); }
 :is(#orgDialog, .react-dialog) button[type='submit'], :is(#orgDialog, .react-dialog) .primary-button { background: var(--gt-indigo) !important; color: var(--gt-on-primary, #fff7e8) !important; border-color: var(--gt-indigo) !important; box-shadow: 3px 3px 0 var(--gt-pink); }
 .react-dialog .modal-close { padding: 0; width: 36px; height: 36px; min-height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--gt-ink); font-size: 26px; }
@@ -808,3 +819,16 @@
   .reference-post-coverage > div:last-child { width: 100%; display: flex; align-items: center; }
   .reference-post-coverage progress { flex: 1; min-width: 0; }
 }
+.kelpost-overview button.kp-club-switch { display:flex; align-items:center; gap:6px; justify-content:space-between; width:100%; border:0; background:transparent; color:inherit; font-size:12px; letter-spacing:0; cursor:pointer; }
+.kelpost-overview button.kp-club-switch:hover { text-decoration:underline; }
+.club-manager, .club-cards { display:grid; gap:18px; }
+.club-cards { grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); align-items:start; }
+.club-cards article { overflow-wrap:anywhere; }
+.club-cards .reference-chip { margin-top:10px; }
+.club-cards ul { list-style:none; margin:16px 0; padding:0; border-top:1px solid var(--gt-line); }
+.club-cards li a { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:14px 0; color:inherit; text-decoration:none; border-bottom:1px solid var(--gt-line); }
+.club-cards li a:hover strong { text-decoration:underline; }
+.club-cards small { color:var(--gt-muted); }
+.club-cards .race-actions { flex-wrap:wrap; }
+.club-cards .race-actions a { font-size:13px; font-weight:700; color:inherit; }
+.club-cards a.primary-button { display:inline-flex; align-items:center; text-decoration:none; padding:10px 14px; border-radius:10px; }

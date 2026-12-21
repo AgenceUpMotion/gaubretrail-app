@@ -1,3 +1,4 @@
+import { associationPath } from '../../lib/association.mjs';
 import React,{lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {downloadMission,printMission} from '../missions/document.mjs';
 import {Header,PrivateLinkForm} from './PublicPortal';
@@ -144,7 +145,7 @@ export default function MyMission({ repo }){
   const disabled=busy||readOnly;
   const missionCount=(record?.terrain?.length||0)+(state?.assignments.length||0);
   return <><Header settings={record?.settings || state?.settings}/><main className="club-setup trail-section mission-page volunteer-app">
-    <a className="mission-back" href="/" onClick={()=>repo.endSession?.()}>← Retour à l’accueil</a>
+    <a className="mission-back" href={associationPath('/')} onClick={()=>repo.endSession?.()}>← Retour à l’accueil</a>
     {error&&(online||record)&&<p role="alert">{error}</p>}
     {error&&!record&&!busy&&<PrivateLinkForm offline={!online}/>}
     {busy&&<p role="status">Synchronisation…</p>}

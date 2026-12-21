@@ -1,3 +1,4 @@
+import { associationPath } from '../../lib/association.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ActionIcon from '../../components/ui/ActionIcon';
@@ -73,7 +74,7 @@ export function Briefing({ state, editionId, repo, headingActions }) {
     missions.some(mission => (attendance[mission.id]?.status || 'expected') === 'expected')).length;
   const active = hasActiveLink(person?.id);
   const access = linkChanges.get(person?.id);
-  const link = active && access?.token ? new URL('/#mission=' + access.token, window.location.origin).href : '';
+  const link = active && access?.token ? new URL(associationPath('/#mission=' + access.token), window.location.origin).href : '';
   const template = communicationTemplates.find(item => item.id === templateId);
   const message = person && renderCommunication(template, state, editionId, person, link);
   const needsLink = template.body.includes('{lien}') && !link;

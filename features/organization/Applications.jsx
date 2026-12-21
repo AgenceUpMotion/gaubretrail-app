@@ -1,3 +1,4 @@
+import { associationPath } from '../../lib/association.mjs';
 import React, { useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import { organizationPages } from '../../lib/organization-pages.mjs';
@@ -14,7 +15,7 @@ function ApplicationAccess({repo,application,editionId}) {
     if(revoke)setLink('');
     try{
       const result=await repo.request('application-link',revoke?'DELETE':'POST',{applicationId:application.id,editionId});
-      if(!revoke)setLink(`${location.origin}/#mission=${result.token}`);
+      if(!revoke)setLink(location.origin+associationPath('/#mission='+result.token));
       setNotice(revoke?'Liens de suivi révoqués.':'Lien de suivi créé. Transmettez-le à la personne concernée.');
     }catch(error){setNotice(error.message);}finally{setBusy(false);}
   }

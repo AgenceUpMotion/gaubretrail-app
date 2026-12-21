@@ -1,4 +1,4 @@
-import {createClubs} from '../server/clubs.mjs';
+import {clubDirectory,createClubs} from '../server/clubs.mjs';
 import {getStorage} from '../server/state-storage.mjs';
 import {syncNjuko} from '../server/njuko-sync.mjs';
 
@@ -18,12 +18,12 @@ try{
   await run(main,null);
 }catch{console.error('Espace principal indisponible.');process.exitCode=1;}
 finally{await main?.close();}
-if(process.env.GAUBRE_CLUB_DOMAIN){
+if(clubDirectory(process.env)){
   const clubs=createClubs(process.env);
   try{
     for(const entry of clubs.list().filter(r=>r.name)){
       try{
-        const club=clubs.resolveHost(new URL(entry.origin).host);
+        const club=entry.managed?clubs.resolveManaged(entry.slug):clubs.resolveHost(new URL(entry.origin).host);
         await run(clubs.storage(club),club);
       }catch{console.error('Espace indisponible',entry.slug);process.exitCode=1;}
     }

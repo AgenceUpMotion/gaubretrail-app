@@ -3,7 +3,8 @@ import { applicationLinkPrefix, findTrackedApplication, missionScope, personalMa
 import { courseTrace, organizerMapAsset } from './geometry.mjs';
 import { njukoVault } from './njuko-vault.mjs';
 import { feedConfiguration, fetchFeed, normalizeSettings, serverSettings } from './feeds.mjs';
-import { createClubs } from './clubs.mjs';
+import { clubDirectory, createClubs } from './clubs.mjs';
+import { eventName } from '../lib/event-name.mjs';
 import { getStorage } from './state-storage.mjs';
 import { hashPassword, validPasswordHash, verifyPassword } from './passwords.mjs';
 import { publicState } from './public-state.mjs';
@@ -27,6 +28,11 @@ const revisionOf = value => {
 };
 const passwordValid = password => typeof password === 'string' && password.length >= 12 && password.length <= 256;
 
+function clubSummary(slug, state) {
+  return { slug, name: state.settings?.association?.name || eventName(state.settings),
+    editions: state.editions.map(({id,name,date})=>({id,name,date})) };
+}
+
 export async function readJson(request, limit = MAX_STATE_BYTES) {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Un corps JSON est nécessaire.');
   if (Number(request.headers.get('content-length')) > limit) throw new HttpError(413, 'Données trop volumineuses.');
@@ -48,10 +54,14 @@ export async function readJson(request, limit = MAX_STATE_BYTES) {
 export function createApi({ storage = getStorage, env = process.env, clubs = null, readNjuko = fetchFeed } = {}) {
   return async function handle(request, route) {
     try {
-      if(env.GAUBRE_CLUB_DOMAIN) clubs ||= createClubs(env);
-      const club=clubs?.resolveHost((request.headers.get('host') || new URL(request.url).host).toLowerCase());
+      const url=new URL(request.url);
+      if(env.GAUBRE_CLUB_DOMAIN || env.GAUBRE_CLUB_DIRECTORY || (storage===getStorage && clubDirectory(env))) clubs ||= createClubs(env);
+      const hosted=clubs?.resolveHost((request.headers.get('host') || url.host).toLowerCase());
+      const scopes=url.searchParams.getAll('association');
+      if(scopes.length && (hosted || !clubs || scopes.length!==1)) throw new HttpError(404,'Association introuvable.');
+      const club=scopes.length ? clubs.resolveManaged(scopes[0]) : hosted;
       const method = request.method, secure = env.NODE_ENV === 'production';
-      if (secure && !club && route === 'session' && method === 'GET') {
+      if (secure && !hosted && route === 'session' && method === 'GET') {
         const origin = env.GAUBRE_APP_ORIGIN;
         if (!URL.canParse(origin) || !/^https?:\/\//.test(origin) || new URL(origin).origin !== origin) {
           throw new HttpError(503, 'Configurez GAUBRE_APP_ORIGIN avec l’origine du site, sans barre finale.');
@@ -68,15 +78,23 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
       }
       const db = club ? clubs.storage(club) : await storage();
       const primary = { id: 'primary', username: env.GAUBRE_ADMIN_USERNAME || 'organisation', name: env.GAUBRE_ADMIN_NAME || 'Organisation', passwordHash: env.GAUBRE_ADMIN_PASSWORD_HASH, role: 'admin', active: true, version: 0 };
-      const configured = !club && validPasswordHash(primary.passwordHash);
+      const configured = !hosted && validPasswordHash(primary.passwordHash);
       const token = request.headers.get('cookie')?.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
-      const session = await db.session(token);
-      const account = session?.userId === 'primary' ? (configured ? primary : null) : session ? await db.findUser(session.userId) : null;
+      // Only a primary session from the main database may cross association boundaries.
+      let sessionDb = db;
+      let session = await db.session(token);
+      if (!session && club?.managed && configured && token) {
+        const main = await storage();
+        const candidate = await main.session(token);
+        if (candidate?.userId === 'primary') { session = candidate; sessionDb = main; }
+      }
+      const account = session?.userId === 'primary' ? (configured && (!club || sessionDb!==db) ? primary : null) : session ? await db.findUser(session.userId) : null;
       const user = account?.active && session?.credentialHash === credentials(account) ? account : null;
+      const superAdmin = Boolean(clubs && user === primary);
       const actor = user ? { id: user.id, name: user.name } : null;
       const cookie = (value, age) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`;
 
-      if (route === 'session' && method === 'GET') return json({ available: true, ...(club?{independent:true}:{}), configured: Boolean(club || configured), admin: Boolean(user), capabilities: ['state', 'applications', 'accounts', 'backups', 'audit', ...(env.GAUBRE_NJUKO_SYNC==='1'?['njuko-sync']:[]), ...(clubs && !club && user?.role==='admin'?['clubs']:[])], user: safeUser(user) });
+      if (route === 'session' && method === 'GET') return json({ available: true, ...(club?{independent:true}:{}), configured: Boolean(club || configured), admin: Boolean(user), capabilities: ['state', 'applications', 'accounts', 'backups', 'audit', ...(env.GAUBRE_NJUKO_SYNC==='1'?['njuko-sync']:[]), ...(superAdmin?['clubs']:[])], user: safeUser(user) });
       if (route === 'public' && method === 'GET') {
         const document = await db.read();
         return json({ revision: document.revision, state: publicState(document.state) });
@@ -94,19 +112,20 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         const data = await readJson(request, 4096);
         const username = typeof data?.username === 'string' ? data.username.trim().toLowerCase().slice(0, 200) : '';
         const attemptKey = `account:${digest(username)}`;
-        await db.consumeRateLimit('login:global', 100, 15 * 60 * 1000);
-        await db.consumeLoginAttempt(attemptKey);
-        const candidate = configured && username === primary.username.toLowerCase() ? primary : await db.findUserByUsername(username);
+        const primaryLogin = configured && username === primary.username.toLowerCase();
+        const loginDb = primaryLogin && club ? await storage() : db;
+        await loginDb.consumeRateLimit('login:global', 100, 15 * 60 * 1000);
+        await loginDb.consumeLoginAttempt(attemptKey);
+        const candidate = primaryLogin ? primary : await db.findUserByUsername(username);
         const valid = await verifyPassword(data?.password, candidate?.passwordHash || (club ? undefined : primary.passwordHash));
         if (!candidate?.active || !valid) {
           if (!club && !configured && !candidate) throw new HttpError(503, 'Le compte organisateur doit être configuré sur le serveur.');
           throw new HttpError(401, 'Identifiant ou mot de passe incorrect.');
         }
-        await db.clearLoginAttempts(attemptKey);
-        await db.deleteSession(token);
-        return json({ ok: true }, 200, { 'Set-Cookie': cookie(await db.createSession(credentials(candidate), candidate.id), 43200) });
+        await loginDb.clearLoginAttempts(attemptKey);
+        await sessionDb.deleteSession(token);
+        return json({ ok: true }, 200, { 'Set-Cookie': cookie(await loginDb.createSession(credentials(candidate), candidate.id), 43200) });
       }
-      const url=new URL(request.url);
       const traceForCourse=course=>courseTrace(course,{allowLegacy:!club,env});
       if(route==='my-mission/position' && ['POST','DELETE'].includes(method)){
         const key=request.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
@@ -200,13 +219,30 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         await db.consumeRateLimit('feed:njuko:'+user.id,12,60000);
         return json(await readNjuko(feedConfiguration(env,scope,edition,vault?.read())));
       }
-      if (route==='clubs' && clubs && !club && user.role==='admin') {
-        if(method==='GET')return json({clubs:clubs.list()});
-        if(method==='POST')return json(clubs.invite((await readJson(request,1024))?.slug),201);
+      if (route==='clubs' && superAdmin) {
+        if(method==='GET'){
+          const main=await storage();
+          const entries=[clubSummary('',(await main.read()).state)];
+          for(const entry of clubs.list()){
+            if(!entry.managed){entries.push(entry);continue;}
+            try {
+              const record=clubs.resolveManaged(entry.slug);
+              entries.push(clubSummary(entry.slug,clubs.storage(record).read().state));
+            } catch (error) {
+              if(error.status!==503)throw error;
+              entries.push({...entry,unavailable:true});
+            }
+          }
+          return json({clubs:entries,invitations:Boolean(env.GAUBRE_CLUB_DOMAIN)});
+        }
+        if(method==='POST'){
+          const data=await readJson(request,4096);
+          return json(data?.name!==undefined ? clubs.createManaged(data) : clubs.invite(data?.slug),201);
+        }
       }
       if (route.startsWith('backups/') && user.role!=='admin') throw new HttpError(403,'Sauvegardes privées réservées aux administrateurs.');
       if (route === 'logout' && method === 'POST') {
-        await db.deleteSession(token);
+        await sessionDb.deleteSession(token);
         return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
       }
       if (route === 'state' && method === 'GET') return json(await db.read());
@@ -259,7 +295,7 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
           const existing = method === 'PUT' ? await db.findUser(data?.id) : null;
           if (method === 'PUT' && !existing) throw new HttpError(404, 'Compte nominatif introuvable.');
           const username = String(data?.username || '').trim().toLowerCase(), name = String(data?.name || '').trim();
-          if (!/^[a-z0-9@._+\-]{3,200}$/.test(username) || (!club && username === primary.username.toLowerCase())) throw new HttpError(422, 'Identifiant indisponible ou invalide.');
+          if (!/^[a-z0-9@._+\-]{3,200}$/.test(username) || (!hosted && username === primary.username.toLowerCase())) throw new HttpError(422, 'Identifiant indisponible ou invalide.');
           if (!name || name.length > 120 || !['admin', 'organizer'].includes(data.role) || typeof data.active !== 'boolean') throw new HttpError(422, 'Compte invalide.');
           if ((!existing || data.password) && !passwordValid(data.password)) throw new HttpError(422, 'Le mot de passe doit contenir entre 12 et 256 caractères.');
           if(club && existing?.id===user.id && (!data.active || data.role!=='admin'))throw new HttpError(422,'Un autre administrateur doit modifier votre rôle.');

@@ -1,3 +1,4 @@
+import { associationPath } from '../../lib/association.mjs';
 import { eventName } from '../../lib/event-name.mjs';
 import { editionPath } from '../../lib/edition-link.mjs';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
@@ -19,7 +20,7 @@ export function preferredEdition(state, requested, remembered, now = new Date())
 }
 
 const openEdition = e=>!e.registration || e.registration==='open';
-export function Header({ settings, admin = false, home = '/' }) {
+export function Header({ settings, admin = false, home = associationPath('/') }) {
   return <header className="portal-header">
     <div className="portal-width">
       <a className="portal-brand" href={home} aria-label="Kelpost, accueil">
@@ -30,7 +31,7 @@ export function Header({ settings, admin = false, home = '/' }) {
         <a href={home} aria-current={!admin ? 'page' : undefined}>
           <ActionIcon name="users"/> Espace bénévoles
         </a>
-        <a href="/?admin=1" aria-current={admin ? 'page' : undefined}>
+        <a href={associationPath('/?admin=1')} aria-current={admin ? 'page' : undefined}>
           Espace organisateurs <ActionIcon name="arrowUpRight"/>
         </a>
         <ThemeToggle/>
@@ -142,16 +143,17 @@ export function PrivateLinkForm({ offline = false }) {
   function openPrivateLink(event) {
     event.preventDefault();
     const value = new FormData(event.currentTarget).get('privateLink').trim();
-    let token;
+    let token, association;
     try {
       const url = new URL(value);
-      if (url.origin === location.origin) token = new URLSearchParams(url.hash.slice(1)).get('mission');
+      association = url.searchParams.get('association') || '';
+      if (url.origin === location.origin && (!association || /^[a-z][a-z0-9-]{1,39}[a-z0-9]$/.test(association))) token = new URLSearchParams(url.hash.slice(1)).get('mission');
     } catch { /* The same message below covers malformed and cross-association links. */ }
     if (!/^[a-f0-9]{64}$/.test(token || '')) {
       setError('Collez le lien privé complet transmis par l’organisation pour cet espace.');
       return;
     }
-    location.assign('/?access=1#mission=' + token);
+    location.assign(associationPath('/?access=1#mission=' + token, association));
   }
   return (
     <section className="portal-card mission-lookup">
@@ -206,7 +208,7 @@ export function PublicPortal({ repo }) {
     input.scrollIntoView?.({ block: 'center' });
   }
   return <>
-    <Header settings={state.settings} home={targeted && edition ? editionPath(edition) : '/'}/>
+    <Header settings={state.settings} home={targeted && edition ? editionPath(edition) : associationPath('/')}/>
     <main className="portal-width">
       <section className="public-hero">
         <div className="hero-copy">
@@ -257,7 +259,7 @@ export function Login({ repo }) {
       </section>
       <section className="portal-card organizer-login">
         <span className="team-label"><ActionIcon name="lock"/>Espace organisateurs</span>
-        <h2>Bon retour&nbsp;!</h2>
+        <h2>{repo.association ? eventName(repo.state.settings) : <>Bon retour&nbsp;!</>}</h2>
         <form id="portalLogin" onSubmit={submit}>
           <label htmlFor="loginUsername">Identifiant</label>
           <div className="portal-field">
@@ -275,7 +277,7 @@ export function Login({ repo }) {
           <p id="portalLoginError" role="alert">{error}</p>
           <button type="submit" className="portal-cta" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}<ActionIcon name="arrow"/></button>
         </form>
-        <a href="/"><ActionIcon name="back"/>Retour à l’espace bénévoles</a>
+        <a href={associationPath('/')}><ActionIcon name="back"/>Retour à l’espace bénévoles</a>
       </section>
     </main>
   </>;

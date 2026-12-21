@@ -25,6 +25,42 @@ import {planAssignments} from '../features/planning/model.mjs';
 import {applicationPayload,reviewState} from '../server/applications.mjs';
 import {writeBackupArchive,readBackupArchive} from '../server/backup-archive.mjs';
 
+test('Seul le super admin peut changer d’association et sa déconnexion vaut partout',async()=>{
+  const directory=mkdtempSync(join(tmpdir(),'trail-managed-'));
+  const password='test-super-admin-only',passwordHash=await hashPassword(password);
+  const env={GAUBRE_ADMIN_USERNAME:'super',GAUBRE_ADMIN_PASSWORD_HASH:passwordHash,GAUBRE_CLUB_DIRECTORY:directory};
+  const clubs=createClubs(env),main=createStorage(':memory:',seedState());
+  const api=createApi({env,clubs,storage:()=>main});
+  const marsi='?association=la-marsi';
+  const request=(path,cookie='',data)=>api(new Request('http://localhost/api/'+path,{
+    method:data?'POST':'GET',headers:{Origin:'http://localhost',Cookie:cookie,'Content-Type':'application/json'},
+    body:data?JSON.stringify(data):undefined}),path.split('?')[0]);
+  async function login(username,scope=''){
+    const reply=await request('login'+scope,'',{username,password});
+    assert.equal(reply.status,200);
+    return reply.headers.get('set-cookie').split(';')[0];
+  }
+  try{
+    const data={slug:'la-marsi',name:'La Marsi',event:'Été',season:'summer',date:'2027-06-06',site:'Parc',contact:'contact@example.test'};
+    clubs.createManaged(data);
+    const db=clubs.storage(clubs.resolveManaged(data.slug));
+    for(const storage of [main,db])storage.saveUser({id:'local',username:'local',name:'Local',passwordHash,role:'admin',active:true});
+    for(const scope of ['',marsi]){
+      const local=await login('local',scope);
+      assert.equal((await request('state'+scope,local)).status,200);
+      assert.equal((await request('state'+(scope?'':marsi),local)).status,401);
+      assert.equal((await request('clubs'+scope,local)).status,404);
+      assert.equal((await request('clubs'+scope,local,{...data,slug:'autre'})).status,404);
+      const root=await login('super',scope);
+      assert.equal((await request('state',root)).status,200);
+      assert.equal((await request('state'+marsi,root)).status,200);
+      assert.equal((await request('logout'+marsi,root,{})).status,200);
+      assert.equal((await request('state',root)).status,401);
+      assert.equal((await request('state'+marsi,root)).status,401);
+    }
+  }finally{main.close();clubs.close();rmSync(directory,{recursive:true,force:true});}
+});
+
 test('Deux associations ont des bases, comptes, candidatures et sessions séparés',async()=>{
   const directory=mkdtempSync(join(tmpdir(),'trail-clubs-'));
   const env={GAUBRE_APP_ORIGIN:'https://main.test',GAUBRE_CLUB_DOMAIN:'clubs.test',GAUBRE_CLUB_DIRECTORY:directory,NODE_ENV:'production'};

@@ -1,21 +1,89 @@
 import { eventName } from '../../lib/event-name.mjs';
 import { editionPath } from '../../lib/edition-link.mjs';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useRef,useState} from 'react';
+import { associationPath } from '../../lib/association.mjs';
+import Modal from '../../components/ui/Modal';
+import { useResource } from './useResource.mjs';
+import { HeaderButton, WorkActions } from './WorkList';
+import { formattedDate } from './overview/Primitives';
 
-export function Clubs({repo}) {
-  const [clubs,setClubs]=useState([]),[invitation,setInvitation]=useState(null),[error,setError]=useState('');
-  useEffect(()=>{repo.request('clubs').then(r=>setClubs(r.clubs)).catch(e=>setError(e.message));},[repo,invitation]);
-  async function invite(e){
-    e.preventDefault();setError('');
-    try{setInvitation(await repo.request('clubs','POST',{slug:new window.FormData(e.currentTarget).get('slug')}));}
-    catch(err){setError(err.message);}
+function slugFor(name) {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/[^a-z0-9]+/g,'-').slice(0,41).replace(/^-|-$/g,'');
+}
+
+export function Clubs({repo,headingActions,onNavigate}) {
+  const resource=useResource(repo,'clubs');
+  const [creating,setCreating]=useState(false),[busy,setBusy]=useState(false);
+  const [invitation,setInvitation]=useState(null),[notice,setNotice]=useState('');
+  const [slug,setSlug]=useState(null),[suggestion,setSuggestion]=useState('');
+  async function submit(event) {
+    event.preventDefault();
+    if(busy)return;
+    const data=Object.fromEntries(new window.FormData(event.currentTarget));
+    setBusy(true);resource.setError('');setNotice('');setInvitation(null);
+    try {
+      const result=await repo.request('clubs','POST',data);
+      if(result.url)setInvitation(result.url);
+      else {
+        setCreating(false);
+        setNotice(data.name+' a été créée. Sa première édition est en préparation.');
+      }
+      await resource.load();
+    } catch(error){resource.setError(error.message);}
+    finally{setBusy(false);}
   }
-  return <section className="dashboard-card"><h2>Inviter une association</h2>
-    <p>Le responsable créera son compte sur son propre domaine. Un nouveau lien remplace l’invitation en attente.</p>
-    <form className="org-form" onSubmit={invite}><label>Identifiant du club<input name="slug" required placeholder="marche-des-bois" minLength={3} maxLength={41}/></label><button className="primary-button">Générer le lien</button></form>
-    {invitation&&<label>Lien privé à usage unique, valable 7 jours<input readOnly value={invitation.url} onFocus={e=>e.target.select()}/></label>}
-    {error&&<p role="alert">{error}</p>}
-    <h3>Espaces</h3>{clubs.map(c=><p key={c.slug}><strong>{c.name || (c.expires>Date.now()?'En attente':'Expirée')}</strong> · {c.origin}</p>)}</section>;
+  return <section className="club-manager">
+    <WorkActions target={headingActions}><HeaderButton primary icon="plus" disabled={busy}
+      onClick={()=>{setSlug(null);setSuggestion('');resource.setError('');setCreating(true);}}>Créer une association</HeaderButton></WorkActions>
+    {notice&&<p role="status">{notice}</p>}
+    {!creating&&resource.error&&<p role="alert">{resource.error} <button onClick={resource.load}>Réessayer</button></p>}
+    {!resource.value&&!resource.error&&<p role="status">Chargement des associations…</p>}
+    <div className="club-cards">{resource.value?.clubs.map(club=>{
+      const active=club.slug===(repo.association||'');
+      return <article className="reference-data-card" key={club.slug}>
+        <header><h2>{club.name||club.slug}</h2>
+          <p>{club.editions ? club.editions.length+' édition'+(club.editions.length>1?'s':'') : club.unavailable?'Espace indisponible':club.name?'Espace indépendant':club.expires>Date.now()?'Invitation en attente':'Invitation expirée'}</p>
+          {active&&<span className="reference-chip mint">Association active</span>}
+        </header>
+        {club.editions ? <>
+          <ul>{club.editions.map(edition=><li key={edition.id}>
+            <a href={associationPath('/?admin=1&edition='+encodeURIComponent(edition.id),club.slug)}>
+              <strong>{edition.name}</strong><small>{formattedDate(edition.date)||'Date à préciser'}</small>
+            </a>
+          </li>)}</ul>
+          <div className="race-actions">
+            {active ? <button className="primary-button" onClick={()=>onNavigate('editions')}>Gérer les éditions</button> :
+              <><a className="primary-button" href={associationPath('/?admin=1',club.slug)}>Ouvrir l’association</a>
+              <a href={associationPath('/?admin=1&page=editions',club.slug)}>Gérer les éditions</a></>}
+          </div>
+        </> : club.origin&&<a href={club.origin}>{club.origin}</a>}
+      </article>;
+    })}</div>
+    {creating&&<Modal title="Créer une association" busy={busy} onClose={()=>setCreating(false)}>
+      <form className="org-form" onSubmit={submit}><fieldset disabled={busy}>
+        <label>Nom de l’association<input name="name" required maxLength={100} onChange={event=>setSuggestion(slugFor(event.target.value))}/></label>
+        <label>Identifiant dans les liens<input name="slug" required minLength={3} maxLength={41} value={slug??suggestion}
+          pattern="[a-z][a-z0-9\-]{1,39}[a-z0-9]" onChange={event=>setSlug(event.target.value)}/></label>
+        <label>Contact public<input name="contact" type="email" required maxLength={100}/></label>
+        <h3>Première édition</h3>
+        <div className="org-form-grid">
+          <label>Nom de l’édition<input name="event" required maxLength={100} placeholder="Été 2027"/></label>
+          <label>Saison<select name="season"><option value="summer">Été</option><option value="winter">Hiver</option></select></label>
+          <label>Date<input type="date" name="date" required/></label>
+          <label>Lieu<input name="site" required maxLength={100}/></label>
+        </div>
+        <p>Les candidatures restent fermées jusqu’à l’ouverture des inscriptions.</p>
+        {resource.error&&<p role="alert">{resource.error}</p>}
+        <button className="primary-button" type="submit">{busy?'Création…':'Créer l’association'}</button>
+      </fieldset></form>
+    </Modal>}
+    {resource.value?.invitations&&<details className="reference-data-card"><summary>Inviter une association sur son propre domaine</summary>
+      <p>Un nouveau lien remplace l’invitation en attente.</p>
+      <form className="org-form" onSubmit={submit}><label>Identifiant du club<input name="slug" required placeholder="marche-des-bois" minLength={3} maxLength={41}/></label><button disabled={busy}>Générer le lien</button></form>
+      {invitation&&<label>Lien privé à usage unique, valable 7 jours<input readOnly value={invitation} onFocus={e=>e.target.select()}/></label>}
+    </details>}
+  </section>;
 }
 
 export function ClubSettings({state,editionId,onSave,onNavigate}) {

@@ -1,3 +1,4 @@
+import { associationPath, editionKey } from './lib/association.mjs';
 import { createPortal } from 'react-dom';
 import React, { useState } from 'react';
 import { createMapViews, LivePanel } from './components/mapViews';
@@ -205,7 +206,7 @@ export async function initOrganization({
   let state = normalizeOrganization(repo.state),
     editionId =
       state.editions.find(
-        (e) => e.id === (params.get('edition') || localStorage.getItem('gaubretrail-edition')),
+        (e) => e.id === (params.get('edition') || localStorage.getItem(editionKey())),
       )?.id || state.editions[0].id;
   for (const key of ['equipment', 'providers'])
     for (const record of state[key] || []) delete record.editionId;
@@ -470,7 +471,7 @@ export async function initOrganization({
   byId('managerButton').textContent = repo.admin ? 'Administration' : 'Organisation';
   byId('managerButton').onclick = () => {
     if (repo.admin) open();
-    else location.href = '/?admin=1';
+    else location.href = associationPath('/?admin=1');
   };
   function navigationGroups() {
     const groups = [
@@ -561,7 +562,7 @@ export async function initOrganization({
   async function logout() {
     try {
       await repo.request('logout', 'POST');
-      location.href = '/?admin=1';
+      location.href = associationPath('/?admin=1');
     } catch (error) {
       status(error.message, true);
       renderShell();
@@ -587,7 +588,7 @@ export async function initOrganization({
     if (dialog.open) dialog.close();
     postNotice = null;
     editionId = id;
-    localStorage.setItem('gaubretrail-edition', id);
+    localStorage.setItem(editionKey(), id);
     applySeasonTheme(edition().season);
     resetFinder();
     hideMapDetail();
@@ -1639,7 +1640,7 @@ export async function initOrganization({
       try {
         const { token } = await repo.invitation(r.id, editionId);
         const url = new URL(location.href);
-        url.search = '';
+        url.search = new URL(associationPath('/'), location.origin).search;
         url.hash = 'message=' + token;
         setInvitation(url.href);
       } catch (e) {
@@ -3816,7 +3817,10 @@ export async function initOrganization({
     history.replaceState(null, '', location.pathname + location.search);
     personalMessages(token);
   }
-  if (repo.admin && !params.has('map')) open('dashboard');
+  if (repo.admin && !params.has('map')) {
+    const page = params.get('page');
+    open(page === 'editions' || (page === 'clubs' && repo.capabilities.includes('clubs')) ? page : 'dashboard');
+  }
   return {
     boardLines: () => boardLines,
     kilometers: () => kilometersToggle.checked ? badges : [],

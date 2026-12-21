@@ -1,3 +1,4 @@
+import { editionKey } from './lib/association.mjs';
 import { createElement } from 'react';
 import { createMapViews, MapNotice } from './components/mapViews';
 import { openRepository } from './repository.js';
@@ -27,8 +28,8 @@ export async function startPortal({ loadMap = () => import('./app.js') } = {}) {
   }
   if (repo.independent) document.body.dataset.independentClub = 'true';
   if (repo.requested) {
-    const editionId = preferredEdition(repo.state, params.get('edition'), localStorage.getItem('gaubretrail-edition'));
-    localStorage.setItem('gaubretrail-edition', editionId);
+    const editionId = preferredEdition(repo.state, params.get('edition'), localStorage.getItem(editionKey()));
+    localStorage.setItem(editionKey(), editionId);
     applySeasonTheme(repo.state.editions.find(e => e.id === editionId).season);
     applyBranding(repo.state.settings);
   }

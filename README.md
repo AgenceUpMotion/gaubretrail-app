@@ -22,6 +22,14 @@ npm run dev
 
 Accès public : `http://localhost:3000/`. Connexion organisateur : `http://localhost:3000/?admin=1`.
 
+### Gérer plusieurs associations
+
+Le compte principal configuré par `GAUBRE_ADMIN_USERNAME` et `GAUBRE_ADMIN_PASSWORD_HASH` dispose de l’accès **Super admin**. Ouvrez [Associations & événements](http://localhost:3000/?admin=1&page=clubs) ou choisissez **Changer d’association**. Vous pouvez créer un espace avec sa première édition, puis utiliser **Gérer les éditions** pour en ajouter ou en dupliquer. Les comptes nominatifs restent limités à leur association.
+
+Pour tester, `npm run setup:marsi` crée La Marsi et deux éditions en préparation sans toucher à Gaubre’Trail. Une nouvelle exécution conserve l’espace existant. Remplacez le contact fictif, les dates et le lieu avant toute ouverture des inscriptions.
+
+Sous SQLite, conservez et sauvegardez le dossier `clubs` à côté de la base principale. Il contient le registre et une base privée par association. Avec Supabase comme base principale, définissez `GAUBRE_CLUB_DIRECTORY` sur un volume privé persistant pour activer ces espaces SQLite. Les associations invitées sur des sous-domaines gardent leur accès indépendant.
+
 Le développement utilise la même API Node.js que la production. Une panne du serveur ne donne jamais accès à une administration locale de remplacement. Les anciennes données du navigateur ne sont pas effacées : exportez-les depuis l’ancienne version avant de les restaurer dans la nouvelle.
 
 ## Vérifier

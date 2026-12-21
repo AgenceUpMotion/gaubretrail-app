@@ -1,3 +1,4 @@
+import { associationPath } from '../../../lib/association.mjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { brandLogoUrl, eventBranding, syncThemeControls } from '../../../theme.js';
 import { eventName } from '../../../lib/event-name.mjs';
@@ -24,7 +25,8 @@ function Sidebar({ groups, repo, state, edition, pending, current, openGroup, on
   const name = eventName(state.settings);
   const userName = repo.user?.name || 'Mode local';
   const role = { admin: 'Administrateur', organizer: 'Organisateur', viewer: 'Lecture seule' }[repo.user?.role];
-  const subtitle = repo.remote ? role || 'Organisation' : 'Sur cet appareil';
+  const superAdmin = repo.capabilities?.includes('clubs');
+  const subtitle = superAdmin ? 'Super admin' : repo.remote ? role || 'Organisation' : 'Sur cet appareil';
   return <aside id={mobile ? undefined : 'overview-sidebar'} hidden={hidden} className={`kp-sidebar${mobile ? ' kp-mobile-side' : ' kp-desktop-side'}`}>
     <div className="kp-side-logo">
       <button type="button" className="kp-logo-link" onClick={() => onNavigate('dashboard')} aria-label={`Kelpost · ${OVERVIEW_LABEL}`}>
@@ -33,7 +35,7 @@ function Sidebar({ groups, repo, state, edition, pending, current, openGroup, on
       </button>
       {mobile && <Button className="kp-icon kp-sm kp-ghost" icon="x" aria-label="Fermer le menu" onClick={onClose}/>}
     </div>
-    <div className="kp-side-caption">KELPOST · ORGANISATION</div>
+    {superAdmin ? <button type="button" className="kp-side-caption kp-club-switch" onClick={()=>choose('clubs')}><Icon name="home" small/>Changer d’association<Icon name="chevron" small/></button> : <div className="kp-side-caption">KELPOST · ORGANISATION</div>}
     <label className="kp-event-switch">
       <IconTile icon="calendar" color="yellow"/>
       <span className="kp-grow"><b>{name}</b><small>{[edition.name, formattedDate(edition.date)].filter(Boolean).join(' · ')}</small></span>
@@ -91,7 +93,7 @@ function Sidebar({ groups, repo, state, edition, pending, current, openGroup, on
     </nav>
     <div className="kp-side-bottom">
       {sections.some(section=>section.id==='map')&&<button type="button" className="kp-nav-item kp-public-entry" data-nav="map" onClick={()=>choose('map')}><Icon name="map"/> Carte générale <Icon name="external" small/></button>}
-      <a className="kp-nav-item kp-public-entry" href="/"><Icon name="eye"/> Espace bénévole <Icon name="external" small/></a>
+      <a className="kp-nav-item kp-public-entry" href={associationPath('/')}><Icon name="eye"/> Espace bénévole <Icon name="external" small/></a>
       <div className="kp-profile">
         <span className="kp-avatar" aria-hidden="true">{initials(userName)}</span>
         <div className="kp-grow"><b>{userName}</b><div className="kp-small kp-muted">{subtitle}</div></div>
@@ -122,7 +124,7 @@ function Topbar({ edition, title, context, menuOpen, desktopCollapsed, onMenu, o
       <Button className="kp-sm kp-edition-btn" icon="calendar" onClick={() => onNavigate('editions')}>{edition.name}</Button>
       <Button className="kp-sm kp-map-shortcut" icon="map" onClick={()=>onNavigate('map')} aria-label="Ouvrir la carte générale" title="Carte générale">Carte</Button>
       <ThemeButton label="Basculer le thème"/>
-      <a className="kp-btn kp-sm kp-public-link" href="/" aria-label="Vue bénévole"><Icon name="eye" small/> Vue bénévole</a>
+      <a className="kp-btn kp-sm kp-public-link" href={associationPath('/')} aria-label="Vue bénévole"><Icon name="eye" small/> Vue bénévole</a>
     </div>
   </header>;
 }

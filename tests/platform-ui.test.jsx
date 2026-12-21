@@ -8,6 +8,33 @@ import {Passages} from '../features/race/Passages';
 import {seedState} from './helpers.mjs';
 import {Preparation} from '../features/race/Views';
 import {raceOperations,updateRaceOperations} from '../lib/race-state.mjs';
+import {Clubs} from '../features/organization/Club';
+
+test('Super admin · créer une association et ouvrir ses éditions',async()=>{
+  const clubs=[{slug:'',name:'Gaubre’Trail',editions:[{id:'one',name:'Hiver'}]}];
+  const repo={request:async(path,method,data)=>{
+    assert.equal(path,'clubs');
+    if(method==='POST'){
+      assert.equal(data.slug,'la-marsi');
+      clubs.push({...data,editions:[{id:'two',name:data.event}]});
+      return {slug:data.slug};
+    }
+    return {clubs:[...clubs]};
+  }};
+  const screen=render(<Clubs repo={repo}/>);
+  try{
+    await screen.findByText('Gaubre’Trail');
+    fireEvent.click(screen.getByText('Créer une association'));
+    for(const [label,value] of [['Nom de l’association','La Marsi'],['Contact public','contact@example.test'],
+      ['Nom de l’édition','Été 2027'],['Date','2027-06-06'],['Lieu','Parc']]){
+      fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    }
+    fireEvent.click(screen.getByText('Créer l’association'));
+    await screen.findByText('La Marsi');
+    assert.equal(screen.getByText('Ouvrir l’association').getAttribute('href'),'/?admin=1&association=la-marsi');
+    assert.equal(screen.getByText('Été 2027').closest('a').getAttribute('href'),'/?admin=1&edition=two&association=la-marsi');
+  }finally{cleanup();}
+});
 
 test('Échéancier · les colonnes enregistrent le démarrage puis la fin d’une tâche',async()=>{
   const initial=seedState(),editionId=initial.editions[0].id;
