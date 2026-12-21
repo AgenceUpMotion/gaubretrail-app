@@ -157,7 +157,7 @@
     .course-picker-profile span { display: none; }
     .course-picker-profile svg { width: 22px; height: 22px; }
   }
-  .map-stage .map-detail-panel:not([hidden]) { display: flex; flex-direction: column; top: auto; right: 8px; left: 8px; bottom: calc(82px + env(safe-area-inset-bottom)); width: auto; max-height: min(58dvh, calc(100% - 140px)); padding: 0; overflow: hidden; border: 1px solid var(--gt-line); border-radius: 20px; background: #fff; }
+  .map-stage .map-detail-panel:not([hidden]) { display: flex; flex-direction: column; top: auto; right: 8px; left: 8px; bottom: calc(82px + env(safe-area-inset-bottom)); width: auto; max-height: min(58dvh, calc(100% - 140px)); padding: 0; overflow: hidden; border: 1px solid var(--gt-line); border-radius: 20px; background: var(--gt-card); }
   .map-detail-content { display: block; min-height: 0; padding: 18px 16px 14px; overflow-y: auto; overscroll-behavior: contain; }
   .map-detail-panel h2 { font-size: 20px; }
   .map-detail-close { z-index: 2; }
@@ -166,6 +166,6 @@
   .map-detail-panel h3 { margin-top: 13px; }
   .map-detail-panel li { font-size: 13px; }
   .map-detail-status { margin: 10px 0; font-size: 11px; }
-  .map-detail-actions { display: grid; grid-template-columns: 1fr 1fr; flex: 0 0 auto; gap: 7px; margin: 0; padding: 10px 12px; border-top: 1px solid var(--gt-line); background: #fff; }
+  .map-detail-actions { display: grid; grid-template-columns: 1fr 1fr; flex: 0 0 auto; gap: 7px; margin: 0; padding: 10px 12px; border-top: 1px solid var(--gt-line); background: var(--gt-card); }
   .map-detail-actions button { min-height: 44px; padding: 8px; font-size: 11px; }
 }

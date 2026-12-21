@@ -103,13 +103,13 @@
       </div>
       <div id="mobileMapSearch" class="volunteer-finder">
         <button id="closeMapSearch" class="mobile-sheet-close" type="button" aria-label="Fermer la recherche">×</button>
-        <label for="publicVolunteerSearch">Rechercher un bénévole affecté</label>
-        <small>Consultez les affectations de cette édition.</small>
+        <label for="publicVolunteerSearch">Rechercher sur la carte</label>
+        <small>Bénévoles, postes, ravitaillements, photographes et propriétaires.</small>
         <div class="finder-search-field">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 5 5"></path></svg>
-          <input id="publicVolunteerSearch" type="search" autocomplete="off" placeholder="Prénom ou nom…">
+          <input id="publicVolunteerSearch" type="search" autocomplete="off" aria-controls="publicVolunteerResults" placeholder="Nom, lieu ou numéro de poste…">
         </div>
-        <div id="publicVolunteerResults" class="finder-results"></div>
+        <div id="publicVolunteerResults" class="finder-results" aria-live="polite"></div>
       </div>
       <div id="drawingToolbar" class="drawing-toolbar" hidden></div>
       <section id="flight" hidden aria-label="Survol 3D du tracé">
