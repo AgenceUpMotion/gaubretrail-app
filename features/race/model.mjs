@@ -1,3 +1,4 @@
+import { associationPath } from '../../lib/association.mjs';
 import {terrainRecords,terrainNames} from '../../lib/terrain-work.mjs';
 import { eventName } from '../../lib/event-name.mjs';
 import { timelinePlan } from './timeline.mjs';
@@ -21,7 +22,7 @@ export function operationalOverview(state, editionId) {
 }
 export async function fetchCourseTrace(course,fetcher=globalThis.fetch){
   const query=new URLSearchParams({editionId:course.editionId,courseId:course.id});
-  const response=await fetcher(`./api/course-trace?${query}`,{cache:'no-store'});
+  const response=await fetcher(associationPath(`./api/course-trace?${query}`),{cache:'no-store'});
   if(!response.ok)throw Error(`Trace indisponible pour ${course.name}.`);
   return response.json();
 }

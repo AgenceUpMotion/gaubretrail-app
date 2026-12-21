@@ -1,10 +1,11 @@
-const KEY='kelpost-volunteer-device-v1',SESSION='kelpost-volunteer-session-v1';
-export function volunteerSession(){
+export function volunteerSession(association=''){
+  const SESSION='kelpost-volunteer-session-v1'+(association?':'+association:'');
   const clear=()=>{try{sessionStorage.removeItem(SESSION);}catch{}};
   return {clear,token:()=>{try{const token=sessionStorage.getItem(SESSION);return /^[a-f0-9]{64}$/.test(token||'')?token:null;}catch{return null;}},
     save:token=>{try{sessionStorage.setItem(SESSION,token);}catch{}}};
 }
-export function volunteerDevice(){
+export function volunteerDevice(association=''){
+  const KEY='kelpost-volunteer-device-v1'+(association?':'+association:'');
   const clear=()=>{try{localStorage.removeItem(KEY);}catch{}};
   function read(){
     try{const item=JSON.parse(localStorage.getItem(KEY)||'null');

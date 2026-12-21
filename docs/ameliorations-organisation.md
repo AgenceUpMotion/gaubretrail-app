@@ -4,6 +4,10 @@ Le thème Kelpost utilise le noir `#151515`, le jaune `#FCFE47`, le rose, la men
 
 ## Données et candidatures
 
+Pour partager le portail d’une édition, sélectionnez-la dans le menu organisateur puis ouvrez **Paramètres → Mon événement**. Dans **Nom du lien bénévole**, saisissez par exemple `hiver-3` pour obtenir une adresse qui se termine par `/?edition=hiver-3`. Ouvrez les candidatures, enregistrez puis cliquez sur **Copier le lien bénévole**.
+
+Ce lien fixe l’édition de la candidature. Sur l’accueil général, le formulaire laisse le choix si plusieurs éditions sont ouvertes. Le lien d’origine par identifiant reste valide même si vous changez le nom personnalisé. Après un changement de nom, diffusez la nouvelle adresse et évitez de réutiliser l’ancienne pour une autre édition.
+
 - L’API et l’export publics présentent uniquement l’événement et ses éditions. Les choix historiques de publication restent dans les données existantes. L’accès aux statuts et aux missions utilise des liens privés individuels.
 - Le formulaire ne propose plus d’annuaire public. Le binôme se renseigne par son nom.
 - Les candidatures sont stockées séparément du document d’organisation. Une inscription publique ne change ni les contacts ni la révision du planning. Les réponses publiques ne révèlent pas si une adresse est déjà connue.

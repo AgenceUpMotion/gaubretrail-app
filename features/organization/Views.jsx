@@ -24,14 +24,40 @@ export function Accounts({ repo }) {
     catch (error) { resource.setError(error.message); } finally { setBusy(false); }
   }
   return <section aria-label="Comptes organisateurs"><div><button className="primary-button" onClick={() => setEditing({ role: 'organizer', active: true })}><ActionIcon name="plus"/>Nouvel utilisateur</button></div><Feedback resource={resource}/>
-    <section className="reference-data-card"><header><h2>Comptes nominatifs</h2><p>Chaque organisateur utilise son compte pour identifier ses changements dans le journal.</p></header><div className="reference-table-scroll"><table className="org-detail-table"><thead><tr><th>Utilisateur</th><th>Rôle</th><th>État</th><th>Action</th></tr></thead><tbody>{resource.value?.users.map(user => <tr key={user.id}><td data-label="Utilisateur"><div className="reference-person"><span className="reference-avatar" aria-hidden="true">{user.name.split(/\s+/).slice(0,2).map(part=>part[0]).join('')}</span><div><b>{user.name}</b><small>{user.username}</small></div></div></td><td data-label="Rôle">{user.role === 'admin' ? 'Administrateur' : 'Organisateur'}</td><td data-label="État"><span className={`reference-chip ${user.active?'mint':'yellow'}`}>{user.active ? 'Actif' : 'Désactivé'}</span></td><td data-label="Action">{user.id === 'primary' ? 'Compte de secours' : <button onClick={() => setEditing(user)}><ActionIcon name="edit"/>Modifier {user.name}</button>}</td></tr>)}</tbody></table></div></section>
+    <section className="reference-data-card"><header><h2>Comptes nominatifs</h2><p>Chaque organisateur utilise son compte pour identifier ses changements dans le journal.</p></header><div className="reference-table-scroll"><table className="org-detail-table"><thead><tr><th>Utilisateur</th><th>Rôle</th><th>État</th><th>Action</th></tr></thead><tbody>{resource.value?.users.map(user => <tr key={user.id}><td data-label="Utilisateur"><div className="reference-person"><span className="reference-avatar" aria-hidden="true">{user.name.split(/\s+/).slice(0,2).map(part=>part[0]).join('')}</span><div><b>{user.name}</b><small>{user.username}</small></div></div></td><td data-label="Rôle">{user.id === 'primary' && repo.capabilities?.includes('clubs') ? 'Super admin' : user.role === 'admin' ? 'Administrateur' : 'Organisateur'}</td><td data-label="État"><span className={`reference-chip ${user.active?'mint':'yellow'}`}>{user.active ? 'Actif' : 'Désactivé'}</span></td><td data-label="Action">{user.id === 'primary' ? 'Géré sur le serveur' : <button onClick={() => setEditing(user)}><ActionIcon name="edit"/>Modifier {user.name}</button>}</td></tr>)}</tbody></table></div></section>
     <div className="reference-split"><section className="reference-data-card"><header><h2>Administrateur</h2></header><p>Utilisateurs, paramètres, sauvegardes et données de son association.</p></section><section className="reference-data-card"><header><h2>Organisateur</h2></header><p>Préparation, données de l’événement et affectations de l’édition.</p></section></div>
-    {editing && <Modal title={editing.id ? 'Modifier le compte' : 'Créer un compte nominatif'} busy={busy} onClose={() => setEditing(null)}><form className="org-form" onSubmit={save}><fieldset disabled={busy}><label>Nom<input name="name" required maxLength={120} defaultValue={editing.name || ''}/></label><label>Identifiant<input name="username" required minLength={3} maxLength={200} defaultValue={editing.username || ''}/></label><label>Rôle<select name="role" defaultValue={editing.role}><option value="organizer">Organisateur</option><option value="admin">Administrateur</option></select></label><label className="org-check"><input type="checkbox" name="active" defaultChecked={editing.active}/>Compte actif</label><label>{editing.id ? 'Nouveau mot de passe (facultatif)' : 'Mot de passe'}<input name="password" type="password" minLength={12} maxLength={256} required={!editing.id} autoComplete="new-password"/></label></fieldset>{resource.error && <p role="alert">{resource.error}</p>}<p>Une modification ferme les sessions de ce compte.</p><button disabled={busy}>Enregistrer le compte</button></form></Modal>}
+    {editing && <Modal className="account-dialog" title={editing.id ? 'Modifier le compte' : 'Créer un compte nominatif'}
+      busy={busy} onClose={() => setEditing(null)}>
+      <form className="org-form" onSubmit={save}>
+        <fieldset disabled={busy}>
+          <label>Nom<input name="name" required maxLength={120} defaultValue={editing.name || ''}/></label>
+          <label>Identifiant<input name="username" required minLength={3} maxLength={200} defaultValue={editing.username || ''}/></label>
+          <label>Rôle
+            <select name="role" defaultValue={editing.role}>
+              <option value="organizer">Organisateur</option>
+              <option value="admin">Administrateur</option>
+            </select>
+          </label>
+          <div className="account-password">
+            <label>{editing.id ? 'Nouveau mot de passe (facultatif)' : 'Mot de passe'}
+              <input name="password" type="password" minLength={12} maxLength={256} required={!editing.id}
+                autoComplete="new-password" aria-describedby="account-password-hint"/>
+            </label>
+            <small id="account-password-hint">12 caractères minimum.</small>
+          </div>
+          <label className="org-check"><input type="checkbox" name="active" defaultChecked={editing.active}/>Compte actif</label>
+        </fieldset>
+        {resource.error && <p role="alert">{resource.error}</p>}
+        {editing.id && <p>Une modification ferme les sessions de ce compte.</p>}
+        <button className="primary-button" type="submit" disabled={busy}>Enregistrer le compte</button>
+      </form>
+    </Modal>}
   </section>;
 }
 
 export function Account({ repo }) {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  if (repo.capabilities?.includes('clubs')) return <p>Vous êtes super admin. Vous pouvez créer des associations et gérer leurs éditions. Le mot de passe de ce compte se configure sur le serveur.</p>;
   if (repo.user.id === 'primary') return <p>Vous utilisez le compte de secours. Créez un compte nominatif dans Utilisateurs pour disposer de votre propre mot de passe et identifier vos changements.</p>;
   async function submit(event) {
     event.preventDefault(); const data = new FormData(event.currentTarget); setError('');
@@ -47,7 +73,7 @@ export function Backups({ repo, state, onReload }) {
   const resource = useResource(repo, 'backups');
   const [selected, setSelected] = useState(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const [legacy, setLegacy] = useState(null);
-  useEffect(() => { try { setLegacy(readLocalBackup(localStorage)); } catch (error) { resource.setError(error.message); } }, []);
+  useEffect(() => { try { if (!repo.independent) setLegacy(readLocalBackup(localStorage)); } catch (error) { resource.setError(error.message); } }, []);
   const [retain, setRetain] = useState(false);
   const blocked = selected?.changes.some(item => item.reason);
   async function preview(backup, file) {

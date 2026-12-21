@@ -10,6 +10,7 @@
     "test": "tsx --tsconfig tests/tsconfig.json --test tests/*.test.mjs tests/*.test.jsx",
     "test:http": "node scripts/smoke-server.mjs",
     "setup": "node scripts/setup-server.mjs",
+    "setup:marsi": "node --env-file-if-exists=.env.local scripts/setup-marsi.mjs",
     "reset:password": "node scripts/reset-admin-password.mjs",
     "njuko:sync": "node --use-system-ca --env-file-if-exists=.env.local scripts/sync-njuko.mjs",
     "backup": "node --use-system-ca --env-file-if-exists=.env.local scripts/backup.mjs",

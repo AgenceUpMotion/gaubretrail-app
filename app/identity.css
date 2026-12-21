@@ -126,12 +126,15 @@ body.portal-view { background: var(--gt-canvas); color: var(--gt-ink); }
   color: var(--gt-ink);
 }
 .portal-card { box-shadow: 4px 4px 0 var(--gt-pink); }
-.edition-card-public { box-shadow: 4px 4px 0 var(--gt-mint); }
 .portal-card h2, .organizer-login h2, .organizer-story h1 { font-weight: var(--gt-title-weight); }
-.portal-field, .portal-field input, .portal-field select { background: var(--gt-paper); color: var(--gt-ink); }
+.portal-field, .portal-field input { background: var(--gt-paper); color: var(--gt-ink); }
 .portal-field input::placeholder { color: var(--gt-muted); }
 .mission-lookup form { display: grid; gap: 12px; }
 .mission-lookup .direction-button { justify-self: start; min-height: 44px; padding: 8px 14px; border: var(--gt-outline); color: var(--gt-ink); }
+@media (min-width: 701px) {
+  .public-hero + .mission-lookup form { grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; margin-top: 20px; }
+  .public-hero + .mission-lookup .portal-field { margin-top: 0; }
+}
 #privateLinkHelp { color: var(--gt-muted); font-size: .875rem; line-height: 1.5; }
 .mission-page { display: grid; gap: 16px; }
 .mission-back { color: var(--gt-ink); justify-self: start; }
@@ -173,7 +176,7 @@ body.portal-view { background: var(--gt-canvas); color: var(--gt-ink); }
 [data-theme='dark'] :is(.org-form, .dashboard-card, .portal-card, .trail-section) button:not(.primary-button,.theme-toggle,.maplibregl-ctrl button) { color: var(--gt-ink); background: var(--gt-soft); border-color: var(--gt-line); }
 [data-theme='dark'] #portal .club-setup button:not(.primary-button,.maplibregl-ctrl button) { color: var(--gt-ink); background: var(--gt-soft); border-color: var(--gt-line); }
 [data-theme='dark'] :is(.org-main,.race-view,.trail-section,.org-dialog) :is(table, thead, th, td) { background-color: var(--gt-paper); color: var(--gt-ink); border-color: var(--gt-line); }
-[data-theme='dark'] :is(.eyebrow, .edition-info, .dashboard-tip, .dashboard-task, .portal-footer, .race-feature-intro p) { color: var(--gt-muted) !important; }
+[data-theme='dark'] :is(.eyebrow, .dashboard-tip, .dashboard-task, .portal-footer, .race-feature-intro p) { color: var(--gt-muted) !important; }
 [data-theme='dark'] :is(.maplibregl-popup-content,.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale,.maplibregl-ctrl-group) { background: var(--gt-card) !important; color: var(--gt-ink) !important; border-color: var(--gt-line) !important; }
 [data-theme='dark'] .maplibregl-ctrl button .maplibregl-ctrl-icon { filter: invert(1); }
 [data-theme='dark'] :is(.map-stage,.mission-map-canvas) { background: var(--gt-canvas); }

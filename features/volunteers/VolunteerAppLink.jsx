@@ -1,3 +1,4 @@
+import { associationPath } from '../../lib/association.mjs';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import ActionIcon from '../../components/ui/ActionIcon';
 import {privateLinkQr,qrPath} from '../../lib/private-link-qr.mjs';
@@ -9,7 +10,7 @@ export default function VolunteerAppLink({repository,volunteer,edition,disabled=
   const input=useRef(null),active=useRef(true);
   useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
   const eligible=participates(volunteer,edition.id);
-  const link=access&&access.expires>Date.now()?new URL('/#mission='+access.token,window.location.origin).href:'';
+  const link=access&&access.expires>Date.now()?new URL(associationPath('/#mission='+access.token),window.location.origin).href:'';
   const qr=useMemo(()=>{
     if(!link)return null;
     try{const matrix=privateLinkQr(link);return {path:qrPath(matrix),size:matrix.length+8};}

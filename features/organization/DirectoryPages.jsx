@@ -106,7 +106,9 @@ export function EditionsPage({ state, editionId, api, headingActions }) {
         delete entry.endDate;
         return entry;
       };
-      next.editions.push({ ...structuredClone(record), id: newId, name: `${record.name} – copie`, date: '', registration: 'draft', year: Number(record.year || 0) + 1 });
+      const newEdition = { ...structuredClone(record), id: newId, name: `${record.name} – copie`, date: '', registration: 'draft', year: Number(record.year || 0) + 1 };
+      delete newEdition.publicSlug;
+      next.editions.push(newEdition);
       const courses = next.courses.filter(item => item.editionId === record.id).map(item => {
         const entry = copy(item);
         delete entry.participants;
