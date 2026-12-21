@@ -131,6 +131,77 @@ test('La carte en lecture seule ne propose pas de création au clic droit', asyn
   assert.equal(events.contextmenu, undefined);
 });
 
+test('Les filtres des postes se combinent avant le regroupement et le survol de la carte', async t => {
+  const { repo, app, features } = await setup(t, 'viewer');
+  const editionId = app.getEdition().id;
+  const shift = { editionId, date: '2027-03-06', start: '08:00', end: '10:00' };
+  repo.state.posts = ['complete', 'needs_people', 'empty', 'review'].map((id, i) => ({
+    ...shift, id, number: String(i + 1), name: id, required: i === 1 ? 2 : 1,
+    start: i === 3 ? '' : shift.start, lat: 46.9, lng: -1.02 + i / 1000,
+  }));
+  repo.state.volunteers = [{ id: 'alice', active: true }, { id: 'bob', active: true }];
+  repo.state.assignments = repo.state.volunteers.map(({ id }, index) => ({
+    ...shift, id, volunteerId: id, postId: repo.state.posts[index].id,
+  }));
+  await act(async () => app.refreshMap());
+  const all = document.getElementById('staffToggle');
+  const legend = within(document.getElementById('postStatusLegend'));
+  const box = name => legend.getByRole('checkbox', { name });
+  const statuses = () => features('gt-posts').map(f => f.properties.status);
+  const labels = ['Complet', 'À renforcer', 'À affecter', 'À vérifier'];
+  assert.ok(labels.every(name => box(name).checked));
+  assert.deepEqual(statuses(), ['complete', 'needs_people', 'empty', 'review']);
+  fireEvent.click(box('Complet'));
+  fireEvent.click(box('À vérifier'));
+  assert.deepEqual(statuses(), ['needs_people', 'empty']);
+  assert.deepEqual(app.flightStops().filter(s => s.label.startsWith('Poste ')).map(s => s.label), ['Poste 2', 'Poste 3']);
+  fireEvent.click(all);
+  assert.deepEqual(statuses(), []);
+  assert.ok(labels.every(name => !box(name).checked));
+  fireEvent.click(box('À vérifier'));
+  assert.equal(all.checked, true);
+  assert.deepEqual(statuses(), ['review']);
+  await act(async () => app.refreshMap());
+  assert.deepEqual(statuses(), ['review']);
+  await act(async () => app.showPost(repo.state.posts[1]));
+  assert.deepEqual(statuses(), ['needs_people', 'review']);
+  fireEvent.click(box('À renforcer'));
+  fireEvent.click(box('À vérifier'));
+  assert.equal(all.checked, false);
+  fireEvent.click(all);
+  assert.deepEqual(statuses(), ['complete', 'needs_people', 'empty', 'review']);
+});
+
+test('Les bornes calculées et importées se masquent sans toucher aux tracés ni aux autres points', async t => {
+  const { repo, app, features } = await setup(t);
+  const editionId = app.getEdition().id;
+  repo.state.mapElements = ['Repère kilométrique', 'Borne km', 'Parking'].map((kind, index) => ({
+    id: String(index), kind, editionId, lat: 46.91, lng: -1.02,
+  }));
+  await act(async () => app.refreshMap());
+  const toggle = document.getElementById('kilometersToggle');
+  const points = () => features('gt-points').map(f => f.properties.kind);
+  const lines = app.boardLines();
+  const badges = app.kilometers();
+  assert.ok(toggle.checked && badges.length);
+  fireEvent.click(toggle);
+  assert.deepEqual(app.kilometers(), []);
+  assert.deepEqual(points(), ['Parking']);
+  assert.equal(app.boardLines(), lines);
+  assert.equal(features('org-course-summer-42-markers').length, 2);
+  fireEvent.click(document.getElementById('mapPointsToggle'));
+  assert.deepEqual(points(), []);
+  fireEvent.click(toggle);
+  assert.deepEqual(points(), ['Repère kilométrique', 'Borne km']);
+  assert.equal(app.kilometers(), badges);
+  fireEvent.click(toggle);
+  await act(async () => fireEvent.change(document.getElementById('editionSelect'), { target: { value: 'winter-2026' } }));
+  assert.deepEqual(app.kilometers(), []);
+  fireEvent.click(toggle);
+  assert.ok(app.kilometers().length);
+  assert.ok(app.kilometers().every(b => b.properties.courseId.startsWith('winter-')));
+});
+
 test('La fiche de poste garde les saisies lors du placement et enregistre le matériel et les horaires de nuit', async t => {
   const { repo, events, app } = await setup(t);
   repo.state.equipmentTypes.push({ id: 'walkie', name: 'Radio de piste', equipmentGroup: 'Commissaire', availableQuantity: 4 });

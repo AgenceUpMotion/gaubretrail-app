@@ -48,14 +48,15 @@
           <button data-route="17" class="route"><i class="dot blue"></i><span><strong>17 km</strong><small>Trail court</small></span></button>
           <button data-route="8" class="route"><i class="dot green"></i><span><strong>8 km</strong><small>Découverte</small></span></button>
         </div>
-        <small class="route-note">Sélectionnez un ou plusieurs parcours. Un repère est affiché à chaque kilomètre.</small>
+        <small class="route-note">Sélectionnez un ou plusieurs parcours.</small>
       </section>
 
       <section class="panel-section options">
         <div class="section-title"><strong>Filtres de la carte</strong></div>
         <div class="toggles">
-          <label><span>Bénévoles</span><input id="staffToggle" type="checkbox" checked></label>
-          <div id="postStatusLegend" class="post-status-legend" aria-label="États des postes"></div>
+          <label><span>Postes bénévoles</span><input id="staffToggle" type="checkbox" aria-controls="postStatusLegend" checked></label>
+          <div id="postStatusLegend" class="post-status-legend" role="group" aria-label="États des postes"></div>
+          <label><span><img src="/assets/kelpost-map/kilometre.svg" alt="">Bornes kilométriques</span><input id="kilometersToggle" type="checkbox" checked></label>
           <label id="ownersToggleControl"><span>Propriétaires</span><input id="ownersToggle" type="checkbox" checked></label>
           <label id="parcelCoursesControl" hidden><span>Parcelles liées aux parcours de l’édition uniquement</span><input id="parcelCoursesToggle" type="checkbox"></label>
           <label><span><img src="/assets/kelpost-map/ravito.svg" alt="">Ravitaillements</span><input id="aidToggle" type="checkbox" checked></label>

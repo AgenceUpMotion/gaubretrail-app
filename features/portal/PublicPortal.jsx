@@ -88,16 +88,68 @@ export function Join({ repo, editionId, onClose }) {
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
-  return <Modal className="join-dialog" title={sent ? 'Votre demande a bien été reçue' : 'Devenir bénévole'} busy={busy} onClose={onClose}>{sent ? <div className="join-success"><p>Merci ! L’organisation examinera votre candidature avant de confirmer votre participation et vos missions.</p><p>Si une demande est déjà en attente avec cette adresse pour cette édition, elle reste inchangée. Pour la corriger, contactez {repo.state.settings?.association?.contact ? <a href={`mailto:${repo.state.settings.association.contact}`}>l’organisation</a> : <strong>l’organisation</strong>}.</p><button className="primary-button" onClick={onClose}>Terminer</button></div> : <form id="joinForm" className="org-form" onSubmit={submit}><p>Quelques informations pour préparer votre participation. Les champs marqués * sont obligatoires.</p><fieldset disabled={busy}><div className="org-form-grid">{[['firstName', 'Prénom', 'text', 'given-name'], ['lastName', 'Nom', 'text', 'family-name'], ['email', 'Email', 'email', 'email'], ['phone', 'Téléphone', 'tel', 'tel']].map(([key, name, type, autocomplete]) => <label key={key}>{name}{key !== 'phone' && ' *'}<input name={key} type={type} required={key !== 'phone'} maxLength={key === 'email' ? 200 : key==='phone'?50:100} autoComplete={autocomplete} value={draft[key]} onChange={e => update(key, e.target.value)}/></label>)}</div>
-      <label>Édition<select name="editionId" value={draft.editionId} onChange={e => setDraft(previous => ({ ...previous, editionId: e.target.value, preferredMissionTypes: [], availabilitySlots: [] }))}>{repo.state.editions.filter(openEdition).map(e => <option value={e.id} key={e.id}>{e.name}</option>)}</select></label>
-      <AvailabilityEditor date={repo.state.editions.find(e => e.id === draft.editionId)?.date || ''} value={draft.availabilitySlots} onChange={slots => update('availabilitySlots', slots)}/>
-      <label>Précisions sur vos disponibilités<textarea name="availability" maxLength={2000} value={draft.availability} onChange={e => update('availability', e.target.value)}/></label>
-      <fieldset className="join-missions"><legend>Types de mission qui vous intéressent</legend><div className="join-mission-options">{types.map(type => <label key={type}><input type="checkbox" disabled={draft.preferredMissionTypes.length>=8&&!draft.preferredMissionTypes.includes(type)} checked={draft.preferredMissionTypes.includes(type)} onChange={e => update('preferredMissionTypes', e.target.checked ? [...draft.preferredMissionTypes, type] : draft.preferredMissionTypes.filter(t => t !== type))}/><span>{type}</span></label>)}</div>{!types.length && <p>Les types de mission seront prochainement renseignés pour cette édition.</p>}</fieldset>
-      <label>Autre envie de mission<input maxLength={500} value={draft.preference} onChange={e => update('preference', e.target.value)}/></label><label>Avec un copain ? Son nom et prénom<input name="friendName" maxLength={200} value={draft.friendName} onChange={e => update('friendName', e.target.value)}/></label><p className="form-note">L’équipe rapprochera vos demandes sans publier l’annuaire des bénévoles.</p><label>Un message pour l’équipe<textarea name="notes" maxLength={2000} value={draft.notes} onChange={e => update('notes', e.target.value)}/></label>
-      <label className="honeypot" aria-hidden="true">Site web<input name="website" tabIndex={-1} autoComplete="off" value={draft.website} onChange={e => update('website', e.target.value)}/></label>
-      {repo.state.settings?.association && <p className="form-note">Votre demande est destinée à l’équipe de {repo.state.settings.association.name}. Pour la modifier, la retirer ou demander sa suppression, écrivez à <a href={'mailto:'+repo.state.settings.association.contact}>{repo.state.settings.association.contact}</a>.</p>}
-      <label className="consent"><input name="consent" type="checkbox" required checked={draft.consent} onChange={e => update('consent', e.target.checked)}/>J’accepte que l’organisation utilise ces informations pour préparer ma participation et me contacter. Mes coordonnées et messages resteront privés.</label>
-    </fieldset>{error && <p role="alert" id="joinError">{error}</p>}<div className="org-form-actions"><button type="button" id="joinCancel" disabled={busy} onClick={onClose}>Annuler</button><button className="primary-button" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer ma candidature'}</button></div></form>}</Modal>;
+  return <Modal className="join-dialog" title={sent ? 'Votre demande a bien été reçue' : 'Devenir bénévole'} busy={busy} onClose={onClose}>
+    {sent ? <div className="join-success">
+      <p>Merci ! L’organisation examinera votre candidature avant de confirmer votre participation et vos missions.</p>
+      <p>Si une demande est déjà en attente avec cette adresse pour cette édition, elle reste inchangée. Pour la corriger, contactez {repo.state.settings?.association?.contact ? <a href={`mailto:${repo.state.settings.association.contact}`}>l’organisation</a> : <strong>l’organisation</strong>}.</p>
+      <button className="primary-button" onClick={onClose}>Terminer</button>
+    </div> :
+      <form id="joinForm" className="org-form" onSubmit={submit}>
+        <div className="join-body">
+          <fieldset className="join-fields" disabled={busy}>
+            <p className="join-intro">Les champs marqués * sont obligatoires.</p>
+            <section className="join-section" aria-labelledby="joinIdentity">
+              <h3 id="joinIdentity">Vos coordonnées</h3>
+              <div className="join-identity">
+                {[['firstName', 'Prénom', 'text', 'given-name'], ['lastName', 'Nom', 'text', 'family-name'], ['email', 'Email', 'email', 'email'], ['phone', 'Téléphone', 'tel', 'tel']].map(([key, name, type, autocomplete]) =>
+                  <label key={key} className={'join-field join-field-'+key}>{name}{key !== 'phone' && ' *'}
+                    <input name={key} type={type} required={key !== 'phone'} maxLength={key === 'email' ? 200 : key==='phone'?50:100} autoComplete={autocomplete} value={draft[key]} onChange={e => update(key, e.target.value)}/>
+                  </label>)}
+              </div>
+            </section>
+            <section className="join-section" aria-labelledby="joinAvailability">
+              <h3 id="joinAvailability">Votre participation</h3>
+              <label className="join-field">Édition
+                <select name="editionId" value={draft.editionId} onChange={e => setDraft(previous => ({ ...previous, editionId: e.target.value, preferredMissionTypes: [], availabilitySlots: [] }))}>
+                  {repo.state.editions.filter(openEdition).map(e => <option value={e.id} key={e.id}>{e.name}</option>)}
+                </select>
+              </label>
+              <AvailabilityEditor compact date={edition?.date || ''} value={draft.availabilitySlots} onChange={slots => update('availabilitySlots', slots)}
+                description="Indiquez vos horaires si vous les connaissez. Sinon, l’équipe vous proposera un créneau."/>
+              <label className="join-field">Précisions sur vos disponibilités
+                <textarea name="availability" rows={2} placeholder="Ex. disponible toute la journée" maxLength={2000} value={draft.availability} onChange={e => update('availability', e.target.value)}/>
+              </label>
+            </section>
+            <section className="join-section" aria-labelledby="joinPreferences">
+              <h3 id="joinPreferences">Vos préférences <span>Facultatif</span></h3>
+              <fieldset className="join-missions"><legend>Types de mission qui vous intéressent</legend>
+                <div className="join-mission-options">
+                  {types.map(type => <label key={type}>
+                    <input type="checkbox" disabled={draft.preferredMissionTypes.length>=8&&!draft.preferredMissionTypes.includes(type)} checked={draft.preferredMissionTypes.includes(type)} onChange={e => update('preferredMissionTypes', e.target.checked ? [...draft.preferredMissionTypes, type] : draft.preferredMissionTypes.filter(t => t !== type))}/>
+                    <span>{type}</span>
+                  </label>)}
+                </div>
+                {!types.length && <p>Les types de mission seront prochainement renseignés pour cette édition.</p>}
+              </fieldset>
+              <label className="join-field">Autre envie de mission<input maxLength={500} value={draft.preference} onChange={e => update('preference', e.target.value)}/></label>
+              <label className="join-field">Avec un copain ? Son nom et prénom<input name="friendName" maxLength={200} value={draft.friendName} onChange={e => update('friendName', e.target.value)}/></label>
+              <p className="form-note">L’équipe rapprochera vos demandes sans publier l’annuaire des bénévoles.</p>
+              <label className="join-field">Un message pour l’équipe<textarea name="notes" rows={3} maxLength={2000} value={draft.notes} onChange={e => update('notes', e.target.value)}/></label>
+            </section>
+            <label className="honeypot" aria-hidden="true">Site web<input name="website" tabIndex={-1} autoComplete="off" value={draft.website} onChange={e => update('website', e.target.value)}/></label>
+            <section className="join-section join-confirmation" aria-labelledby="joinConsent">
+              <h3 id="joinConsent">Votre accord</h3>
+              <label className="consent"><input name="consent" type="checkbox" required checked={draft.consent} onChange={e => update('consent', e.target.checked)}/><span>J’accepte que l’organisation utilise ces informations pour préparer ma participation et me contacter. Mes coordonnées et messages resteront privés. *</span></label>
+              {repo.state.settings?.association && <p className="form-note">Votre demande est destinée à l’équipe de {repo.state.settings.association.name}. Pour la modifier, la retirer ou demander sa suppression, écrivez à <a href={'mailto:'+repo.state.settings.association.contact}>{repo.state.settings.association.contact}</a>.</p>}
+            </section>
+          </fieldset>
+        </div>
+        <footer className="join-footer">
+          {error && <p role="alert" id="joinError">{error}</p>}
+          <div className="org-form-actions"><button type="button" id="joinCancel" disabled={busy} onClick={onClose}>Annuler</button><button type="submit" className="primary-button" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer ma candidature'}</button></div>
+        </footer>
+      </form>}
+  </Modal>;
 }
 
 export function PrivateLinkForm({ offline = false }) {

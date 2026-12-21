@@ -68,10 +68,11 @@ import {
 import { applyBranding, applySeasonTheme } from './theme.js';
 import {
   ensureOperationalLayers,
+  isKilometerPoint,
   operationalFeatureCollections,
   setOperationalData,
 } from './map/operational-layers.js';
-import { POST_STATUS, postMarkerUrl } from './map/post-markers.mjs';
+import { POST_STATUS, postMarkerUrl, postStatus } from './map/post-markers.mjs';
 import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from './map/live-markers.jsx';
 const byId = (id) => document.getElementById(id);
 const download = (name, data, type = 'application/json') => {
@@ -186,15 +187,20 @@ export async function initOrganization({
     forms = await fetchJsonRequired('./data/forms.json', 'configuration des formulaires');
   const views = createMapViews(),
     paint = views.render;
+  const staffToggle = byId('staffToggle');
+  const kilometersToggle = byId('kilometersToggle');
+  const legend = byId('postStatusLegend');
   paint(
-    byId('postStatusLegend'),
+    legend,
     Object.entries(POST_STATUS).map(([status, { label }]) => (
-      <span key={status}>
+      <label key={status}>
+        <input type="checkbox" value={status} defaultChecked={staffToggle.checked} />
         <img src={postMarkerUrl(status)} alt="" />
         {label}
-      </span>
+      </label>
     )),
   );
+  const statusFilters = Object.fromEntries([...legend.querySelectorAll('input')].map(input => [input.value, input]));
   const params = new URLSearchParams(location.search);
   let state = normalizeOrganization(repo.state),
     editionId =
@@ -371,13 +377,14 @@ export async function initOrganization({
       ) : null,
     );
   };
-  async function commit(next, { savedPostId, showLayer } = {}) {
+  async function commit(next, { savedPostId, showLayer, createdPost } = {}) {
     if (busy) throw Error('Enregistrement en cours.');
     busy = true;
     try {
       await repo.save(next);
       state = normalizeOrganization(repo.state);
       if (showLayer) byId(showLayer).checked = true;
+      if (createdPost) enablePostStatus(createdPost);
       const message = repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.';
       const inline = tab === 'posts' && savedPostId && byId('post-assignments-' + savedPostId)?.open;
       status(inline ? '' : message);
@@ -1811,9 +1818,7 @@ export async function initOrganization({
     courseSheetView?.unmount();
     courseSheetView = null;
     const editing = { key, record: structuredClone(record), editionId };
-    const showLayer = root.hidden && !record.id
-      ? { posts: 'staffToggle', mapElements: 'mapPointsToggle' }[key]
-      : undefined;
+    const createdOnMap = root.hidden && !record.id;
     const selection = key === 'parcels' && parcelMode;
     const r = {
       active: true,
@@ -2017,7 +2022,13 @@ export async function initOrganization({
               (post) => post.editionId === next.id && (!post.date || post.date === previousDate),
             ))
               post.date = next.date;
-        }, { savedPostId: key === 'assignments' ? next.postId : undefined, showLayer });
+        }, {
+          savedPostId: key === 'assignments' ? next.postId : undefined,
+          createdPost: createdOnMap && key === 'posts' ? next : undefined,
+          showLayer: createdOnMap && key === 'mapElements'
+            ? isKilometerPoint(next) ? 'kilometersToggle' : 'mapPointsToggle'
+            : undefined,
+        });
         if (form.isConnected) dialog.close();
         if (selection && selection === parcelMode && form.isConnected) {
           selection.ownerId = next.ownerId;
@@ -2147,7 +2158,7 @@ export async function initOrganization({
     }
     if (restoreFocus) {
       const compact = window.matchMedia('(max-width: 800px)').matches;
-      byId(compact ? 'mobileSearch' : 'publicVolunteerSearch')?.focus();
+      byId(compact ? 'mobileSearch' : 'publicVolunteerSearch')?.focus({ preventScroll: true });
     }
   }
   function mapBounds(points) {
@@ -2389,15 +2400,20 @@ export async function initOrganization({
   }
   function showPoint(p, key, zoom = 15.2, mission) {
     if (!coordinates(p)) return;
+    if (key === 'posts' && enablePostStatus(p)) refreshFilters();
     const compact = window.matchMedia('(max-width: 800px)').matches;
     map.stop();
     map.resize();
     openMapDetail(p, key, mission);
+    // The mobile sheet and dock cover the bottom of the map. Aim above both.
+    const offset = compact
+      ? [0, Math.round((mapDetail.offsetTop - map.getContainer().clientHeight) / 2)]
+      : [-170, 0];
     map.easeTo({
       center: [p.lng, p.lat],
       zoom,
       pitch: compact ? 16 : 22,
-      offset: compact ? [0, -90] : [-170, 0],
+      offset,
       duration: 850,
     });
   }
@@ -3016,6 +3032,67 @@ export async function initOrganization({
       }),
     });
   }
+  function enablePostStatus(record) {
+    const input = statusFilters[postStatus(record, coverage(state, record))];
+    if (staffToggle.checked && input.checked) return false;
+    staffToggle.checked = true;
+    input.checked = true;
+    return true;
+  }
+  function refreshFilters(event) {
+    if (event?.target === staffToggle) {
+      for (const input of Object.values(statusFilters)) input.checked = staffToggle.checked;
+    } else if (event?.currentTarget === legend) {
+      staffToggle.checked = Object.values(statusFilters).some(input => input.checked);
+    }
+    renderOperationalData();
+    if (event?.target === kilometersToggle) map.triggerRepaint?.();
+    else document.dispatchEvent(new window.Event('trail-courses'));
+  }
+  function renderOperationalData() {
+    const visiblePosts = toggleEnabled('staffToggle')
+      ? rows('posts')
+          .filter((record) => coordinates(record) && (repo.admin || record.publicVisible !== false))
+          .map(record => ({ record, ...coverage(state, record) }))
+          .filter(post => statusFilters[postStatus(post.record, post)].checked)
+      : [];
+    const visibleAidStations = toggleEnabled('aidToggle')
+      ? rows('aidStations').filter((p) => coordinates(p) && (repo.admin || p.visible !== false))
+      : [];
+    const visiblePhotographers = toggleEnabled('photographersToggle')
+      ? rows('providers')
+          .filter(p => isPhotographer(p, ref('providerTypes', p.typeId)) && photographerActive(p, editionId))
+          .map(record => ({ record, points: photographerPoints(record, editionId) }))
+      : [];
+    const showPoints = toggleEnabled('mapPointsToggle');
+    const visiblePoints = rows('mapElements').filter(point =>
+      coordinates(point) && (repo.admin || point.visible !== false) &&
+      (isKilometerPoint(point) ? kilometersToggle.checked : showPoints),
+    );
+    flightStops = [
+      ...visiblePosts.map(({ record }) => ({
+        lng: record.lng,
+        lat: record.lat,
+        courseIds: record.courseIds,
+        label: 'Poste ' + (record.number || record.name),
+      })),
+      ...visibleAidStations.map((p) => ({
+        lng: p.lng,
+        lat: p.lat,
+        courseIds: p.courseIds,
+        label: 'Ravito ' + (p.number || p.name),
+      })),
+    ];
+    setOperationalData(
+      map,
+      operationalFeatureCollections({
+        posts: visiblePosts,
+        aidStations: visibleAidStations,
+        photographers: visiblePhotographers,
+        points: visiblePoints,
+      }),
+    );
+  }
   async function renderMap() {
     const generation = ++mapGeneration;
     for (const id of routeLayers) {
@@ -3075,45 +3152,7 @@ export async function initOrganization({
       select('gt-point-areas-fill', 'mapElements');
       select('gt-point-areas-outline', 'mapElements');
     }
-    const visiblePosts = toggleEnabled('staffToggle')
-      ? rows('posts')
-          .filter((record) => coordinates(record) && (repo.admin || record.publicVisible !== false))
-          .map((record) => ({ record, ...coverage(state, record) }))
-      : [];
-    const visibleAidStations = toggleEnabled('aidToggle')
-      ? rows('aidStations').filter((p) => coordinates(p) && (repo.admin || p.visible !== false))
-      : [];
-    const visiblePhotographers = toggleEnabled('photographersToggle')
-      ? rows('providers')
-          .filter(p => isPhotographer(p, ref('providerTypes', p.typeId)) && photographerActive(p, editionId))
-          .map(record => ({ record, points: photographerPoints(record, editionId) }))
-      : [];
-    const visiblePoints = toggleEnabled('mapPointsToggle')
-      ? rows('mapElements').filter((p) => coordinates(p) && (repo.admin || p.visible !== false))
-      : [];
-    flightStops = [
-      ...visiblePosts.map(({ record }) => ({
-        lng: record.lng,
-        lat: record.lat,
-        courseIds: record.courseIds,
-        label: 'Poste ' + (record.number || record.name),
-      })),
-      ...visibleAidStations.map((p) => ({
-        lng: p.lng,
-        lat: p.lat,
-        courseIds: p.courseIds,
-        label: 'Ravito ' + (p.number || p.name),
-      })),
-    ];
-    setOperationalData(
-      map,
-      operationalFeatureCollections({
-        posts: visiblePosts,
-        aidStations: visibleAidStations,
-        photographers: visiblePhotographers,
-        points: visiblePoints,
-      }),
-    );
+    renderOperationalData();
     source('org-equipment', {
       type: 'FeatureCollection',
       features: repo.admin
@@ -3440,7 +3479,7 @@ export async function initOrganization({
       selectedOwnerId = item.id;
       byId('parcelCoursesToggle').checked = false;
     }
-    if (!toggle.checked) {
+    if (key !== 'posts' && !toggle.checked) {
       toggle.checked = true;
       renderMap();
     } else if (key === 'owners') renderParcelData();
@@ -3767,9 +3806,10 @@ export async function initOrganization({
   };
   updateEditionOptions();
   byId('editionSelect').onchange = (e) => selectEdition(e.target.value);
-  const layerToggles = ['staffToggle', 'ownersToggle', 'parcelCoursesToggle', 'aidToggle', 'photographersToggle', 'mapPointsToggle'];
-  for (const id of layerToggles)
-    byId(id)?.addEventListener('change', renderMap);
+  const layerToggles = [staffToggle, legend, kilometersToggle, byId('aidToggle'), byId('photographersToggle'), byId('mapPointsToggle')];
+  for (const control of layerToggles) control.addEventListener('change', refreshFilters);
+  const parcelToggles = [byId('ownersToggle'), byId('parcelCoursesToggle')];
+  for (const control of parcelToggles) control.addEventListener('change', renderParcelData);
   selectEdition(editionId, false);
   const token = personalToken || new URLSearchParams(location.hash.slice(1)).get('message');
   if (token) {
@@ -3779,7 +3819,7 @@ export async function initOrganization({
   if (repo.admin && !params.has('map')) open('dashboard');
   return {
     boardLines: () => boardLines,
-    kilometers: () => badges,
+    kilometers: () => kilometersToggle.checked ? badges : [],
     starts: () => starts,
     flightStops: () => flightStops,
     courseSegments: async (id) => traceSegments(await getTrace(ref('courses', id))),
@@ -3800,8 +3840,8 @@ export async function initOrganization({
       document.removeEventListener('keydown', dismissCreationMenu);
       if (parcelMode) endParcelSelection();
       terrain?.dispose();
-      for (const id of layerToggles)
-        byId(id)?.removeEventListener('change', renderMap);
+      for (const control of layerToggles) control.removeEventListener('change', refreshFilters);
+      for (const control of parcelToggles) control.removeEventListener('change', renderParcelData);
       for (const id of ['managerButton', 'editionSelect', 'publicVolunteerSearch']) {
         const control = byId(id);
         if (control) control.onclick = control.onchange = control.oninput = control.onkeydown = null;

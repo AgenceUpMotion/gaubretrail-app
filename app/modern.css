@@ -545,7 +545,11 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
     height: calc(62px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) 10px 0;
   }
-  .workspace { height: calc(100dvh - 62px - env(safe-area-inset-top)); }
+  .workspace {
+    position: relative;
+    height: calc(100dvh - 62px - env(safe-area-inset-top));
+    overflow: clip;
+  }
   .topbar-brand img { width: 96px; }
   .topbar-action {
     min-width: 44px;
@@ -1007,16 +1011,36 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
   .panel-section { margin: 0 12px 10px; }
   .panel .route { min-height: 54px; }
   .panel .toggles label { min-height: 44px; font-size: 14px; }
-  .map-stage .volunteer-finder { position: absolute; z-index: 15; top: auto; right: 0; bottom: 0; left: 0; display: none; width: 100%; max-height: min(62dvh, 560px); overflow-y: auto; padding: 22px 18px max(24px, env(safe-area-inset-bottom)); border: 0; border-radius: 23px 23px 0 0; background: var(--gt-card); box-shadow: 0 -16px 45px rgba(24, 24, 24, .26); box-sizing: border-box; }
-  .map-stage .volunteer-finder.is-open { display: block; }
-  .volunteer-finder label { padding-right: 44px; font-size: 16px; }
-  .volunteer-finder > small { padding-right: 44px; font-size: 13px; }
-  .volunteer-finder .finder-results { max-height: min(40dvh, 320px); }
+  .map-stage .volunteer-finder {
+    z-index: 15;
+    inset: 8px 8px auto;
+    display: none;
+    flex-direction: column;
+    width: auto;
+    max-height: min(560px, 100% - 16px, var(--search-height, 100%) - 8px);
+    padding: 14px;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+  }
+  .map-stage .volunteer-finder.is-open { display: flex; }
+  .volunteer-finder label { padding-right: 48px; font-size: 16px; }
+  .volunteer-finder > small { padding-right: 48px; font-size: 12px; }
+  .volunteer-finder .finder-search-field { flex: none; }
+  .volunteer-finder .finder-results {
+    min-height: 0;
+    max-height: none;
+    overscroll-behavior: contain;
+    grid-auto-rows: max-content;
+  }
+  @media (max-height: 500px) {
+    .volunteer-finder label, .volunteer-finder > small { display: none; }
+    .volunteer-finder .finder-search-field { margin-right: 48px; }
+  }
   .org-map-tools { display: none; }
   .org-map-tools.is-picking { z-index: 13; right: 10px; bottom: calc(85px + env(safe-area-inset-bottom)); left: 10px; display: flex; flex-wrap: wrap; padding: 0; }
   .org-map-tools.is-picking #coursePicker, .org-map-tools.is-picking #cadastreToggle, .org-map-tools.is-picking #parcelPick { display: none; }
   .org-map-tools.is-picking button { min-height: 48px; font-size: 14px; }
-  .map-stage .map-detail-panel { z-index: 14; bottom: calc(81px + env(safe-area-inset-bottom)); max-height: min(58dvh, 520px); }
+  .map-stage .map-detail-panel { z-index: 14; bottom: calc(81px + env(safe-area-inset-bottom)); max-height: min(50%, 520px); }
   .map-stage #interactiveProfile { z-index: 14; bottom: calc(81px + env(safe-area-inset-bottom)); max-height: 48dvh; }
   #liveTrafficPanel { z-index: 10; right: 10px; bottom: calc(81px + env(safe-area-inset-bottom)); left: 10px; width: auto; max-height: 38dvh; overflow: auto; }
   #liveTrafficPanel .live-map-dashboard, #liveTrafficPanel .live-map-exit { min-height: 44px; font-size: 13px; }

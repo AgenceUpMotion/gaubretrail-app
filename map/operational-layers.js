@@ -11,6 +11,7 @@ function pointMarker(kind){
   const name=normalize(kind).trim();
   if (markerLabels.has(name)) return markerLabels.get(name);
   if (markerNames.includes(name)) return name;
+  if (name === 'repere kilometrique' || name === 'borne kilometrique') return 'kilometre';
   if(name.includes('arrive'))return 'arrivee';
   if(name.includes('depart'))return 'depart';
   if(name.includes('barriere'))return 'barriere';
@@ -25,6 +26,8 @@ function pointMarker(kind){
   if(name.includes('balis')||name.includes('panneau'))return 'balisage';
   return 'benevole';
 }
+
+export const isKilometerPoint = point => pointMarker(point.kind) === 'kilometre';
 
 const pointFeature = (record, type, properties = {}) => ({
   type: 'Feature',

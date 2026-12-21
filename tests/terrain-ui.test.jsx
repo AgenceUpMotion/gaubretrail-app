@@ -66,6 +66,36 @@ test('Terrain drawer saves signs, escapes labels and advances marking status wit
   }
 });
 
+test('Mobile search follows the visible viewport while the keyboard is open and releases focus on close', () => {
+  const workspace = render(<MapWorkspace />);
+  const originalViewport = window.visualViewport;
+  const viewport = new window.EventTarget();
+  window.visualViewport = Object.assign(viewport, { height: 760, offsetTop: 0 });
+  const sheet = document.getElementById('mobileMapSearch');
+  const search = document.getElementById('publicVolunteerSearch');
+  const availableHeight = () => sheet.style.getPropertyValue('--search-height');
+  sheet.getBoundingClientRect = () => ({ top: 70 });
+  try {
+    fireEvent.click(document.getElementById('mobileSearch'));
+    assert.equal(document.activeElement, search);
+    assert.equal(availableHeight(), '690px');
+    viewport.height = 380;
+    viewport.dispatchEvent(new window.Event('resize'));
+    assert.equal(availableHeight(), '310px');
+    viewport.offsetTop = 20;
+    viewport.dispatchEvent(new window.Event('scroll'));
+    assert.equal(availableHeight(), '330px');
+    fireEvent.click(document.getElementById('mobileMapScrim'));
+    assert.notEqual(document.activeElement, search);
+    viewport.height = 760;
+    viewport.dispatchEvent(new window.Event('resize'));
+    assert.equal(availableHeight(), '');
+  } finally {
+    workspace.unmount();
+    window.visualViewport = originalViewport;
+  }
+});
+
 test('React map panels switch focus, close on Escape and show a plan loading error', () => {
   const workspace = render(<MapWorkspace />);
   const get = (id) => document.getElementById(id);
