@@ -2,8 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { validate } from '../domain.js';
-import { shareParcels } from '../lib/parcels.mjs';
+import { normalizeOrganization, validate } from '../domain.js';
 import { HttpError } from './errors.mjs';
 import { stateChanges } from './change-log.mjs';
 import { startAutomaticBackups } from './backup-archive.mjs';
@@ -50,7 +49,7 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
 
   const read = () => {
     const row = db.prepare('SELECT revision, payload FROM state WHERE id = 1').get();
-    return { revision: row.revision, state: shareParcels(JSON.parse(row.payload)) };
+    return { revision: row.revision, state: normalizeOrganization(JSON.parse(row.payload)) };
   };
 
   const audit = (actor, action, details = []) => {

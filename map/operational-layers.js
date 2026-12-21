@@ -46,10 +46,9 @@ export function operationalFeatureCollections({ posts = [], aidStations = [], ph
     aidStations: { type: 'FeatureCollection', features: aidStations.map(record => pointFeature(record, 'aid_station', { code: String(record.number || '') })) },
     photographers: {
       type: 'FeatureCollection',
-      features: photographers.flatMap(record => {
-        const points = Array.isArray(record.mapPoints) && record.mapPoints.length ? record.mapPoints : [record];
-        return points.filter(point => Number.isFinite(Number(point.lng)) && Number.isFinite(Number(point.lat))).map((point, index) => pointFeature({ ...record, ...point, id: record.id }, 'photographer', { pointId: point.id || `${record.id}-${index}` }));
-      }),
+      features: photographers.flatMap(({ record, points }) =>
+        points.map((point, index) => pointFeature({ ...record, lng: point.lng, lat: point.lat }, 'photographer',
+          { pointId: point.id || `${record.id}-${index}`, pointLabel: point.label || point.name || '' }))),
     },
     points: { type: 'FeatureCollection', features: points.map(record => pointFeature(record, 'point_of_interest', { code: record.number || '', kind: record.kind || '', marker: iconId(pointMarker(record.kind)) })) },
     pointAreas: {
