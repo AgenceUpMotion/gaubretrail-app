@@ -133,14 +133,7 @@ body.portal-view {
 #joinVolunteer { background: var(--gt-pink); }
 #joinVolunteer span { font: bold 1.25em/1 'Segoe UI', sans-serif; }
 
-/* Mission lookup, event details and results */
-.portal-tools {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  gap: clamp(22px, 2.2vw, 32px);
-  align-items: stretch;
-}
-.portal-tools:has(.public-person) { align-items: start; }
+/* Mission lookup and results */
 .portal-card, #portal .club-setup {
   padding: clamp(22px, 2.15vw, 32px);
   background: var(--gt-paper);
@@ -190,8 +183,7 @@ body.portal-view {
   margin-top: 20px;
 }
 .portal-field > svg { position: absolute; left: 16px; pointer-events: none; }
-.portal-field > svg:last-child { left: auto; right: 16px; }
-.portal-field :is(input, select), #portalLogin input {
+.portal-field input, #portalLogin input {
   display: block;
   width: 100%;
   min-width: 0;
@@ -205,23 +197,19 @@ body.portal-view {
   font-weight: 500;
 }
 .portal-field input::placeholder { opacity: 1; color: #716e67; }
-.portal-field select { appearance: none; padding-right: 44px; cursor: pointer; font-weight: 700; }
-.portal-field :is(input, select):focus, #portalLogin input:focus {
+.portal-field input:focus, #portalLogin input:focus {
   outline: 0;
   box-shadow: 3px 3px 0 var(--gt-black);
   background: #fffef9;
 }
 .portal-field:focus-within > svg:first-child { stroke-width: 2.6; }
-#portalResults > p, #searchHelp, .edition-info {
+#portalResults > p, #searchHelp {
   font-size: 15px;
   line-height: 1.45;
   margin: 16px 0 0;
 }
-#searchHelp, .edition-info { display: flex; align-items: center; gap: 10px; }
-#searchHelp { color: #57534f; font-size: 14px; }
+#searchHelp { display: flex; align-items: center; gap: 10px; color: #57534f; font-size: 14px; }
 #searchHelp svg { width: 16px; }
-.edition-card-public { --shadow: var(--gt-mint); }
-.edition-info { font-weight: 550; }
 #publicMapButton, .organizer-login > a, .portal-footer a {
   display: inline-flex;
   align-items: center;
@@ -398,7 +386,6 @@ body.portal-view {
   .public-hero { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; }
   .portal-cta { font-size: 15px; padding-inline: 15px; }
   .hero-actions { gap: 12px; }
-  .portal-tools { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); }
   .volunteer-guide { gap: 3%; }
   .organizer-entry { gap: 5%; }
 }
@@ -412,12 +399,11 @@ body.portal-view {
   .hero-actions { margin-top: 20px; }
   .cta-prefix { display: none; }
   .hero-actions button > span::first-letter { text-transform: uppercase; }
-  .portal-tools { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; }
   .portal-card { padding: 18px; box-shadow: 5px 5px 0 var(--shadow, var(--gt-pink)); }
   .portal-icon { width: 40px; height: 40px; }
   .portal-icon svg { width: 22px; height: 22px; }
   .portal-field { margin-top: 16px; }
-  .portal-field :is(input, select), #portalLogin input { min-height: 48px; }
+  .portal-field input, #portalLogin input { min-height: 48px; }
   .volunteer-guide { grid-template-columns: 1fr; gap: 24px; margin-block: 40px; }
   .volunteer-guide h3 { margin-bottom: 3px; }
   .organizer-entry { grid-template-columns: 1fr 1.25fr; }
@@ -442,19 +428,18 @@ body.portal-view {
     gap: 7px;
   }
   .portal-header nav svg { height: 17px; width: 17px; }
-  .public-hero, .organizer-entry, .portal-tools { grid-template-columns: minmax(0, 1fr); }
+  .public-hero, .organizer-entry { grid-template-columns: minmax(0, 1fr); }
   .public-hero { text-align: center; gap: 12px; padding: 20px 0 28px; }
   .public-hero .team-label, .organizer-story p, .organizer-story h1 { display: none; }
   .trail-mascot, .organizer-story .trail-mascot { grid-row: 1; width: min(55%, 215px); margin: auto; }
   .public-hero h1 { font-size: clamp(32px, 9.6vw, 50px); margin: 0 0 13px; }
   .public-hero p { font-size: 15.5px; margin-inline: auto; text-wrap: balance; }
   .hero-actions { justify-content: center; margin-top: 17px; }
-  .portal-tools { gap: 22px; }
   .portal-cta { padding: 10px 13px; font-size: clamp(14px, 3.8vw, 16px); }
   .portal-card h2 { gap: 10px; font-size: 23px; }
   .portal-card { border-radius: 13px; }
   .portal-icon { border-radius: 9px; }
-  #portalResults > p, #searchHelp, .edition-info { margin-top: 12px; }
+  #portalResults > p, #searchHelp { margin-top: 12px; }
   #searchHelp { font-size: 13px; align-items: flex-start; }
   .volunteer-guide { margin: 38px 0 30px; gap: 20px; }
   .volunteer-guide li { padding-left: 55px; }
@@ -519,7 +504,7 @@ body.portal-view {
 @media (max-width: 700px) {
   #portal .organizer-story, #portal .public-hero .hero-pin {display:none!important}
   #portal .organizer-entry {grid-template-rows:auto;align-content:start;padding-top:32px}
-  #portal .portal-field :is(input,select), #portal .volunteer-app textarea {font-size:16px}
+  #portal .portal-field input, #portal .volunteer-app textarea {font-size:16px}
   #portal main.volunteer-app.club-setup {
     box-sizing:border-box;width:100%;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);
     gap:14px;padding:12px max(14px,env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));

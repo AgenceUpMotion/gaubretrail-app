@@ -169,6 +169,14 @@ export function validate(s){
   }
   for(const key of collections){if(!Array.isArray(s[key]))throw Error(`Collection manquante : ${key}`);const ids=new Set();for(const r of s[key]){if(!r||typeof r.id!=='string'||!r.id||ids.has(r.id))throw Error(`Identifiant absent ou dupliqué : ${key}`);ids.add(r.id);}}
   if(!s.editions.length)throw Error('Une édition au minimum est nécessaire.');
+  const editionLinks = new Set(s.editions.map(edition => edition.id));
+  for (const { publicSlug } of s.editions) {
+    if (publicSlug === undefined) continue;
+    if (typeof publicSlug !== 'string' || publicSlug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(publicSlug))
+      throw Error('Pour le lien bénévole, utilisez des lettres minuscules sans accent, des chiffres et des tirets (64 caractères maximum).');
+    if (editionLinks.has(publicSlug)) throw Error('Ce lien bénévole est déjà utilisé. Choisissez un autre nom.');
+    editionLinks.add(publicSlug);
+  }
   const ref=(key,id)=>{if(!s[key].some(r=>r.id===id))throw Error(`Relation introuvable : ${key} / ${id}`);};
   const required=(r,fields)=>{for(const f of fields)if(r[f]===undefined||r[f]===null||r[f]==='')throw Error(`Champ obligatoire : ${f}`);};
   const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
@@ -339,7 +347,7 @@ export function publicData(state) {
   return {
     schemaVersion: 3,
     editions: (state.editions.some(e => e.registration !== 'draft')
-      ? state.editions.filter(e => e.registration !== 'draft') : state.editions).map(edition => pick(edition, ['id', 'season', 'year', 'name', 'date', 'site', 'registration'])),
+      ? state.editions.filter(e => e.registration !== 'draft') : state.editions).map(edition => pick(edition, ['id', 'season', 'year', 'name', 'date', 'site', 'registration', 'publicSlug'])),
     settings,
   };
 }

@@ -87,6 +87,7 @@ try {
   const config=await api('feeds/config?source=njuko&edition='+encodeURIComponent(initial.state.editions[0].id));
   assert.deepEqual(await config.json(),{managed:false,editable:false,connected:false});
   const next = structuredClone(initial.state);
+  next.editions[0].publicSlug = 'ete-2026';
   next.volunteers.push({ id: 'smoke', firstName: 'Test', lastName: 'Migration', active: true, publicVisible: false, editionIds: [next.editions[0].id], email: 'private@example.test' });
   const post=next.posts.find(post=>post.editionId==='summer-2026');
   post.courseIds=['summer-42'];
@@ -96,6 +97,7 @@ try {
   assert.equal((await api('state', 'PUT', initial.state, { 'If-Match': String(initial.revision) })).status, 409);
   const publicResponse=await api('public');
   const publicState=await publicResponse.json();
+  assert.equal(publicState.state.editions[0].publicSlug, 'ete-2026');
   assert.deepEqual(Object.keys(publicState.state).sort(),['editions','schemaVersion','settings']);
   assert.doesNotMatch(JSON.stringify(publicState),/private@example.test|private-smoke-trace|\.geojson/);
   const subject={volunteerId:'smoke',editionId:'summer-2026'};

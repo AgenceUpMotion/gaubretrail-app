@@ -26,14 +26,12 @@ export async function startPortal({ loadMap = () => import('./app.js') } = {}) {
     return { repo, dispose };
   }
   if (repo.independent) document.body.dataset.independentClub = 'true';
-  const rememberedEdition = repo.state.editions.find(
-    (e) =>
-      e.id ===
-      preferredEdition(repo.state, params.get('edition'), localStorage.getItem('gaubretrail-edition')),
-  );
-  localStorage.setItem('gaubretrail-edition', rememberedEdition.id);
-  applySeasonTheme(rememberedEdition.season);
-  applyBranding(repo.state.settings);
+  if (repo.requested) {
+    const editionId = preferredEdition(repo.state, params.get('edition'), localStorage.getItem('gaubretrail-edition'));
+    localStorage.setItem('gaubretrail-edition', editionId);
+    applySeasonTheme(repo.state.editions.find(e => e.id === editionId).season);
+    applyBranding(repo.state.settings);
+  }
   const personalToken = new URLSearchParams(location.hash.slice(1)).get('message');
   if (personalToken) history.replaceState(null, '', location.pathname + location.search);
   const bootOrganization = async () => {

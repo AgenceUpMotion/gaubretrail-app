@@ -6,6 +6,10 @@ import React from 'react';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import MapWorkspace from '../components/MapWorkspace';
 import { startPortal } from '../portal.js';
+import { PublicPortal } from '../features/portal/PublicPortal';
+import { ClubSettings } from '../features/organization/Club';
+import { createStateStore } from '../lib/state-store.mjs';
+import { validate } from '../domain.js';
 import { publicState } from '../server/public-state.mjs';
 import { seedState, testTrace } from './helpers.mjs';
 import { applyBranding, applySeasonTheme, mountColorScheme } from '../theme.js';
@@ -16,7 +20,7 @@ test('Public portal requires a private link and never opens the organizer map', 
   const state = seedState();
   state.settings.eventName = 'Les foulées du lac';
   state.settings.association = { name: 'Club du lac', contact: 'club@example.org' };
-  const [summer, winter] = state.editions;
+  const [summer] = state.editions;
   state.volunteers = [
     { id: 'visible', firstName: 'René', lastName: 'Dupont', active: true, publicVisible: true },
     { id: 'private', firstName: 'Secret', lastName: 'Dupont', active: true, publicVisible: false },
@@ -51,14 +55,90 @@ test('Public portal requires a private link and never opens the organizer map', 
     assert.ok(document.getElementById('portalPrivateLink'));
     assert.equal(document.getElementById('publicMapButton'),null);
     assert.doesNotMatch(document.getElementById('portal').textContent,/Dupont|Parking/);
-    fireEvent.change(document.getElementById('publicEdition'), { target: { value: winter.id } });
-    assert.equal(document.getElementById('publicEdition').value,winter.id);
+    assert.equal(document.getElementById('publicEdition'), null);
+    assert.doesNotMatch(document.getElementById('portal').textContent, /Mon édition/);
   } finally {
     await act(async () => portal?.dispose());
     globalThis.fetch = originalFetch;
     style.remove();
     document.body.replaceChildren();
     localStorage.clear();
+  }
+});
+
+test('Organizers can save and copy a unique public link for the selected edition', async t => {
+  const state = seedState();
+  const [summer, winter] = state.editions;
+  let saved, copied;
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async url => { copied = url; } } });
+  t.after(() => { delete navigator.clipboard; });
+  const props = { editionId: winter.id, onSave: async next => { validate(next); saved = next; } };
+  const view = render(<ClubSettings state={state} {...props}/>);
+  t.after(() => view.unmount());
+  const slug = view.getByLabelText(/Nom du lien bénévole/);
+  assert.equal(view.getByLabelText('Lien public de l’édition').value, location.origin+'/?edition='+winter.id);
+  for (const invalid of [summer.id, 'hiver/3']) {
+    fireEvent.change(slug, {target:{value:invalid}});
+    fireEvent.submit(slug.form);
+    await view.findByRole('alert');
+    assert.equal(saved, undefined);
+  }
+  fireEvent.change(slug, {target:{value:'hiver-3'}});
+  await act(async () => fireEvent.submit(slug.form));
+  assert.equal(saved.editions[0].publicSlug, undefined);
+  assert.equal(saved.editions[1].publicSlug, 'hiver-3');
+  view.rerender(<ClubSettings state={saved} {...props}/>);
+  await act(async () => fireEvent.click(view.getByRole('button', {name:'Copier le lien bénévole'})));
+  assert.equal(copied, location.origin+'/?edition=hiver-3');
+  assert.equal(view.getByRole('link', {name:/Ouvrir le portail/}).href, copied);
+  saved.editions[0].publicSlug = 'hiver-3';
+  assert.throws(() => validate(saved), /déjà utilisé/);
+});
+
+test('Edition links bind applications to the selected edition and never fall back to another one', async t => {
+  const state = seedState();
+  const [summer, winter] = state.editions;
+  winter.publicSlug = 'hiver-3';
+  localStorage.setItem('gaubretrail-edition', summer.id);
+  t.after(() => { history.replaceState(null, '', '/'); localStorage.clear(); });
+  let submitted;
+  function visit(path) {
+    history.replaceState(null, '', path);
+    const store = createStateStore(publicState(state), async () => {});
+    const repo = {store, state:store.getSnapshot(), capabilities:['applications'],
+      request: async (route, method, data) => { submitted = data; }};
+    return render(<PublicPortal repo={repo}/>);
+  }
+  for (const key of [winter.publicSlug, winter.id]) {
+    const view = visit('/?edition='+key);
+    try {
+      assert.equal(document.documentElement.dataset.season, 'winter');
+      assert.equal(view.getByRole('link',{name:'Espace bénévoles'}).search, '?edition=hiver-3');
+      fireEvent.click(view.getByRole('button',{name:/Devenir bénévole/}));
+      const dialog = within(view.getByRole('dialog'));
+      assert.equal(dialog.queryByRole('combobox',{name:'Édition'}), null);
+      assert.ok(dialog.getByText(winter.name));
+      submitted = null;
+      await act(async () => fireEvent.submit(dialog.getByText('Envoyer ma candidature').form));
+      assert.equal(submitted.editionId, winter.id);
+    } finally { view.unmount(); }
+  }
+  const home = visit('/');
+  fireEvent.click(home.getByRole('button',{name:/Devenir bénévole/}));
+  assert.equal(home.getByRole('combobox',{name:'Édition'}).options.length, 2);
+  home.unmount();
+  for (const [key, registration, message] of [
+    ['unknown', 'open', /Édition introuvable/],
+    ['hiver-3', 'draft', /Édition introuvable/],
+    ['hiver-3', 'closed', /Inscriptions fermées/],
+  ]) {
+    winter.registration = registration;
+    const view = visit('/?edition='+key);
+    try {
+      assert.ok(view.getByText(message));
+      assert.equal(view.queryByRole('button',{name:/Devenir bénévole/}), null);
+      assert.ok(view.getByLabelText('Votre lien privé'));
+    } finally { view.unmount(); }
   }
 });
 
