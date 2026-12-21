@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import React, { useState, useRef } from 'react';
 import { createMapViews, LivePanel } from './components/mapViews';
+import { volunteerOptions } from './features/volunteers/model.mjs';
 import { participates } from './lib/participation.mjs';
 import { createCadastreSession } from './map/cadastre.mjs';
 import ParcelOwnerPicker from './features/organization/ParcelOwnerPicker';
@@ -35,6 +36,7 @@ import {
   equipmentGroups,
   equipmentGroup as inferEquipmentGroup,
   ownerFields,
+  schedulingWarnings,
 } from './features/organization/page-model.mjs';
 import { postSlots, staffingGaps } from './features/planning/model.mjs';
 import { applyTimelineSchedules, timelinePlan } from './features/race/timeline.mjs';
@@ -47,7 +49,6 @@ import {
   normalize,
   coordinates,
   coverage,
-  conflicts,
   legacyState,
   acceptLegacy,
   profile,
@@ -347,7 +348,9 @@ export async function initOrganization({
     );
   }
   renderTools();
+  let postNotice;
   const status = (message, error = false) => {
+    postNotice = null;
     const notice = byId('orgStatus');
     notice.className = `kelpost-feedback feedback-toast ${error ? 'org-error' : 'org-notice'}`;
     notice.dataset.kind = error ? 'error' : 'success';
@@ -370,23 +373,27 @@ export async function initOrganization({
       ) : null,
     );
   };
-  async function commit(next) {
+  async function commit(next, { savedPostId } = {}) {
     if (busy) throw Error('Enregistrement en cours.');
     busy = true;
     try {
       await repo.save(next);
       state = repo.state;
-      status(repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.');
+      const message = repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.';
+      const inline = tab === 'posts' && savedPostId && byId('post-assignments-' + savedPostId)?.open;
+      status(inline ? '' : message);
+      if (inline) postNotice = { postId: savedPostId, message };
       render();
+      if (inline && !byId('post-assignments-' + savedPostId)?.open) status(message);
       renderMap();
     } finally {
       busy = false;
     }
   }
-  const mutate = async (fn) => {
+  const mutate = async (fn, options) => {
     const next = structuredClone(state);
     fn(next);
-    await commit(next);
+    await commit(next, options);
   };
   function setOrganizerVisible(visible) {
     root.hidden = !visible;
@@ -403,7 +410,7 @@ export async function initOrganization({
     renderShell();
     return onMapRequested();
   }
-  function open(nextTab = tab) {
+  function open(nextTab = tab, initialPostStatus) {
     if (parcelMode) endParcelSelection();
     if (picking?.kind === 'polygon') cancelPick();
     const changed = tab !== nextTab;
@@ -412,9 +419,10 @@ export async function initOrganization({
       courseSheetView = null;
       dialog.close();
     }
+    postNotice = null;
     tab = nextTab;
     setOrganizerVisible(true);
-    render();
+    render(initialPostStatus);
     if (changed) {
       root.querySelector('.org-main').scrollTop = 0;
       referenceHost.scrollTop = 0;
@@ -538,6 +546,7 @@ export async function initOrganization({
     }
   }
   async function reloadOrganization() {
+    postNotice = null;
     state = await repo.reload();
     terrain?.replaceState(legacyState(state, editionId));
     if (!state.editions.some((item) => item.id === editionId)) {
@@ -553,6 +562,7 @@ export async function initOrganization({
     if (picking) cancelPick();
     if (parcelMode) endParcelSelection();
     if (dialog.open) dialog.close();
+    postNotice = null;
     editionId = id;
     localStorage.setItem('gaubretrail-edition', id);
     applySeasonTheme(edition().season);
@@ -628,6 +638,7 @@ export async function initOrganization({
       onLogout: logout,
       onCreate: createEntity,
       onSave: commit,
+      onFilterPosts: (status) => open('posts', status),
       onEditPost: (post) => edit('posts', post),
       onMap: close,
       loadTrace: getTrace,
@@ -647,7 +658,7 @@ export async function initOrganization({
       },
     });
   }
-  function render() {
+  function render(initialPostStatus) {
     applyTerrainOptions(state.settings?.terrainOptions, !repo.independent);
     const flat = byId('terrainToggle').disabled;
     paint(
@@ -678,6 +689,7 @@ export async function initOrganization({
     if (overviewViewNames.includes(tab)) return;
     organizationView ||= mountOrganizationView(byId('orgContent'), headingText);
     organizationView.render({
+      initialPostStatus,
       view: tab,
       title: currentPageTitle(),
       repo,
@@ -697,6 +709,7 @@ export async function initOrganization({
   function pageApi() {
     return {
       edit,
+      postNotice,
       save: commit,
       mutate,
       getState: () => state,
@@ -990,9 +1003,9 @@ export async function initOrganization({
           : rows(collection);
       options = [
         ['', members ? 'Non attribué' : 'Choisir…'],
-        ...records
-          .filter((v) => collection !== 'volunteers' || participates(v,editionId) || v.id === value)
-          .map((v) => [v.id, collection === 'posts' ? 'Poste ' + v.number + ' · ' + v.name : label(v)]),
+        ...(collection === 'volunteers'
+          ? volunteerOptions(state, records.filter(v => participates(v, editionId) || v.id === value), editionId)
+          : records.map(v => [v.id, collection === 'posts' ? 'Poste ' + v.number + ' · ' + v.name : label(v)])),
       ];
     }
     const defaults = { ownerAgreement: 'to_contact', ownerThanked: 'todo', ownerRole: 'owner', courses: [] };
@@ -1633,6 +1646,19 @@ export async function initOrganization({
     );
   }
   function EntityForm({ collection: key, record: r, submit, batch }) {
+    const [warnings, setWarnings] = useState(() => key === 'assignments' ? schedulingWarnings(state, r) : []);
+    function checkSchedule(event) {
+      const form = event.currentTarget;
+      const refresh = () => {
+        const assignment = { ...r };
+        for (const field of ['volunteerId', 'date', 'start', 'endDate', 'end']) {
+          assignment[field] = form.elements[field].value;
+        }
+        setWarnings(schedulingWarnings(state, assignment));
+      };
+      if (event.target.name === 'postId') updateAssignment(event).then(refresh);
+      else if (['volunteerId', 'date', 'start', 'endDate', 'end'].includes(event.target.name)) refresh();
+    }
     const [terms, setTerms] = useState([]);
     const [saving, setSaving] = useState(false);
     const [invitation, setInvitation] = useState('');
@@ -1696,7 +1722,7 @@ export async function initOrganization({
         className="org-form"
         aria-busy={saving}
         onSubmit={(e) => submit(e, key === 'parcels' ? setSaving : undefined)}
-        onChange={key === 'assignments' ? updateAssignment : undefined}
+        onChange={key === 'assignments' ? checkSchedule : undefined}
         onInput={search ? query : undefined}
       >
         <h2>
@@ -1729,7 +1755,14 @@ export async function initOrganization({
             </details>
           </>
         ) : (
-          <div className="org-form-grid">{forms[key].fields.map((f) => fieldView(f, r, key))}</div>
+          <div className="org-form-grid">{forms[key].fields.map(f => (
+            <React.Fragment key={f[0]}>
+              {fieldView(f, r, key)}
+              {key === 'assignments' && f[0] === 'postId' && <div role="status" className="schedule-warnings">
+                {warnings.map((warning, index) => <div key={index}>{warning}</div>)}
+              </div>}
+            </React.Fragment>
+          ))}</div>
         )}
         {forms[key].fields.some((f) => f[0] === 'lat') && (
           <button id="pickCoordinates" type="button" onClick={pickCoordinates}>
@@ -1952,12 +1985,10 @@ export async function initOrganization({
           if (checkpoints.length) next.intermediateTimes = checkpoints;
           else delete next.intermediateTimes;
         }
-        if (
-          key === 'assignments' &&
-          conflicts(state, next).length &&
-          !confirm('Ce bénévole a déjà une mission sur ce créneau. Enregistrer malgré le chevauchement ?')
-        )
-          return;
+        if (key === 'assignments') {
+          const warnings = schedulingWarnings(state, next);
+          if (warnings.length && !confirm(warnings.join('\n') + '\nEnregistrer malgré le chevauchement ?')) return;
+        }
         error.textContent = '';
         if (key === 'parcels' && !next.ownerId && !data.has('newOwner'))
           throw Error('Choisissez un contact ou créez sa fiche pour associer la parcelle.');
@@ -2029,7 +2060,7 @@ export async function initOrganization({
               (post) => post.editionId === next.id && (!post.date || post.date === previousDate),
             ))
               post.date = next.date;
-        });
+        }, key === 'assignments' ? { savedPostId: next.postId } : undefined);
         if (form.isConnected) dialog.close();
         if (selection && selection === parcelMode && form.isConnected) {
           selection.ownerId = next.ownerId;

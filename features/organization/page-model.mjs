@@ -1,4 +1,4 @@
-import { label, normalize, scoped } from '../../domain.js';
+import { conflicts, interval, label, normalize, scoped } from '../../domain.js';
 
 export const globalCollections = ['editions', 'volunteers', 'owners', 'equipmentTypes', 'equipment', 'providerTypes', 'providers'];
 export const postTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement', 'Surveillance', 'Logistique', 'Animation', 'Photographie'];
@@ -32,4 +32,18 @@ export function aidTeam(state, editionId, item) {
     .filter(a => a.postId === item.postId)
     .map(a => nameOf(state, 'volunteers', a.volunteerId));
   return [...new Set(people)].join(', ');
+}
+
+export function schedulingWarnings(state, assignment) {
+  const [start, end] = interval(assignment);
+  if (!assignment.volunteerId || !(end > start)) return [];
+  const day = date => date.split('-').reverse().join('/');
+  return conflicts(state, assignment).map(other => {
+    const [from, to] = interval(other);
+    const minutes = (Math.min(end, to) - Math.max(start, from)) / 60000;
+    const post = state.posts.find(item => item.id === other.postId);
+    const overnight = other.endDate && other.endDate !== other.date;
+    const hours = day(other.date) + ' à ' + other.start + ' – ' + (overnight ? day(other.endDate) + ' à ' : '') + other.end;
+    return minutes + ' min de chevauchement avec ' + (post?.name || 'un autre poste') + ' · ' + hours;
+  });
 }

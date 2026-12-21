@@ -31,15 +31,26 @@ function PostAssignments({ post, assignments, state, editionId, conflicting, edi
     {assignments.length > 0 && <ul className="reference-post-assignments">{[...assignments].sort((a,b) => `${a.date} ${a.start || ''}`.localeCompare(`${b.date} ${b.start || ''}`)).map(item => {
       const person = state.volunteers.find(person => person.id === item.volunteerId);
       return <li key={item.id}><div><strong>{label(person)}</strong><small>{item.date} · {assignmentHours(item)}{item.endDate && item.endDate !== item.date ? ` · Fin le ${item.endDate}` : ''}</small>{item.instructions && <small>{item.instructions}</small>}{!isMissionAssignment(item) && <span className="assignment-conflict">Affectation non validée</span>}{conflicting.has(item.id) && <span className="assignment-conflict">Chevauchement</span>} {state.raceOperations?.[editionId]?.attendance?.[item.id]?.status==='absent' && <span className="assignment-conflict">Absence signalée</span>}{!participates(person, editionId) && <span className="assignment-conflict">Bénévole à remplacer</span>}</div>
-        {editable && <div className="org-row-actions"><IconButton icon="edit" className="edit-action" data-edit-assignment={item.id} aria-label={`Modifier l’affectation de ${label(person)}`} onClick={() => api.edit('assignments', item)}/><IconButton icon="delete" className="delete-action" data-delete-assignment={item.id} aria-label={`Supprimer l’affectation de ${label(person)}`} disabled={action.busy} onClick={() => { if (confirm('Supprimer cette affectation ? La fiche du bénévole sera conservée.')) action.run(() => api.mutate(next => { next.assignments = next.assignments.filter(entry => entry.id !== item.id); })); }}/></div>}
+        {editable && <div className="org-row-actions"><IconButton icon="edit" className="edit-action" data-edit-assignment={item.id} aria-label={`Modifier l’affectation de ${label(person)}`} onClick={() => api.edit('assignments', item)}/><IconButton icon="delete" className="delete-action" data-delete-assignment={item.id} aria-label={`Supprimer l’affectation de ${label(person)}`} disabled={action.busy} onClick={() => { if (confirm('Supprimer cette affectation ? La fiche du bénévole sera conservée.')) action.run(() => api.mutate(next => { next.assignments = next.assignments.filter(entry => entry.id !== item.id); }, { savedPostId: post.id })); }}/></div>}
       </li>;
     })}</ul>}
+    <div role="status" className="assignment-saved">{api.postNotice?.postId === post.id && api.postNotice.message}</div>
     {editable && <button type="button" className="assignment-add-button" data-add-to-post={post.id} onClick={() => api.edit('assignments', { postId: post.id, ...defaultSlot })}>Affecter un bénévole</button>}
   </details>;
 }
 
-export default function PostsPage({ state, editionId, repo, headingActions, api, onNavigate }) {
-  const [query, setQuery] = useState(''), [type, setType] = useState(''), [filter, setFilter] = useState(''), [visibility, setVisibility] = useState(''), [sort, setSort] = useState('asc'), action = usePageAction();
+export default function PostsPage({ state, editionId, repo, headingActions, api, onNavigate, initialPostStatus = '' }) {
+  const [query, setQuery] = useState(''), [type, setType] = useState(''), [filter, setFilter] = useState(initialPostStatus), [visibility, setVisibility] = useState(''), [sort, setSort] = useState('asc'), action = usePageAction();
+  const [advanced, setAdvanced] = useState(false);
+  const extraFilters = Boolean(type || visibility || sort !== 'asc');
+  const filtered = Boolean(query || filter || extraFilters);
+  function resetFilters() {
+    setQuery('');
+    setFilter('');
+    setType('');
+    setVisibility('');
+    setSort('asc');
+  }
   const editable = repo.user?.role !== 'viewer', suggestions = reviewRows(state.routeSuggestions || [], editionId), assignments = scoped(state, 'assignments', editionId);
   useEffect(() => { api.refreshEstimates(); }, [state, editionId]);
   const pairs = assignments.filter(isMissionAssignment).flatMap(assignment => conflicts(state, assignment).filter(other => assignment.id < other.id || other.editionId !== editionId).map(other => ({ assignment, other })));
@@ -61,7 +72,32 @@ export default function PostsPage({ state, editionId, repo, headingActions, api,
       <ul>{pairs.map(({ assignment, other }) => <li key={`${assignment.id}:${other.id}`}><b>{nameOf(state, 'volunteers', assignment.volunteerId)}</b><span>{nameOf(state, 'posts', assignment.postId)} ({assignmentHours(assignment)}) et {nameOf(state, 'posts', other.postId)} ({assignmentHours(other)})</span></li>)}</ul>
     </section>}
     <section className="reference-post-coverage"><div><h2>{assigned} sur {required} places couvertes</h2><p>{all.filter(item => item.status !== 'complete').length} poste(s) à compléter ou à vérifier.</p></div><div><progress value={assigned} max={required || 1} aria-label="Couverture des postes"/><b>{required ? Math.round(assigned / required * 100) : 0} %</b></div></section>
-    <div className="org-toolbar volunteer-toolbar post-toolbar"><Search value={query} onChange={setQuery} label="Rechercher un poste" placeholder="Poste, lieu ou bénévole…"/><Select id="orgPostTypeFilter" aria-label="Filtrer par type de poste" value={type} onChange={setType} options={ [['', 'Tous les types'], ...postTypes.map(type => [type, type])] }/><Select id="orgFilter" aria-label="Filtrer par état du poste" value={filter} onChange={setFilter} options={ [['', 'Tous les états'], ...Object.entries(POST_STATUS).map(([id, value]) => [id, value.label])] }/><Select id="orgPostVisibilityFilter" aria-label="Filtrer par visibilité" value={visibility} onChange={setVisibility} options={ [['', 'Toute visibilité'], ['visible', 'Visibles'], ['hidden', 'Non visibles']] }/><Select id="orgSort" aria-label="Trier les postes" value={sort} onChange={setSort} options={ [['asc', 'N° croissant'], ['desc', 'N° décroissant']] }/>{editable && <><button id="applyEstimatedSchedules" disabled={action.busy} onClick={() => action.run(api.applySchedules)}>Appliquer les horaires estimés</button>{api.summerMissing() && <button id="loadSummerPosts" disabled={action.busy} onClick={() => action.run(api.loadSummerPosts)}>Charger les 32 besoins Été 2026</button>}</>}</div><p className="org-result-count">{posts.length} poste(s)</p>
+    <div className="org-toolbar post-toolbar">
+      <Search value={query} onChange={setQuery} label="Rechercher un poste" placeholder="Poste, lieu ou bénévole…"/>
+      <Select id="orgFilter" aria-label="Filtrer par état du poste" value={filter} onChange={setFilter}
+        options={[['', 'Tous les états'], ...Object.entries(POST_STATUS).map(([id, value]) => [id, value.label])]}/>
+      <button type="button" className="post-filter-toggle" aria-expanded={advanced} aria-controls="post-options"
+        onClick={() => setAdvanced(!advanced)}>Filtres{extraFilters ? ' actifs' : ''} {advanced ? '−' : '+'}</button>
+      <div id="post-options" className={advanced ? 'is-open' : ''}>
+        <Select id="orgPostTypeFilter" aria-label="Filtrer par type de poste" value={type} onChange={setType}
+          options={[['', 'Tous les types'], ...postTypes.map(type => [type, type])]}/>
+        <Select id="orgPostVisibilityFilter" aria-label="Filtrer par visibilité" value={visibility} onChange={setVisibility}
+          options={[['', 'Toute visibilité'], ['visible', 'Visibles'], ['hidden', 'Non visibles']]}/>
+        <Select id="orgSort" aria-label="Trier les postes" value={sort} onChange={setSort}
+          options={[['asc', 'N° croissant'], ['desc', 'N° décroissant']]}/>
+      </div>
+      {editable && <details className="kelpost-filter-options">
+        <summary>Planification</summary>
+        <div className="directory-tool-actions">
+          <button id="applyEstimatedSchedules" disabled={action.busy} onClick={() => action.run(api.applySchedules)}>Appliquer les horaires estimés</button>
+          {api.summerMissing() && <button id="loadSummerPosts" disabled={action.busy} onClick={() => action.run(api.loadSummerPosts)}>Charger les 32 besoins Été 2026</button>}
+        </div>
+      </details>}
+    </div>
+    <div className="post-results">
+      <span role="status">{posts.length} {posts.length === 1 ? 'poste' : 'postes'}{filter && ` · ${POST_STATUS[filter].label}`}</span>
+      {filtered && <button type="button" onClick={resetFilters}>Réinitialiser</button>}
+    </div>
     <div className="reference-post-grid">{posts.map(({ post, current, status, place, assignments }) => {
       const team = assignments.filter(isMissionAssignment);
       const estimate = api.estimate(post.id);

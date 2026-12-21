@@ -109,7 +109,7 @@
   position: absolute;
   right: 65px;
   top: 50%;
-  translate: 0 -50%;
+  transform: translateY(-50%);
   width: 34px;
   opacity: 0;
 }
@@ -286,7 +286,8 @@
   .kelpost-overview .kp-directory-table td:is([data-label="Rôle"], [data-label="Affectation"], [data-label="Statut"]) { grid-column: 2 / -1; }
   .kelpost-overview .kp-directory-table td[data-label="Affectation"]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 11px; }
   .kelpost-overview .kp-directory-table .kp-directory-tight { grid-column: 2 / -1; display: flex; padding: 5px 0; gap: 8px; width: auto; }
-  .kelpost-overview .kp-directory-table .kp-directory-more { position: static; opacity: 1; transform: none; translate: none; }
+  .kelpost-overview .kp-directory-table .kp-directory-tight button { min-width: 44px; min-height: 44px; }
+  .kelpost-overview .kp-directory-table .kp-directory-more { position: static; opacity: 1; transform: none; }
   .kelpost-overview .kp-directory-table .kp-directory-empty { grid-column: 1 / -1; }
   .kelpost-overview .kp-directory-posts .kp-visually-hidden { position: static; clip-path: none; width: auto; height: auto; margin: 0; font-size: 12px; white-space: normal; }
 }
@@ -322,3 +323,20 @@
 .volunteer-app-qr {display:flex;justify-content:center}
 .volunteer-app-qr svg {display:block;width:min(100%,260px);height:auto;aspect-ratio:1;border:1px solid #ddd;border-radius:6px;background:#fff}
 .volunteer-app-link-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+.react-dialog.volunteer-confirm {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 28px));
+  max-height: 90dvh;
+  inset: 0;
+  height: fit-content;
+  border-radius: 12px !important;
+  margin: auto;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.react-dialog.volunteer-confirm .modal-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.react-dialog.volunteer-confirm h2 { font-size: 19px; margin: 0; }
+.react-dialog.volunteer-confirm p { line-height: 1.5; font-size: 14px; }
+.react-dialog.volunteer-confirm > button { width: 100%; margin-top: 8px; min-height: 44px; white-space: normal; }
+.volunteer-profile-section .volunteer-suggestions button { white-space: normal; overflow-wrap: anywhere; }

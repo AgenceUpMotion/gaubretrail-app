@@ -1,4 +1,5 @@
 import './dom-environment.mjs';
+import { schedulingWarnings } from '../features/organization/page-model.mjs';
 import React, { useRef, useState } from 'react';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +12,7 @@ import { organizationViews, overviewViewNames } from '../features/organization/m
 import { RecordsPage, EquipmentPage, ProvidersPage, EditionsPage } from '../features/organization/DirectoryPages';
 import { FieldPage, TerrainPage } from '../features/organization/FieldPages';
 import { InventoryPage, MessagesPage } from '../features/organization/OperationsPages';
+import { RaceControl } from '../features/race/Views';
 import LivePage from '../features/organization/LivePage';
 import { seedState, testTrace } from './helpers.mjs';
 
@@ -379,4 +381,45 @@ test('Un ravito sans coordonnées propose un placement direct et la première cr
     assert.ok(screen.getByRole('form',{name:'Nouveau ravitaillement'}));
     assert.equal(screen.getByLabelText('Boucle forêt').checked,true);
   } finally {cleanup()}
+});
+
+test('PC course · signaler depuis la supervision, annuler sans écrire et conserver le brouillon de contact', () => {
+  const state = seedState();
+  let writes = 0;
+  const props = { state, editionId, repo: { user: { role: 'organizer' } }, onSave: () => { writes++; } };
+  const screen = render(<RaceControl {...props}/>);
+  try {
+    const report = () => screen.getByRole('button', { name: 'Signaler un événement' });
+    const refresh = () => screen.getByRole('button', { name: 'Actualiser le PC' });
+    assert.equal(screen.getByRole('button', { name: 'Supervision' }).getAttribute('aria-current'), 'page');
+    fireEvent.click(report());
+    assert.equal(refresh().disabled, true);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.input(within(dialog).getByLabelText('Titre'), { target: { value: 'Essai' } });
+    fireEvent.click(within(dialog).getByLabelText('Fermer la fiche'));
+    assert.equal(refresh().disabled, false);
+    const contact = screen.getByLabelText('Nom du responsable');
+    fireEvent.input(contact, { target: { value: 'Camille' } });
+    fireEvent.click(report());
+    fireEvent.click(screen.getByLabelText('Fermer la fiche'));
+    assert.equal(contact.value, 'Camille');
+    assert.equal(refresh().disabled, true);
+    assert.equal(writes, 0);
+    screen.rerender(<RaceControl {...props} repo={{ user: { role: 'viewer' } }}/>);
+    assert.equal(screen.queryByRole('button', { name: 'Signaler un événement' }), null);
+  } finally { cleanup(); }
+});
+
+test('Assignment warning gives the actual overlap and ignores self, adjacent and unconfirmed shifts', () => {
+  const other = { id: 'a', volunteerId: 'v', postId: 'b', date: '2026-06-07', start: '09:55', end: '10:40' };
+  const state = { posts: [{ id: 'b', name: 'Poste 7B' }], assignments: [other] };
+  const draft = { ...other, id: 'new', postId: 'a', start: '09:50', end: '10:30' };
+  assert.match(schedulingWarnings(state, draft)[0], /35 min.*Poste 7B.*09:55.*10:40/);
+  for (const change of [{ id: 'a' }, { end: '09:55' }, { volunteerId: 'other' }, { end: '' }]) {
+    assert.deepEqual(schedulingWarnings(state, { ...draft, ...change }), []);
+  }
+  other.status = 'pending';
+  assert.deepEqual(schedulingWarnings(state, draft), []);
+  Object.assign(other, { status: 'confirmed', date: '2026-06-06', start: '23:50', endDate: draft.date, end: '10:10' });
+  assert.match(schedulingWarnings(state, draft)[0], /20 min.*06\/06\/2026.*07\/06\/2026/);
 });
