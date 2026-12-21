@@ -170,6 +170,62 @@ test('Live simulation keeps the selected time in sync with the map', async () =>
   } finally { cleanup(); }
 });
 
+for (const overnight of [false, true]) {
+  test(`Live drafts target the shift at the estimated passage${overnight ? ' across midnight' : ''}`, async () => {
+    const state = fixture();
+    const date = '2027-03-06', nextDay = '2027-03-07';
+    state.editions.find(edition => edition.id === editionId).date = overnight ? '2027-03-05' : date;
+    const departureTime = overnight ? '23:55' : '20:00';
+    const arrivalTime = overnight ? '00:10' : '20:15';
+    const handoffDate = overnight ? nextDay : date;
+    const trace = { type: 'LineString', coordinates: [[0, 0], [0.04, 0]] };
+    Object.assign(state.courses[0], { departureTime, ...(overnight && { date }), geojson: trace });
+    Object.assign(state.posts[0], { lng: 0.01, lat: 0 });
+    const shift = { editionId, postId: 'post', status: 'confirmed', date: handoffDate, start: arrivalTime, end: overnight ? '02:00' : '22:00' };
+    state.assignments = [
+      { ...shift, id: 'old', volunteerId: 'old', date, start: departureTime, end: arrivalTime, ...(overnight && { endDate: nextDay }) },
+      { ...shift, id: 'relief', volunteerId: 'relief' },
+      { ...shift, id: 'duplicate', volunteerId: 'relief' },
+      { ...shift, id: 'proposed', volunteerId: 'proposed', status: 'proposed' },
+      { ...shift, id: 'absent', volunteerId: 'absent' },
+      { ...shift, id: 'wrong-date', volunteerId: 'wrong-date', date: overnight ? date : nextDay },
+    ];
+    state.volunteers = ['old','relief','proposed','absent','wrong-date'].map(id => ({
+      id, firstName: id, active: true, phone: '+33123456789', email: id + '@example.test',
+    }));
+    state.raceOperations = { [editionId]: { attendance: { absent: { status: 'absent' } } } };
+    const api = { getLive: () => ({}), setLive: () => {}, loadTrace: async () => trace };
+    const view = current => <LivePage state={current} editionId={editionId} api={api}/>;
+    const screen = render(view(state));
+    try {
+      const row = (await screen.findByText('1 · Carrefour')).closest('article');
+      const assertDraft = (name, destination) => {
+        const links = within(row).getAllByRole('link', { name });
+        assert.equal(links.length, 1);
+        const url = new URL(links[0].getAttribute('href'));
+        assert.equal(url.pathname, destination);
+        assert.ok(url.searchParams.get('body').includes(`Bonjour relief, le premier concurrent du Boucle forêt est estimé vers ${arrivalTime}`));
+      };
+      assertDraft('SMS', '+33123456789');
+      assertDraft('E-mail', 'relief@example.test');
+
+      const uncovered = structuredClone(state);
+      uncovered.raceOperations[editionId].attendance.relief = { status: 'absent' };
+      uncovered.raceOperations[editionId].attendance.duplicate = { status: 'absent' };
+      screen.rerender(view(uncovered));
+      if (overnight) {
+        const overlapping = structuredClone(uncovered);
+        overlapping.assignments.find(assignment => assignment.id === 'old').end = '00:11';
+        screen.rerender(view(overlapping));
+        assert.match(within(row).getByRole('link', { name: 'E-mail' }).getAttribute('href'), /^mailto:old@example[.]test/);
+        screen.rerender(view(uncovered));
+      }
+      assert.ok(within(row).getByText('Aucun commissaire affecté à l’heure estimée'));
+      assert.equal(within(row).queryAllByRole('link').length, 0);
+    } finally { cleanup(); }
+  });
+}
+
 test('Un contact commun garde ses suivis séparés et ouvre sa fiche pour reprendre une parcelle',async()=>{
   const state=fixture();
   const prior=state.editions.find(e=>e.id!==editionId).id;
