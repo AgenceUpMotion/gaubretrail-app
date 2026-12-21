@@ -1,4 +1,5 @@
 import './dom-environment.mjs';
+import { schedulingWarnings } from '../features/organization/page-model.mjs';
 import React, { useRef, useState } from 'react';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +12,7 @@ import { organizationViews, overviewViewNames } from '../features/organization/m
 import { RecordsPage, EquipmentPage, ProvidersPage, EditionsPage } from '../features/organization/DirectoryPages';
 import { FieldPage, TerrainPage } from '../features/organization/FieldPages';
 import { InventoryPage, MessagesPage } from '../features/organization/OperationsPages';
+import { RaceControl } from '../features/race/Views';
 import LivePage from '../features/organization/LivePage';
 import { seedState, testTrace } from './helpers.mjs';
 
@@ -170,6 +172,62 @@ test('Live simulation keeps the selected time in sync with the map', async () =>
   } finally { cleanup(); }
 });
 
+for (const overnight of [false, true]) {
+  test(`Live drafts target the shift at the estimated passage${overnight ? ' across midnight' : ''}`, async () => {
+    const state = fixture();
+    const date = '2027-03-06', nextDay = '2027-03-07';
+    state.editions.find(edition => edition.id === editionId).date = overnight ? '2027-03-05' : date;
+    const departureTime = overnight ? '23:55' : '20:00';
+    const arrivalTime = overnight ? '00:10' : '20:15';
+    const handoffDate = overnight ? nextDay : date;
+    const trace = { type: 'LineString', coordinates: [[0, 0], [0.04, 0]] };
+    Object.assign(state.courses[0], { departureTime, ...(overnight && { date }), geojson: trace });
+    Object.assign(state.posts[0], { lng: 0.01, lat: 0 });
+    const shift = { editionId, postId: 'post', status: 'confirmed', date: handoffDate, start: arrivalTime, end: overnight ? '02:00' : '22:00' };
+    state.assignments = [
+      { ...shift, id: 'old', volunteerId: 'old', date, start: departureTime, end: arrivalTime, ...(overnight && { endDate: nextDay }) },
+      { ...shift, id: 'relief', volunteerId: 'relief' },
+      { ...shift, id: 'duplicate', volunteerId: 'relief' },
+      { ...shift, id: 'proposed', volunteerId: 'proposed', status: 'proposed' },
+      { ...shift, id: 'absent', volunteerId: 'absent' },
+      { ...shift, id: 'wrong-date', volunteerId: 'wrong-date', date: overnight ? date : nextDay },
+    ];
+    state.volunteers = ['old','relief','proposed','absent','wrong-date'].map(id => ({
+      id, firstName: id, active: true, phone: '+33123456789', email: id + '@example.test',
+    }));
+    state.raceOperations = { [editionId]: { attendance: { absent: { status: 'absent' } } } };
+    const api = { getLive: () => ({}), setLive: () => {}, loadTrace: async () => trace };
+    const view = current => <LivePage state={current} editionId={editionId} api={api}/>;
+    const screen = render(view(state));
+    try {
+      const row = (await screen.findByText('1 · Carrefour')).closest('article');
+      const assertDraft = (name, destination) => {
+        const links = within(row).getAllByRole('link', { name });
+        assert.equal(links.length, 1);
+        const url = new URL(links[0].getAttribute('href'));
+        assert.equal(url.pathname, destination);
+        assert.ok(url.searchParams.get('body').includes(`Bonjour relief, le premier concurrent du Boucle forêt est estimé vers ${arrivalTime}`));
+      };
+      assertDraft('SMS', '+33123456789');
+      assertDraft('E-mail', 'relief@example.test');
+
+      const uncovered = structuredClone(state);
+      uncovered.raceOperations[editionId].attendance.relief = { status: 'absent' };
+      uncovered.raceOperations[editionId].attendance.duplicate = { status: 'absent' };
+      screen.rerender(view(uncovered));
+      if (overnight) {
+        const overlapping = structuredClone(uncovered);
+        overlapping.assignments.find(assignment => assignment.id === 'old').end = '00:11';
+        screen.rerender(view(overlapping));
+        assert.match(within(row).getByRole('link', { name: 'E-mail' }).getAttribute('href'), /^mailto:old@example[.]test/);
+        screen.rerender(view(uncovered));
+      }
+      assert.ok(within(row).getByText('Aucun commissaire affecté à l’heure estimée'));
+      assert.equal(within(row).queryAllByRole('link').length, 0);
+    } finally { cleanup(); }
+  });
+}
+
 test('Un contact commun garde ses suivis séparés et ouvre sa fiche pour reprendre une parcelle',async()=>{
   const state=fixture();
   const prior=state.editions.find(e=>e.id!==editionId).id;
@@ -234,7 +292,7 @@ test('Les ravitaillements affichent les besoins du calcul des consommables et re
     fireEvent.click(screen.getByRole('button',{name:'Calcul des consommables'}));
     assert.equal(destination,'supplies');
     screen.rerender(<TerrainPage state={state} editionId={editionId} api={api}/>);
-    fireEvent.click(screen.getByRole('button',{name:'Ravitaillements'}));
+    fireEvent.change(screen.getByLabelText('Type d’intervention'),{target:{value:'aid'}});
     fireEvent.click(screen.getByRole('button',{name:'Modifier Ravito forêt'}));
     assert.deepEqual(edited,['aidStations','aid']);
   } finally {cleanup()}
@@ -323,4 +381,45 @@ test('Un ravito sans coordonnées propose un placement direct et la première cr
     assert.ok(screen.getByRole('form',{name:'Nouveau ravitaillement'}));
     assert.equal(screen.getByLabelText('Boucle forêt').checked,true);
   } finally {cleanup()}
+});
+
+test('PC course · signaler depuis la supervision, annuler sans écrire et conserver le brouillon de contact', () => {
+  const state = seedState();
+  let writes = 0;
+  const props = { state, editionId, repo: { user: { role: 'organizer' } }, onSave: () => { writes++; } };
+  const screen = render(<RaceControl {...props}/>);
+  try {
+    const report = () => screen.getByRole('button', { name: 'Signaler un événement' });
+    const refresh = () => screen.getByRole('button', { name: 'Actualiser le PC' });
+    assert.equal(screen.getByRole('button', { name: 'Supervision' }).getAttribute('aria-current'), 'page');
+    fireEvent.click(report());
+    assert.equal(refresh().disabled, true);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.input(within(dialog).getByLabelText('Titre'), { target: { value: 'Essai' } });
+    fireEvent.click(within(dialog).getByLabelText('Fermer la fiche'));
+    assert.equal(refresh().disabled, false);
+    const contact = screen.getByLabelText('Nom du responsable');
+    fireEvent.input(contact, { target: { value: 'Camille' } });
+    fireEvent.click(report());
+    fireEvent.click(screen.getByLabelText('Fermer la fiche'));
+    assert.equal(contact.value, 'Camille');
+    assert.equal(refresh().disabled, true);
+    assert.equal(writes, 0);
+    screen.rerender(<RaceControl {...props} repo={{ user: { role: 'viewer' } }}/>);
+    assert.equal(screen.queryByRole('button', { name: 'Signaler un événement' }), null);
+  } finally { cleanup(); }
+});
+
+test('Assignment warning gives the actual overlap and ignores self, adjacent and unconfirmed shifts', () => {
+  const other = { id: 'a', volunteerId: 'v', postId: 'b', date: '2026-06-07', start: '09:55', end: '10:40' };
+  const state = { posts: [{ id: 'b', name: 'Poste 7B' }], assignments: [other] };
+  const draft = { ...other, id: 'new', postId: 'a', start: '09:50', end: '10:30' };
+  assert.match(schedulingWarnings(state, draft)[0], /35 min.*Poste 7B.*09:55.*10:40/);
+  for (const change of [{ id: 'a' }, { end: '09:55' }, { volunteerId: 'other' }, { end: '' }]) {
+    assert.deepEqual(schedulingWarnings(state, { ...draft, ...change }), []);
+  }
+  other.status = 'pending';
+  assert.deepEqual(schedulingWarnings(state, draft), []);
+  Object.assign(other, { status: 'confirmed', date: '2026-06-06', start: '23:50', endDate: draft.date, end: '10:10' });
+  assert.match(schedulingWarnings(state, draft)[0], /20 min.*06\/06\/2026.*07\/06\/2026/);
 });

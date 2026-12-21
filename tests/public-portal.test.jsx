@@ -2,7 +2,9 @@ import './dom-environment.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { act, fireEvent, waitFor, within } from '@testing-library/react';
+import React from 'react';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
+import MapWorkspace from '../components/MapWorkspace';
 import { startPortal } from '../portal.js';
 import { publicState } from '../server/public-state.mjs';
 import { seedState, testTrace } from './helpers.mjs';
@@ -60,10 +62,9 @@ test('Public portal requires a private link and never opens the organizer map', 
   }
 });
 
-test('A post preview shares the map status and focuses the post after loading the protected trails', async () => {
+test('The protected map focuses post previews and searches operational points and owners', async () => {
   history.replaceState(null, '', '/?admin=1&edition=summer-2026');
-  const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
-  document.body.innerHTML = markup;
+  const workspace = render(<div id="next-app-shell"><MapWorkspace /></div>);
   const container = document.getElementById('map');
   Object.defineProperty(container, 'clientHeight', { value: 500 });
   const canvas = document.createElement('canvas');
@@ -79,6 +80,7 @@ test('A post preview shares the map status and focuses the post after loading th
     removeLayer: id => layers.delete(id),
     fitBounds: (bounds, options) => camera.push({ bounds, options }),
     easeTo: options => camera.push({ options }),
+    flyTo: options => camera.push({ options }),
     moveLayer() {}, on() {}, off() {}, resize() {}, remove() {}, stop() {},
   };
   const state = seedState();
@@ -86,6 +88,27 @@ test('A post preview shares the map status and focuses the post after loading th
   const empty = { ...post, id: 'empty', number: '102', name: 'Sortie du bois', date: '2026-06-14', start: '08:00', end: '10:00', lng: 1.012 };
   const unpositioned = { ...empty, id: 'unpositioned', number: '103', name: 'Poste à placer', lat: undefined, lng: undefined };
   state.posts.push(post, empty, unpositioned);
+  const volunteer = { id: 'search-volunteer', firstName: 'Élodie', lastName: 'Martin' };
+  state.volunteers.push(volunteer);
+  for (const [index, assignedPost] of [post, post, empty].entries()) {
+    state.assignments.push({ id: `search-assignment-${index}`, editionId: post.editionId, volunteerId: volunteer.id,
+      postId: assignedPost.id, date: '2026-06-14', start: '08:00', end: '09:00' });
+  }
+  state.assignments.push({ id: 'search-proposal', editionId: post.editionId, volunteerId: volunteer.id,
+    postId: unpositioned.id, status: 'proposed' });
+  const aid = { id: 'search-aid', editionId: post.editionId, number: '73', name: 'Fontaine du bois', lat: 45.03, lng: 1.03, visible: false };
+  state.aidStations.push(aid);
+  state.providers.push({ id: 'search-photo', typeId: 'photographer', company: 'Studio des Pins', mapPoints: [
+    { name: 'Lisière', lat: 45.04, lng: 1.04 }, { name: 'Étang', lat: 45.05, lng: 1.05 },
+  ] });
+  state.owners.push({ id: 'search-owner', firstName: 'André', lastName: 'Rivière' }, { id: 'other-owner', name: 'Autre contact' });
+  const ring = [[1.05, 45.045], [1.052, 45.045], [1.052, 45.048], [1.05, 45.045]];
+  state.parcels.push(
+    { id: 'search-parcel-1', editionId: post.editionId, ownerId: 'search-owner', geometry: { type: 'Polygon', coordinates: [ring] } },
+    { id: 'search-parcel-2', editionId: post.editionId, ownerId: 'search-owner', geometry: { type: 'MultiPolygon', coordinates: [[ring.map(([lng, lat]) => [lng + 0.02, lat])]] } },
+    { id: 'other-parcel', editionId: post.editionId, ownerId: 'other-owner', geometry: { type: 'Polygon', coordinates: [ring] } },
+    { id: 'older-parcel', editionId: 'winter-2026', ownerId: 'search-owner', geometry: { type: 'Polygon', coordinates: [ring] } },
+  );
   const suggestion = {
     ...post, id: 'street', status: 'pending', type: 'Croisement', category: 'Sécurité', priority: 'Haute', confidence: 'Forte',
     evidence: [{ type: 'Croisement', branches: 3, place: 'Chemin de l’Étang', source: 'OpenStreetMap', fact: 'Intersection', check: 'Visibilité', confidence: 'Forte' }],
@@ -140,12 +163,68 @@ test('A post preview shares the map status and focuses the post after loading th
     assert.equal(features.find(feature => feature.properties.id === empty.id).properties.marker, 'kelpost-post-empty');
     assert.ok(!features.some(feature => feature.properties.id === unpositioned.id));
     assert.ok(calls.includes('./api/course-trace?editionId=summer-2026&courseId=summer-42'));
+
+    const search = document.getElementById('publicVolunteerSearch');
+    const results = within(document.getElementById('publicVolunteerResults'));
+    const detail = within(document.getElementById('mapDetailPanel'));
+    const find = (value) => fireEvent.input(search, { target: { value } });
+    const choose = (name) => act(async () => fireEvent.click(results.getByRole('button', { name })));
+    const mobileSearch = document.getElementById('mobileSearch');
+    document.getElementById('staffToggle').checked = false;
+    fireEvent.click(mobileSearch);
+    assert.equal(mobileSearch.getAttribute('aria-expanded'), 'true');
+    find('martin elodie');
+    assert.equal(results.getAllByRole('button').length, 2);
+    await choose(/Élodie Martin.*Poste 101/);
+    assert.equal(camera.at(-1).options.zoom, 17);
+    assert.deepEqual(camera.at(-1).options.center, [post.lng, post.lat]);
+    assert.ok(document.getElementById('staffToggle').checked);
+    assert.equal(mobileSearch.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.getElementById('missionDialog').open, false);
+    assert.ok(detail.getByRole('heading', { name: 'Affectation de Élodie Martin' }));
+
+    find('103');
+    assert.ok(results.getByRole('button', { name: /Poste à placer.*Sans position/ }).disabled);
+    find('102');
+    await act(async () => fireEvent.keyDown(search, { key: 'Enter' }));
+    assert.deepEqual(camera.at(-1).options.center, [empty.lng, empty.lat]);
+
+    find('ravito 73');
+    await choose(/Fontaine du bois/);
+    assert.deepEqual(camera.at(-1).options.center, [aid.lng, aid.lat]);
+    assert.ok(sources.get('gt-aid-stations').data.features.some(({ properties }) => properties.id === aid.id));
+
+    document.getElementById('photographersToggle').checked = false;
+    find('photographe etang');
+    await choose(/Studio des Pins/);
+    assert.deepEqual(camera.at(-1).bounds, [[1.04, 45.04], [1.05, 45.05]]);
+    assert.ok(document.getElementById('photographersToggle').checked);
+
+    document.getElementById('ownersToggle').checked = false;
+    find('andre riviere');
+    await choose(/André Rivière.*2 parcelles/);
+    assert.deepEqual(camera.at(-1).bounds, [[1.05, 45.045], [1.072, 45.048]]);
+    const parcels = () => sources.get('org-parcels').data.features;
+    assert.deepEqual(parcels().filter(({ properties }) => properties.selected).map(({ properties }) => properties.id), ['search-parcel-1', 'search-parcel-2']);
+    assert.ok(parcels().find(({ properties }) => properties.id === 'other-parcel').properties.muted);
+    await act(async () => fireEvent.click(detail.getByRole('button', { name: 'Fermer' })));
+    assert.ok(parcels().every(({ properties }) => !properties.selected && !properties.muted));
+
+    find('riviere');
+    await choose(/André Rivière/);
+    await act(async () => fireEvent.change(document.getElementById('editionSelect'), { target: { value: 'winter-2026' } }));
+    assert.ok(parcels().every(({ properties }) => !properties.selected && !properties.muted));
+    assert.equal(document.getElementById('mapDetailPanel').hidden, true);
+    find('elodie martin');
+    assert.match(document.getElementById('publicVolunteerResults').textContent, /Aucun résultat/);
+
     await act(async () => fireEvent.click(document.getElementById('managerButton')));
     const mapButton = within(document.getElementById('orgPageHeading')).getByRole('button', { name: 'Voir la carte' });
     await act(async () => fireEvent.click(mapButton));
     assert.equal(document.getElementById('organization').hidden, true);
   } finally {
     await act(async () => portal?.dispose());
+    workspace.unmount();
     globalThis.fetch = originalFetch;
     if (originalFrame) globalThis.requestAnimationFrame = originalFrame;
     else delete globalThis.requestAnimationFrame;

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { POST_STATUS, postStatus } from '../../../map/post-markers.mjs';
 import { coverage, label } from '../../../domain.js';
 import { eventName } from '../../../lib/event-name.mjs';
 import { participates, participationDetails } from '../../../lib/participation.mjs';
@@ -20,10 +21,7 @@ const terrainStatuses = {
   to_mark: 'À baliser', marked: 'Balisé', to_unmark: 'À débaliser', unmarked: 'Débalisé',
 };
 
-function coverageTone(result) {
-  if (result.status === 'Complet') return 'full';
-  return result.assigned || result.status === 'Horaires à préciser' ? 'warn' : 'empty';
-}
+const postTones = { complete: 'full', needs_people: 'warn', empty: 'empty', review: 'review' };
 
 function awaitingReview(volunteer, editionId) {
   const details = participationDetails(volunteer, editionId);
@@ -32,9 +30,7 @@ function awaitingReview(volunteer, editionId) {
     (details.editionId === editionId || (!volunteer.application && !volunteer.applicationHistory?.length));
 }
 
-function CoverageCard({ posts, courses, assigned, required, percent, onNavigate, onEditPost }) {
-  const complete = posts.filter(row => row.tone === 'full').length;
-  const reinforcing = posts.filter(row => row.tone === 'warn').length;
+function CoverageCard({ posts, counts, courses, assigned, required, percent, onNavigate, onFilterPosts, onEditPost }) {
   const priorities = posts.filter(row => row.tone !== 'full').slice(0, 3);
   return <Card className="kp-accent kp-coverage">
     <div className="kp-row kp-between">
@@ -43,9 +39,13 @@ function CoverageCard({ posts, courses, assigned, required, percent, onNavigate,
     </div>
     <ProgressBar value={assigned} max={required} label="Places couvertes"/>
     <div className="kp-row kp-wrap kp-status-row">
-      <StatusBadge tone="full">{complete} complets</StatusBadge>
-      <StatusBadge tone="warn">{reinforcing} à renforcer</StatusBadge>
-      <StatusBadge tone="empty">{posts.length - complete - reinforcing} à affecter</StatusBadge>
+      {Object.entries(POST_STATUS).map(([id, { label }]) => (
+        <button key={id} type="button" className={`kp-chip kp-${postTones[id]}`}
+          onClick={() => onFilterPosts(id)}>
+          {counts[id]} {id === 'complete' && counts[id] > 1 ? 'complets' : label.toLowerCase()}
+          <Icon name="arrow" small/>
+        </button>
+      ))}
     </div>
     <div className="kp-rule"/>
     <div className="kp-row kp-between">
@@ -60,7 +60,7 @@ function CoverageCard({ posts, courses, assigned, required, percent, onNavigate,
           <b>{post.name}</b>
           <div className="kp-small kp-muted">{[`Poste ${post.number ?? '—'}`, ...courseNames].join(' · ')}</div>
         </div>
-        <span className="kp-small"><b>{result.assigned}/{result.required}</b></span>
+        <span className="kp-small"><b>{tone === 'review' ? POST_STATUS.review.label : `${result.assigned}/${result.required}`}</b></span>
         {onEditPost && <Button className="kp-sm kp-icon" icon="chevron" aria-label={`Gérer le poste ${post.name}`} onClick={() => onEditPost(post)}/>}
       </div>;
     })}
@@ -114,13 +114,13 @@ function TerrainPreparation({ operations = {}, aidStations, onNavigate }) {
   </Card>;
 }
 
-function Operations({ edition, overview, operations, applications, pending, hasApplications, onNavigate, onCreate, canBackup, canAudit }) {
+function Operations({ edition, overview, toStaff, counts, operations, applications, pending, hasApplications, onNavigate, onCreate, canBackup, canAudit }) {
   const priorities = [
-    [overview.uncovered.length, 'Compléter les équipes', 'posts'],
+    [toStaff, 'Compléter les équipes', 'posts'],
     ...(hasApplications ? [[applications.value ? pending : '–', 'Examiner les candidatures', 'applications']] : []),
     [overview.conflicts.length, 'Résoudre les chevauchements', 'posts'],
     [overview.inactive.length, 'Remplacer les bénévoles désactivés', 'posts'],
-    [overview.missing.length, 'Compléter les horaires et emplacements', 'posts'],
+    [counts.review, 'Compléter les horaires et emplacements', 'posts'],
   ];
   const shortcuts = [
     [`PC course · ${operations.incidents.length} événement(s) ouvert(s)`, 'raceControl', 'shield'],
@@ -158,7 +158,7 @@ function Operations({ edition, overview, operations, applications, pending, hasA
   </div>;
 }
 
-export function Dashboard({ repo, state, editionId, applications: sharedApplications, onNavigate, onCreate, onSave, onMap, onEditPost, onMapPoint, loadTrace, visibleCourses, notice }) {
+export function Dashboard({ repo, state, editionId, applications: sharedApplications, onNavigate, onCreate, onSave, onMap, onFilterPosts, onEditPost, onMapPoint, loadTrace, visibleCourses, notice }) {
   const [addingVolunteer, setAddingVolunteer] = useState(false);
   const edition = state.editions.find(item => item.id === editionId);
   const canEdit = repo.user?.role !== 'viewer';
@@ -169,8 +169,12 @@ export function Dashboard({ repo, state, editionId, applications: sharedApplicat
   const overview = useMemo(() => planningOverview(state, editionId), [state, editionId]);
   const posts = useMemo(() => overview.posts.map(post => {
     const result = coverage(state, post);
-    return { post, result, tone: coverageTone(result) };
+    const status = postStatus(post, result);
+    return { post, result, status, tone: postTones[status] };
   }), [overview, state]);
+  const counts = Object.fromEntries(Object.keys(POST_STATUS).map(id => [id, 0]));
+  for (const { status } of posts) counts[status]++;
+  const toStaff = counts.empty + counts.needs_people;
   const courses = useMemo(() => (state.courses || []).filter(course => course.editionId === editionId), [state, editionId]);
   const mapCourses = useMemo(() => courses.filter(course => visibleCourses ? visibleCourses(course) : course.visible !== false), [courses, visibleCourses]);
   const aidStations = useMemo(() => state.aidStations.filter(item => item.editionId === editionId), [state, editionId]);
@@ -201,13 +205,13 @@ export function Dashboard({ repo, state, editionId, applications: sharedApplicat
 
     <div className="kp-grid4">
       <MetricCard title="Bénévoles" value={active.length} description={`${available} disponibles à affecter`} icon="users" color="pink"/>
-      <MetricCard title="Postes terrain" value={posts.length} description={`${posts.length - overview.uncovered.length} postes complets`} icon="pin"/>
-      <MetricCard title="Postes à couvrir" value={overview.uncovered.length} description="Renfort ou affectation" icon="alert" color="yellow" tinted/>
+      <MetricCard title="Postes terrain" value={posts.length} description={`${counts.complete} ${counts.complete === 1 ? 'poste complet' : 'postes complets'}`} icon="pin"/>
+      <MetricCard title="Postes à traiter" value={toStaff + counts.review} description={`${toStaff} à pourvoir · ${counts.review} à vérifier`} icon="alert" color="yellow" tinted/>
       <MetricCard title="Affectations" value={`${assigned}/${required}`} description={`${percent}% des besoins couverts`} icon="checksquare" color="cream"/>
     </div>
 
     <div className="kp-grid2 kp-dashboard-section kp-field-grid">
-      <CoverageCard {...{ posts, courses, required, assigned, percent, onNavigate }} onEditPost={canEdit ? onEditPost : undefined}/>
+      <CoverageCard {...{ posts, counts, courses, required, assigned, percent, onNavigate, onFilterPosts }} onEditPost={canEdit ? onEditPost : undefined}/>
       <Card className="kp-mint-shadow kp-terrain">
         <div className="kp-row kp-between">
           <div><h2>Le terrain en un coup d'œil</h2><p className="kp-small kp-muted kp-caption">Aperçu des postes et parcours</p></div>
@@ -223,7 +227,7 @@ export function Dashboard({ repo, state, editionId, applications: sharedApplicat
       <RecentVolunteers volunteers={volunteers} assignments={operations.assignments} editionId={editionId} onNavigate={onNavigate}/>
       <TerrainPreparation operations={state.operations?.[editionId]} aidStations={aidStations} onNavigate={onNavigate}/>
     </div>
-    <Operations {...{ edition, overview, operations, applications, pending, hasApplications, onNavigate }} onCreate={canEdit ? onCreate : undefined}
+    <Operations {...{ edition, overview, toStaff, counts, operations, applications, pending, hasApplications, onNavigate }} onCreate={canEdit ? onCreate : undefined}
       canBackup={repo.capabilities.includes('backups')} canAudit={repo.capabilities.includes('audit')}/>
     {state.migrationNotes?.length > 0 && <details className="kp-card kp-dashboard-section">
       <summary>{state.migrationNotes.length} éléments importés à vérifier</summary>

@@ -6,7 +6,7 @@ import VolunteerAppLink from './VolunteerAppLink';
 import { participationDetails } from '../../lib/participation.mjs';
 import { normalize } from '../../domain.js';
 import { activeForEdition, setVolunteerActive } from '../../lib/participation.mjs';
-import { assignmentHours, editionIds, saveVolunteer, volunteerName } from './model.mjs';
+import { organizationRole, organizationRoles, assignmentHours, editionIds, matchingVolunteers, saveVolunteer, volunteerContext, volunteerName } from './model.mjs';
 
 const contactFields = [
   { name: 'firstName', label: 'Prénom', type: 'text', required: true },
@@ -23,11 +23,13 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
     ...initial, phone: initial.phone || '', email: initial.email || '', notes: initial.notes || '',
     ...(organizationMember ? { organizationRole: organizationRole(initial) } : { editionIds: initial.id ? editionIds(state, initial) : [editionId] }),
   }));
+  const initialDraft = useRef(draft);
+  const [prompt, setPrompt] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const footerRef = useRef(null);
   useEffect(() => {
-    if (error) footerRef.current?.scrollIntoView({ block: 'nearest' });
+    if (error) footerRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [error]);
   const update = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
   const terms = ['firstName', 'lastName', 'phone', 'email'].map(key => normalize(draft[key].trim())).filter(Boolean);
@@ -46,8 +48,29 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
   const original = base.volunteers.find(volunteer => volunteer.id === draft.id);
   const title = original ? `Modifier · ${original.firstName} ${original.lastName}` : organizationMember ? 'Ajouter un membre' : 'Ajouter un bénévole';
 
-  async function submit(event) {
+  function requestClose() {
+    if (JSON.stringify(draft) === JSON.stringify(initialDraft.current)) onClose();
+    else setPrompt({ discard: true });
+  }
+
+  function useExisting(volunteer) {
+    setPrompt(null);
+    setError('');
+    setDraft({
+      ...volunteer, phone: volunteer.phone || '', email: volunteer.email || '', notes: volunteer.notes || '',
+      ...(organizationMember ? { organizationRole: organizationRole(volunteer) } : { editionIds: [...new Set([...editionIds(state, volunteer), editionId])] }),
+    });
+  }
+
+  function submit(event) {
     event.preventDefault();
+    const matches = matchingVolunteers(state, draft);
+    if (matches.length) setPrompt({ matches });
+    else save();
+  }
+
+  async function save() {
+    setPrompt(null);
     setBusy(true); setError('');
     try {
       if (getSnapshot() !== base) throw Error('Les données ont changé pendant la saisie. Fermez cette fiche et ouvrez-la à nouveau.');
@@ -57,7 +80,8 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
     finally { setBusy(false); }
   }
 
-  return <Modal title={title} onClose={onClose} busy={busy} className={`volunteer-profile-dialog ${modalClassName || ''}`}>
+  return <>
+  <Modal title={title} onClose={requestClose} busy={busy} className={`volunteer-profile-dialog ${modalClassName || ''}`}>
     <form className="org-form volunteer-profile-form" onSubmit={submit}>
       <div className="volunteer-profile-body">
         {original&&edition&&repository?.remote&&repository.user?.role!=='viewer'&&typeof repository.request==='function'&&
@@ -73,10 +97,9 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
                 </label>)}
             </div>
             {suggestions.length > 0 && <section className="volunteer-suggestions"><h4>Fiches déjà présentes dans l’annuaire</h4>
-              {suggestions.map(volunteer => <button type="button" key={volunteer.id} onClick={() => setDraft({
-                ...volunteer, phone: volunteer.phone || '', email: volunteer.email || '', notes: volunteer.notes || '',
-                ...(organizationMember ? { organizationRole: organizationRole(volunteer) } : { editionIds: [...new Set([...editionIds(state, volunteer), editionId])] }),
-              })}>{volunteerName(volunteer)} · Utiliser cette fiche</button>)}
+              {suggestions.map(volunteer => <button type="button" key={volunteer.id} onClick={() => useExisting(volunteer)}>
+                {volunteerName(volunteer)} · {volunteerContext(state, volunteer, editionId)} · Utiliser cette fiche
+              </button>)}
             </section>}
             <label>Notes privées<textarea name="notes" rows={2} value={draft.notes} onChange={event => update('notes', event.target.value)}/></label>
           </section>
@@ -145,10 +168,25 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
       <footer ref={footerRef} className="volunteer-profile-footer">
         {error && <p className="org-error" role="alert">{error}</p>}
         <div className="volunteer-profile-actions">
-          <button type="button" disabled={busy} onClick={onClose}>Annuler</button>
+          <button type="button" disabled={busy} onClick={requestClose}>Annuler</button>
           <button type="submit" disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
         </div>
       </footer>
     </form>
-  </Modal>;
+  </Modal>
+  {prompt && <Modal title={prompt.discard ? 'Abandonner la saisie ?' : 'Fiche déjà présente'} className="volunteer-confirm" onClose={() => setPrompt(null)}>
+    {prompt.discard ? <>
+      <p>Les modifications non enregistrées seront perdues.</p>
+      <button type="button" className="primary-button" onClick={() => setPrompt(null)}>Continuer la saisie</button>
+      <button type="button" onClick={onClose}>Abandonner</button>
+    </> : <>
+      <p>Ce nom et cette adresse e-mail figurent déjà dans l’annuaire. Choisissez une fiche ou confirmez qu’il s’agit d’une autre personne.</p>
+      {prompt.matches.map(person => <button type="button" key={person.id} className="primary-button" onClick={() => useExisting(person)}>
+        Utiliser cette fiche · {volunteerName(person)} · {volunteerContext(state, person, editionId)}
+      </button>)}
+      <button type="button" onClick={() => setPrompt(null)}>Revenir à la saisie</button>
+      <button type="button" onClick={save}>Créer une autre personne</button>
+    </>}
+  </Modal>}
+  </>;
 }

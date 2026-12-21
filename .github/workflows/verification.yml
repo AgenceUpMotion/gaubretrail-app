@@ -1,5 +1,9 @@
 name: Vérification
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm --prefix mobile test
       - run: npm run build
       - run: npm run test:http
       - run: npm audit --audit-level=high

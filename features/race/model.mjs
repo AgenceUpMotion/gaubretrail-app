@@ -75,10 +75,7 @@ export function renderCommunication(template, state, editionId, volunteer, link 
   const planned = editionMissionAssignments(state, editionId).filter(assignment => assignment.volunteerId === volunteer.id);
   const assignments = planned.filter(assignment => attendance[assignment.id]?.status !== 'absent')
     .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.start || '').localeCompare(b.start || ''));
-  if (planned.length && !assignments.length && ['briefing', 'reminder'].includes(template.id)) {
-    return { subject: edition.name + ' · Absence signalée', text: 'Votre absence est enregistrée pour toutes vos missions. Aucune présence à confirmer.\n\n' + signature };
-  }
-  const missions = assignments.map(assignment => {
+  const postMissions = assignments.map(assignment => {
     const post = posts.get(assignment.postId);
     const title = [post.number && `Poste ${post.number}`, post.name].filter(Boolean).join(' – ');
     const start = assignment.start?.replace(':', 'h') || 'Début à préciser';
@@ -93,6 +90,9 @@ export function renderCommunication(template, state, editionId, volunteer, link 
     const details=[terrainNames[kind],item.deadline||item.date,item.unmarkDate?'Débalisage : '+item.unmarkDate:''].filter(Boolean).join(' · ');
     return '• '+(item.name||item.label||'Intervention terrain')+'\n  '+details;
   });
+  if (planned.length && !assignments.length && !terrainMissions.length && ['briefing', 'reminder'].includes(template.id)) {
+    return { subject: edition.name + ' · Absence signalée', text: 'Votre absence est enregistrée pour toutes vos missions. Aucune présence à confirmer.\n\n' + signature };
+  }
   const missions=[...postMissions,...terrainMissions].join('\n')||'L’organisation vous communiquera vos missions.';
   const values = {
     prenom: volunteer.firstName || label(volunteer), nom: volunteer.lastName || '', edition: edition.name,

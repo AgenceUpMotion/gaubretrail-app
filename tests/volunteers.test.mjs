@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStateStore } from '../lib/state-store.mjs';
-import { selectVolunteers, saveVolunteer, editionIds } from '../features/volunteers/model.mjs';
+import { volunteerOptions, selectVolunteers, saveVolunteer, editionIds } from '../features/volunteers/model.mjs';
 import { prepareContactImport, exportContacts } from '../contacts.js';
 import { validate, runnerPassageAt, runnerProgressAt, coordinateAtProgress, estimatePresence, publicData } from '../domain.js';
 import { brandLogoUrl } from '../theme.js';
@@ -185,4 +185,19 @@ test('Organization role survives CSV export and import without changing legacy m
   const imported=prepareContactImport(csv,'equipe.csv','volunteers',state,editionId,{organizationOnly:true});
   assert.equal(imported.next.volunteers[0].organizationRole,'Secrétaire');
   assert.throws(()=>validate({...next,volunteers:[{...next.volunteers[0],organizationRole:'a'.repeat(101)}]}),/rôle/);
+});
+
+test('Assignment options distinguish homonyms without exposing their email addresses', () => {
+  const people = ['aaa123456', 'bbb123456'].map(id => ({
+    firstName: 'Nina', lastName: 'Démo', email: 'private@example.test', id,
+  }));
+  const state = { volunteers: people, posts: [{ id: 'post', name: 'Poste 7A' }],
+    assignments: [{ volunteerId: people[0].id, postId: 'post', editionId: 'summer' }] };
+  const labels = volunteerOptions(state, people, 'summer').map(([, text]) => text);
+  assert.match(labels[0], /Poste 7A/);
+  assert.match(labels[1], /Sans poste/);
+  assert.doesNotMatch(labels.join(), /@/);
+  const winter = volunteerOptions(state, people, 'winter');
+  assert.notEqual(winter[0][1], winter[1][1]);
+  assert.equal(volunteerOptions(state, [people[0]], 'summer')[0][1], 'Nina Démo');
 });

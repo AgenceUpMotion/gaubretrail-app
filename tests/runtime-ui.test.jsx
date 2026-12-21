@@ -29,6 +29,7 @@ test('Customization saves branding and terrain options independently and updates
   };
   try {
     await act(async () => { await startPortal(); });
+    fireEvent.change(document.querySelector('#overview-sidebar input[type=search]'), {target:{value:'Personnalisation'}});
     await act(async () => document.querySelector('[data-nav="customization"]').click());
     const form = document.getElementById('customizationForm');
     assert.ok(form);
@@ -170,7 +171,7 @@ test('Organizer navigation stays mounted across views while forms share the same
     sections.scrollTop = 137;
     await act(async () => nav.querySelector('[data-nav="volunteers"]').click());
     assert.equal(group.getAttribute('aria-expanded'), 'false');
-    assert.equal(nav.querySelector('[aria-current="page"]').dataset.nav, 'volunteers');
+    assert.equal(nav.querySelector('[data-nav][aria-current="location"]').dataset.nav, 'volunteers');
     const area = document.querySelector('[data-react-feature="volunteers"]');
     assert.ok(area);
     fireEvent.click(within(area).getByRole('button', { name: 'Modifier Martin Alice' }));
@@ -180,6 +181,7 @@ test('Organizer navigation stays mounted across views while forms share the same
     await waitFor(() => assert.ok(!document.querySelector('dialog.react-dialog')));
     assert.equal(state.volunteers[0].lastName, 'Durand');
     assert.equal(portal.repo.state.volunteers[0].lastName, 'Durand');
+    fireEvent.change(nav.querySelector('input[type=search]'), {target:{value:'Équipe organisation'}});
     await act(async () => nav.querySelector('[data-nav="organizationTeam"]').click());
     const team = within(document.querySelector('#kelpost-overview [data-react-feature="organization-team"]'));
     assert.ok(team.getByRole('heading', { name: 'Équipe organisation' }));
@@ -194,9 +196,9 @@ test('Organizer navigation stays mounted across views while forms share the same
     await act(async () => nav.querySelector('[data-nav="terrain"]').click());
     fireEvent.click(header.getByRole('button', {name:'Ajouter un élément'}));
     for (const kind of ['Panneau','Ravitaillement','Débroussaillage','Balisage']) {
-      assert.ok(within(document.querySelector('.work-modal')).getByRole('button', {name:kind}));
+      assert.ok(within(document.querySelector('.tf-panel')).getByRole('button', {name:kind}));
     }
-    fireEvent.click(within(document.querySelector('.work-modal')).getByRole('button',{name:'Fermer la fiche'}));
+    fireEvent.click(within(document.querySelector('.tf-panel')).getByRole('button',{name:'Annuler'}));
     await act(async () => nav.querySelector('[data-nav="aidStations"]').click());
     assert.ok(header.getByRole('button',{name:'Ajouter un ravito'}));
     assert.ok(header.getByRole('button',{name:'Calcul des consommables'}));
@@ -224,6 +226,8 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(postDialog.open, false);
     assert.equal(state.assignments[0].postId, postId);
     assert.equal(state.assignments[0].volunteerId, 'v');
+    assert.match(within(assignments()).getByRole('status').textContent, /Enregistré/);
+    assert.equal(document.getElementById('orgStatus').textContent, '');
     assert.equal(assignments().open, true);
     await act(async () => fireEvent.click(within(assignments()).getByRole('button', { name: 'Modifier l’affectation de Alice Durand' })));
     fireEvent.change(assignmentForm.getByLabelText('Instructions visibles par le bénévole'), { target: { value: 'Rendez-vous au PC course' } });
@@ -307,7 +311,7 @@ test('Organizer navigation stays mounted across views while forms share the same
     assert.equal(opener.getAttribute('aria-expanded'), 'true');
     await act(async () => menu.querySelector('[data-nav="volunteers"]').click());
     assert.equal(menu.open, false);
-    assert.equal(shell.querySelector('.kp-breadcrumb strong').textContent, 'Bénévoles');
+    assert.equal(shell.querySelector('.kp-breadcrumb strong').textContent, 'Annuaire');
     fireEvent.click(opener);
     assert.equal(menu.open, true);
     const editionPicker = within(menu).getByRole('combobox', { name: 'Édition active' });
@@ -410,6 +414,7 @@ test('Course page saves timing points, opens a sheet and imports GPX and KML fil
     fireEvent.click(within(sheet).getByRole('button', { name: 'Fermer' }));
     assert.equal(sheet.open, false);
 
+    fireEvent.change(document.querySelector('#overview-sidebar input[type=search]'), {target:{value:'Personnalisation'}});
     await act(async () => document.querySelector('[data-nav="customization"]').click());
     assert.equal(sheet.querySelectorAll('.course-sheet').length, 0);
     assert.equal(sheet.querySelectorAll('#customizationForm').length, 1);
@@ -451,6 +456,63 @@ test('Course page saves timing points, opens a sheet and imports GPX and KML fil
     globalThis.FormData = originalFormData;
     if (originalDOMParser === undefined) delete globalThis.DOMParser;
     else globalThis.DOMParser = originalDOMParser;
+    document.body.replaceChildren();
+    history.replaceState(null, '', '/');
+  }
+});
+
+test('Les compteurs ouvrent les mêmes postes que les filtres, y compris les horaires et positions manquants', async () => {
+  const state = seedState();
+  const editionId = state.editions[0].id;
+  const date = '2026-07-12';
+  state.editions[0].date = date;
+  const slot = { editionId, date, start: '08:00', end: '10:00' };
+  const post = { ...slot, required: 2, lat: 46, lng: -1 };
+  state.posts = [
+    { ...post, id: 'full', number: '1', name: 'Départ', required: 1 },
+    { ...post, id: 'partial', number: '2', name: 'Contrôle' },
+    { ...post, id: 'empty', number: '3', name: 'Arrivée' },
+    { ...post, id: 'time', number: '4', name: 'Ravito', start: '', end: '' },
+    { ...post, id: 'location', number: '5', name: 'Croisement', lat: null },
+  ];
+  state.volunteers = ['a', 'b'].map(id => ({ id, firstName: id, lastName: 'Test', active: true, editionIds: [editionId] }));
+  state.assignments = ['full', 'partial'].map((postId, i) => ({
+    ...slot, id: 'assignment' + i, volunteerId: state.volunteers[i].id, postId,
+  }));
+  const originalFetch = globalThis.fetch;
+  const previous = localStorage.getItem('gaubretrail-edition');
+  localStorage.setItem('gaubretrail-edition', editionId);
+  history.replaceState(null, '', '/?admin=1');
+  document.body.innerHTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
+  globalThis.fetch = async url => {
+    if (url === './api/session') return Response.json({ available: true, configured: true, admin: true, capabilities: ['state'], user: { role: 'organizer' } });
+    if (url === './api/state') return Response.json({ state, revision: 1 });
+    if (url === './data/forms.json') return Response.json(JSON.parse(readFileSync(new URL('../data/forms.json', import.meta.url), 'utf8')));
+    if (url.startsWith('./api/course-trace?')) return Response.json(testTrace());
+    throw Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    await act(async () => { await startPortal(); });
+    const ids = () => [...document.querySelectorAll('.reference-post-card [data-post-assignments]')].map(el => el.dataset.postAssignments);
+    for (const [label, status, expected] of [
+      ['1 complet', 'complete', ['full']], ['1 à renforcer', 'needs_people', ['partial']],
+      ['1 à affecter', 'empty', ['empty']], ['2 à vérifier', 'review', ['time', 'location']],
+    ]) {
+      const counters = within(document.querySelector('.kp-status-row'));
+      await act(async () => fireEvent.click(counters.getByRole('button', { name: label })));
+      assert.equal(document.querySelector('#orgFilter').value, status);
+      assert.deepEqual(ids(), expected);
+      const posts = within(document.querySelector('[data-react-feature="posts"]'));
+      fireEvent.click(posts.getByRole('button', { name: /Filtres/ }));
+      fireEvent.change(posts.getByLabelText('Trier les postes'), { target: { value: 'desc' } });
+      fireEvent.click(posts.getByRole('button', { name: 'Réinitialiser' }));
+      assert.deepEqual(ids(), state.posts.map(item => item.id));
+      await act(async () => document.querySelector('#overview-sidebar [data-nav="dashboard"]').click());
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous === null) localStorage.removeItem('gaubretrail-edition');
+    else localStorage.setItem('gaubretrail-edition', previous);
     document.body.replaceChildren();
     history.replaceState(null, '', '/');
   }

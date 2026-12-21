@@ -1,8 +1,10 @@
 import { createPortal } from 'react-dom';
 import React, { useState, useRef } from 'react';
 import { createMapViews, LivePanel } from './components/mapViews';
+import { volunteerOptions } from './features/volunteers/model.mjs';
 import { participates } from './lib/participation.mjs';
 import { createCadastreSession } from './map/cadastre.mjs';
+import { isPhotographer, mapSearch, parcelPositions, photographerPoints } from './map/search.mjs';
 import ParcelOwnerPicker from './features/organization/ParcelOwnerPicker';
 import ActionIcon from './components/ui/ActionIcon';
 import {
@@ -35,6 +37,8 @@ import {
   equipmentGroups,
   equipmentGroup as inferEquipmentGroup,
   ownerFields,
+  assignmentHours,
+  schedulingWarnings,
 } from './features/organization/page-model.mjs';
 import { postSlots, staffingGaps } from './features/planning/model.mjs';
 import { applyTimelineSchedules, timelinePlan } from './features/race/timeline.mjs';
@@ -47,7 +51,6 @@ import {
   normalize,
   coordinates,
   coverage,
-  conflicts,
   legacyState,
   acceptLegacy,
   profile,
@@ -150,10 +153,6 @@ const postHours = (post) =>
     : post.start && post.end
       ? `${post.start}–${post.end}`
       : '—';
-const assignmentHours = (assignment) =>
-  assignment.start && assignment.end
-    ? `${assignment.start}–${assignment.end}`
-    : assignment.scheduleLabel || 'Horaire à préciser';
 const publicDateLabel = (value) => {
   if (!value) return 'Date à préciser';
   const date = new Date(`${value}T12:00:00`);
@@ -210,6 +209,7 @@ export async function initOrganization({
     profileMarker = null,
     liveTime = null,
     liveCourseId = '';
+  let selectedOwnerId = null;
   const traces = new Map(),
     visibility = new Map();
   let scheduleCache;
@@ -234,11 +234,6 @@ export async function initOrganization({
     Boolean(volunteer.organizationMember) || volunteerEditionIds(volunteer).includes(id);
   const editionVolunteers = () =>
     state.volunteers.filter((volunteer) => !volunteer.organizationMember && volunteerInEdition(volunteer));
-  const providerPoints = (provider) => {
-    const points =
-      Array.isArray(provider?.mapPoints) && provider.mapPoints.length ? provider.mapPoints : [provider];
-    return points.filter(coordinates);
-  };
   const providerEditionDetails = (provider) => provider?.editionDetails?.[editionId] || {};
   const toggleEnabled = (id) => byId(id)?.checked ?? true;
   const ref = (key, id) => state[key].find((r) => r.id === id),
@@ -347,7 +342,9 @@ export async function initOrganization({
     );
   }
   renderTools();
+  let postNotice;
   const status = (message, error = false) => {
+    postNotice = null;
     const notice = byId('orgStatus');
     notice.className = `kelpost-feedback feedback-toast ${error ? 'org-error' : 'org-notice'}`;
     notice.dataset.kind = error ? 'error' : 'success';
@@ -370,23 +367,27 @@ export async function initOrganization({
       ) : null,
     );
   };
-  async function commit(next) {
+  async function commit(next, { savedPostId } = {}) {
     if (busy) throw Error('Enregistrement en cours.');
     busy = true;
     try {
       await repo.save(next);
       state = repo.state;
-      status(repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.');
+      const message = repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.';
+      const inline = tab === 'posts' && savedPostId && byId('post-assignments-' + savedPostId)?.open;
+      status(inline ? '' : message);
+      if (inline) postNotice = { postId: savedPostId, message };
       render();
+      if (inline && !byId('post-assignments-' + savedPostId)?.open) status(message);
       renderMap();
     } finally {
       busy = false;
     }
   }
-  const mutate = async (fn) => {
+  const mutate = async (fn, options) => {
     const next = structuredClone(state);
     fn(next);
-    await commit(next);
+    await commit(next, options);
   };
   function setOrganizerVisible(visible) {
     root.hidden = !visible;
@@ -403,7 +404,7 @@ export async function initOrganization({
     renderShell();
     return onMapRequested();
   }
-  function open(nextTab = tab) {
+  function open(nextTab = tab, initialPostStatus) {
     if (parcelMode) endParcelSelection();
     if (picking?.kind === 'polygon') cancelPick();
     const changed = tab !== nextTab;
@@ -412,9 +413,10 @@ export async function initOrganization({
       courseSheetView = null;
       dialog.close();
     }
+    postNotice = null;
     tab = nextTab;
     setOrganizerVisible(true);
-    render();
+    render(initialPostStatus);
     if (changed) {
       root.querySelector('.org-main').scrollTop = 0;
       referenceHost.scrollTop = 0;
@@ -538,6 +540,7 @@ export async function initOrganization({
     }
   }
   async function reloadOrganization() {
+    postNotice = null;
     state = await repo.reload();
     terrain?.replaceState(legacyState(state, editionId));
     if (!state.editions.some((item) => item.id === editionId)) {
@@ -553,11 +556,12 @@ export async function initOrganization({
     if (picking) cancelPick();
     if (parcelMode) endParcelSelection();
     if (dialog.open) dialog.close();
+    postNotice = null;
     editionId = id;
     localStorage.setItem('gaubretrail-edition', id);
     applySeasonTheme(edition().season);
-    byId('publicVolunteerSearch').value = '';
-    paint(byId('publicVolunteerResults'), null);
+    resetFinder();
+    hideMapDetail();
     publicDialog.close();
     profileBox.hidden = true;
     profileMarker?.remove();
@@ -628,6 +632,7 @@ export async function initOrganization({
       onLogout: logout,
       onCreate: createEntity,
       onSave: commit,
+      onFilterPosts: (status) => open('posts', status),
       onEditPost: (post) => edit('posts', post),
       onMap: close,
       loadTrace: getTrace,
@@ -647,7 +652,7 @@ export async function initOrganization({
       },
     });
   }
-  function render() {
+  function render(initialPostStatus) {
     applyTerrainOptions(state.settings?.terrainOptions, !repo.independent);
     const flat = byId('terrainToggle').disabled;
     paint(
@@ -660,12 +665,9 @@ export async function initOrganization({
         </>
       ),
     );
-    paint(
-      document.querySelector('.panel-intro'),
-      flat
-        ? 'Choisissez une distance puis explorez le tracé sur la carte.'
-        : 'Choisissez une distance puis explorez le tracé en relief.',
-    );
+    document.querySelector('.panel-intro').textContent = flat
+      ? 'Choisissez une distance puis explorez le tracé sur la carte.'
+      : 'Choisissez une distance puis explorez le tracé en relief.';
     if (!repo.admin) return;
     if (!organizationViews.includes(tab) && organizationView) {
       organizationView.unmount();
@@ -678,6 +680,7 @@ export async function initOrganization({
     if (overviewViewNames.includes(tab)) return;
     organizationView ||= mountOrganizationView(byId('orgContent'), headingText);
     organizationView.render({
+      initialPostStatus,
       view: tab,
       title: currentPageTitle(),
       repo,
@@ -697,6 +700,7 @@ export async function initOrganization({
   function pageApi() {
     return {
       edit,
+      postNotice,
       save: commit,
       mutate,
       getState: () => state,
@@ -726,24 +730,16 @@ export async function initOrganization({
         await close();
         if (key === 'courses') await focusCourse(item);
         else if (key === 'parcels') {
-          const points = item.geometry.coordinates.flat(item.geometry.type === 'Polygon' ? 1 : 2);
-          const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
-          for (const point of points) bounds.extend(point);
+          const points = parcelPositions(item);
+          if (!points.length) return;
+          const bounds = mapBounds(points);
           if (!byId('ownersToggle').checked) {
             byId('ownersToggle').checked = true;
             await renderMap();
           }
-          map.stop();
           const [[west, south], [east, north]] = bounds.toArray();
           openMapDetail({ ...item, lng: (west + east) / 2, lat: (north + south) / 2 }, key);
-          const compact = window.matchMedia('(max-width: 800px)').matches;
-          map.fitBounds(bounds, {
-            maxZoom: 18,
-            pitch: 0,
-            padding: compact
-              ? { top: 60, left: 30, right: 30, bottom: 220 }
-              : { top: 80, left: 60, right: 390, bottom: 80 },
-          });
+          fitMapDetail(bounds);
         } else showPoint(item, key, key === 'posts' ? 16 : undefined);
       },
       profile: async (course) => {
@@ -990,9 +986,9 @@ export async function initOrganization({
           : rows(collection);
       options = [
         ['', members ? 'Non attribué' : 'Choisir…'],
-        ...records
-          .filter((v) => collection !== 'volunteers' || participates(v,editionId) || v.id === value)
-          .map((v) => [v.id, collection === 'posts' ? 'Poste ' + v.number + ' · ' + v.name : label(v)]),
+        ...(collection === 'volunteers'
+          ? volunteerOptions(state, records.filter(v => participates(v, editionId) || v.id === value), editionId)
+          : records.map(v => [v.id, collection === 'posts' ? 'Poste ' + v.number + ' · ' + v.name : label(v)])),
       ];
     }
     const defaults = { ownerAgreement: 'to_contact', ownerThanked: 'todo', ownerRole: 'owner', courses: [] };
@@ -1345,7 +1341,7 @@ export async function initOrganization({
 
   function ProviderDetails({ record: r }) {
     const currentDetails = providerEditionDetails(r);
-    const [points, setPoints] = useState(() => providerPoints(r).map((p) => ({ ...p, id: p.id || uid() })));
+    const [points, setPoints] = useState(() => photographerPoints(r).map((p) => ({ ...p, id: p.id || uid() })));
     const history = Object.entries(r.editionDetails || {}).map(([id, details]) => (
       <li key={id}>
         {name('editions', id)} ·{' '}
@@ -1633,6 +1629,19 @@ export async function initOrganization({
     );
   }
   function EntityForm({ collection: key, record: r, submit, batch }) {
+    const [warnings, setWarnings] = useState(() => key === 'assignments' ? schedulingWarnings(state, r) : []);
+    function checkSchedule(event) {
+      const form = event.currentTarget;
+      const refresh = () => {
+        const assignment = { ...r };
+        for (const field of ['volunteerId', 'date', 'start', 'endDate', 'end']) {
+          assignment[field] = form.elements[field].value;
+        }
+        setWarnings(schedulingWarnings(state, assignment));
+      };
+      if (event.target.name === 'postId') updateAssignment(event).then(refresh);
+      else if (['volunteerId', 'date', 'start', 'endDate', 'end'].includes(event.target.name)) refresh();
+    }
     const [terms, setTerms] = useState([]);
     const [saving, setSaving] = useState(false);
     const [invitation, setInvitation] = useState('');
@@ -1696,7 +1705,7 @@ export async function initOrganization({
         className="org-form"
         aria-busy={saving}
         onSubmit={(e) => submit(e, key === 'parcels' ? setSaving : undefined)}
-        onChange={key === 'assignments' ? updateAssignment : undefined}
+        onChange={key === 'assignments' ? checkSchedule : undefined}
         onInput={search ? query : undefined}
       >
         <h2>
@@ -1729,7 +1738,14 @@ export async function initOrganization({
             </details>
           </>
         ) : (
-          <div className="org-form-grid">{forms[key].fields.map((f) => fieldView(f, r, key))}</div>
+          <div className="org-form-grid">{forms[key].fields.map(f => (
+            <React.Fragment key={f[0]}>
+              {fieldView(f, r, key)}
+              {key === 'assignments' && f[0] === 'postId' && <div role="status" className="schedule-warnings">
+                {warnings.map((warning, index) => <div key={index}>{warning}</div>)}
+              </div>}
+            </React.Fragment>
+          ))}</div>
         )}
         {forms[key].fields.some((f) => f[0] === 'lat') && (
           <button id="pickCoordinates" type="button" onClick={pickCoordinates}>
@@ -1952,12 +1968,10 @@ export async function initOrganization({
           if (checkpoints.length) next.intermediateTimes = checkpoints;
           else delete next.intermediateTimes;
         }
-        if (
-          key === 'assignments' &&
-          conflicts(state, next).length &&
-          !confirm('Ce bénévole a déjà une mission sur ce créneau. Enregistrer malgré le chevauchement ?')
-        )
-          return;
+        if (key === 'assignments') {
+          const warnings = schedulingWarnings(state, next);
+          if (warnings.length && !confirm(warnings.join('\n') + '\nEnregistrer malgré le chevauchement ?')) return;
+        }
         error.textContent = '';
         if (key === 'parcels' && !next.ownerId && !data.has('newOwner'))
           throw Error('Choisissez un contact ou créez sa fiche pour associer la parcelle.');
@@ -2029,7 +2043,7 @@ export async function initOrganization({
               (post) => post.editionId === next.id && (!post.date || post.date === previousDate),
             ))
               post.date = next.date;
-        });
+        }, key === 'assignments' ? { savedPostId: next.postId } : undefined);
         if (form.isConnected) dialog.close();
         if (selection && selection === parcelMode && form.isConnected) {
           selection.ownerId = next.ownerId;
@@ -2141,7 +2155,44 @@ export async function initOrganization({
       </div>
     );
   }
-  function openMapDetail(p, key) {
+  function showMapDetail(content) {
+    paint(mapDetail, <>
+      <button type="button" className="map-detail-close" onClick={hideMapDetail} aria-label="Fermer">×</button>
+      {content}
+    </>);
+    mapDetail.hidden = false;
+  }
+  function hideMapDetail() {
+    const restoreFocus = mapDetail.contains(document.activeElement);
+    mapDetail.hidden = true;
+    if (selectedOwnerId) {
+      selectedOwnerId = null;
+      renderParcelData();
+    }
+    if (restoreFocus) {
+      const compact = window.matchMedia('(max-width: 800px)').matches;
+      byId(compact ? 'mobileSearch' : 'publicVolunteerSearch')?.focus();
+    }
+  }
+  function mapBounds(points) {
+    const first = points[0].slice(0, 2);
+    const bounds = new maplibregl.LngLatBounds(first, first);
+    for (const point of points) bounds.extend(point.slice(0, 2));
+    return bounds;
+  }
+  function fitMapDetail(bounds, maxZoom = 18) {
+    const compact = window.matchMedia('(max-width: 800px)').matches;
+    map.stop();
+    map.resize();
+    map.fitBounds(bounds, {
+      maxZoom,
+      pitch: 0,
+      padding: compact
+        ? { top: 60, left: 30, right: 30, bottom: 220 }
+        : { top: 80, left: 60, right: 390, bottom: 80 },
+    });
+  }
+  function openMapDetail(p, key, mission) {
     if (!p) return;
     const c = key === 'posts' ? coverage(state, p) : null,
       assigned =
@@ -2174,12 +2225,8 @@ export async function initOrganization({
       emailBody = afterEvent
         ? `Bonjour ${label(owner)},\n\nToute l’équipe de ${eventName(state.settings)} vous remercie pour votre accueil et votre accord lors de l’édition ${edition().name}.\n\nBien cordialement,\nL’organisation de ${eventName(state.settings)}`
         : `Bonjour ${label(owner)},\n\nDans le cadre de l’édition ${edition().name}, nous souhaitons confirmer votre accord pour le passage des coureurs sur votre parcelle.\n\nBien cordialement,\nL’organisation de ${eventName(state.settings)}`;
-    paint(
-      mapDetail,
+    showMapDetail(
       <>
-        <button className="map-detail-close" onClick={hideDetail} aria-label="Fermer">
-          ×
-        </button>
         <div className="map-detail-content">
           <small>
             {key === 'posts'
@@ -2188,12 +2235,18 @@ export async function initOrganization({
                 ? 'RAVITAILLEMENT'
                 : key === 'parcels'
                   ? 'PROPRIÉTAIRE'
-                  : 'POINT OPÉRATIONNEL'}
+                  : key === 'providers' ? 'PHOTOGRAPHE' : 'POINT OPÉRATIONNEL'}
           </small>
           <h2>{heading}</h2>
-          <p className="map-detail-name">
-            {key === 'parcels' ? p.name || 'Parcelle sans référence' : p.name || p.company || ''}
-          </p>
+          {key === 'parcels' && <p className="map-detail-name">{p.name || 'Parcelle sans référence'}</p>}
+          {(key === 'posts' || key === 'aidStations') && p.name && <p className="map-detail-name">{p.name}</p>}
+          {mission && <>
+            <h3>Affectation de {label(mission.volunteer)}</h3>
+            <ul>{mission.assignments.map((assignment) => <li key={assignment.id}>
+              {publicDateLabel(assignment.date || p.date)} · {assignmentHours(assignment)}
+              {assignment.instructions && <p className="map-detail-instructions">{assignment.instructions}</p>}
+            </li>)}</ul>
+          </>}
           {owner ? (
             <>
               <dl className="map-owner-details">
@@ -2280,11 +2333,13 @@ export async function initOrganization({
             ''
           )}
           {p.instructions ? <p className="map-detail-instructions">{p.instructions}</p> : ''}
+          {key === 'aidStations' && p.information && <p className="map-detail-instructions">{p.information}</p>}
+          {mission && links(p)}
         </div>
         {repo.admin && key === 'parcels' && (
           <div className="map-detail-actions">
             <button onClick={() => {
-              hideDetail();
+              hideMapDetail();
               edit('parcels', ref('parcels', p.id));
             }}>Modifier la parcelle ou le contact associé</button>
           </div>
@@ -2293,7 +2348,7 @@ export async function initOrganization({
           <div className="map-detail-actions">
             <button
               onClick={() => {
-                hideDetail();
+                hideMapDetail();
                 open('posts');
                 edit('posts', ref('posts', p.id));
               }}
@@ -2303,7 +2358,7 @@ export async function initOrganization({
             </button>
             <button
               onClick={() => {
-                hideDetail();
+                hideMapDetail();
                 navigate('posts', p.id);
               }}
               data-map-assignments={p.id}
@@ -2316,29 +2371,20 @@ export async function initOrganization({
         )}
       </>,
     );
-    mapDetail.hidden = false;
-    document.querySelector('.map-stage').classList.add('has-map-detail');
-    function hideDetail() {
-      mapDetail.hidden = true;
-      document.querySelector('.map-stage').classList.remove('has-map-detail');
-    }
   }
-  function showPoint(p, key, zoom = 15.2) {
+  function showPoint(p, key, zoom = 15.2, mission) {
     if (!coordinates(p)) return;
     const compact = window.matchMedia('(max-width: 800px)').matches;
     map.stop();
     map.resize();
-    openMapDetail(p, key);
-    (window.requestAnimationFrame || (callback => setTimeout(callback, 0)))(() =>
-      map.easeTo({
-        center: [Number(p.lng), Number(p.lat)],
-        zoom,
-        pitch: compact ? 16 : 22,
-        offset: compact ? [0, -90] : [-170, 0],
-        duration: 850,
-        essential: true,
-      }),
-    );
+    openMapDetail(p, key, mission);
+    map.easeTo({
+      center: [p.lng, p.lat],
+      zoom,
+      pitch: compact ? 16 : 22,
+      offset: compact ? [0, -90] : [-170, 0],
+      duration: 850,
+    });
   }
   const liveClockLabel = (minutes) => {
     const value = formatClock(minutes);
@@ -2930,6 +2976,27 @@ export async function initOrganization({
   }
   let mapGeneration = 0,
     operationalMapBound = false;
+  function renderParcelData() {
+    source('org-parcels', {
+      type: 'FeatureCollection',
+      features: repo.admin && toggleEnabled('ownersToggle') ? rows('parcels').map((parcel) => {
+        const owner = ref('owners', parcel.ownerId);
+        const status = ownerForEdition(owner || {}, editionId).agreementStatus;
+        const ownerName = owner && label(owner) !== '—' ? label(owner) : 'Propriétaire inconnu';
+        return {
+          type: 'Feature',
+          properties: {
+            id: parcel.id,
+            selected: Boolean(selectedOwnerId && parcel.ownerId === selectedOwnerId),
+            muted: Boolean(selectedOwnerId && parcel.ownerId !== selectedOwnerId),
+            color: { approved: '#91E0C3', pending: '#FCFE47', to_contact: '#FA65A5', refused: '#B4232D' }[status] || '#FA65A5',
+            label: ownerName + '\n' + (ownerAgreementLabels[status] || 'À contacter'),
+          },
+          geometry: parcel.geometry,
+        };
+      }) : [],
+    });
+  }
   async function renderMap() {
     const generation = ++mapGeneration;
     for (const id of routeLayers) {
@@ -2946,9 +3013,14 @@ export async function initOrganization({
       const select = (layer, key) => {
         if (map.getLayer(layer))
           map.on('click', layer, (event) => {
-            const id = event.features?.[0]?.properties?.id;
+            const feature = event.features?.[0];
+            const id = feature?.properties?.id;
             const record = ref(key, id);
-            if (record) showPoint(record, key);
+            if (!record) return;
+            if (key === 'providers') {
+              const [lng, lat] = feature.geometry.coordinates;
+              showPoint({ ...record, lng, lat }, key, 16);
+            } else showPoint(record, key);
           });
       };
       const interactive = [
@@ -2990,12 +3062,12 @@ export async function initOrganization({
           .map((record) => ({ record, ...coverage(state, record) }))
       : [];
     const visibleAidStations = toggleEnabled('aidToggle')
-      ? rows('aidStations').filter((p) => coordinates(p) && p.visible !== false)
+      ? rows('aidStations').filter((p) => coordinates(p) && (repo.admin || p.visible !== false))
       : [];
     const visiblePhotographers = toggleEnabled('photographersToggle')
       ? rows('providers').filter((p) => {
           const type = ref('providerTypes', p.typeId);
-          return providerPoints(p).length && normalize(`${p.typeId} ${type?.name}`).includes('photo');
+          return photographerPoints(p).length && isPhotographer(p, type);
         })
       : [];
     const visiblePoints = toggleEnabled('mapPointsToggle')
@@ -3071,38 +3143,26 @@ export async function initOrganization({
           'fill-extrusion-opacity': 0.9,
         },
       });
-    source('org-parcels', {
-      type: 'FeatureCollection',
-      features:
-        repo.admin && toggleEnabled('ownersToggle')
-          ? rows('parcels').map((p) => {
-              const owner = ref('owners', p.ownerId);
-              const status = ownerForEdition(owner || {}, editionId).agreementStatus;
-              const ownerName = owner && label(owner) !== '—' ? label(owner) : 'Propriétaire inconnu';
-              return {
-                type: 'Feature',
-                properties: {
-                  id: p.id,
-                  color: { approved: '#91E0C3', pending: '#FCFE47', to_contact: '#FA65A5', refused: '#B4232D' }[status],
-                  label: ownerName + '\n' + (ownerAgreementLabels[status] || 'À contacter'),
-                },
-                geometry: p.geometry,
-              };
-            })
-          : [],
-    });
+    renderParcelData();
     if (!map.getLayer('org-parcels-fill')) {
       map.addLayer({
         id: 'org-parcels-fill',
         type: 'fill',
         source: 'org-parcels',
-        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.4 },
+        paint: {
+          'fill-color': ['case', ['boolean', ['get', 'selected'], false], '#FCFE47', ['get', 'color']],
+          'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.62, ['boolean', ['get', 'muted'], false], 0.15, 0.4],
+        },
       });
       map.addLayer({
         id: 'org-parcels-line',
         type: 'line',
         source: 'org-parcels',
-        paint: { 'line-color': '#151515', 'line-width': 2.4, 'line-dasharray': [3, 2] },
+        paint: {
+          'line-color': '#151515',
+          'line-width': ['case', ['boolean', ['get', 'selected'], false], 4, 2.4],
+          'line-opacity': ['case', ['boolean', ['get', 'muted'], false], 0.35, 1],
+        },
       });
       map.addLayer({
         id: 'org-parcels-label',
@@ -3344,152 +3404,59 @@ export async function initOrganization({
     if (map.getSource(id)) map.getSource(id).setData(data);
     else map.addSource(id, { type: 'geojson', data });
   }
+  function resetFinder() {
+    byId('publicVolunteerSearch').value = '';
+    finder();
+  }
+  function focusSearchResult(result) {
+    if (picking || parcelMode) return;
+    document.dispatchEvent(new window.Event('trail-close-panels'));
+    resetFinder();
+    hideMapDetail();
+
+    const { key, item, points, volunteer, assignments } = result;
+    const toggle = byId({
+      posts: 'staffToggle', aidStations: 'aidToggle', providers: 'photographersToggle', owners: 'ownersToggle',
+    }[key]);
+    if (key === 'owners') selectedOwnerId = item.id;
+    if (!toggle.checked) {
+      toggle.checked = true;
+      renderMap();
+    } else if (key === 'owners') renderParcelData();
+
+    if (key === 'owners' || (key === 'providers' && points.length > 1)) {
+      showMapDetail(<div className="map-detail-content">
+        <small>{key === 'owners' ? 'PROPRIÉTAIRE' : 'PHOTOGRAPHE'}</small>
+        <h2>{result.title}</h2>
+        <p className="map-detail-name">{result.detail}</p>
+      </div>);
+      fitMapDetail(mapBounds(key === 'owners' ? points : points.map(({ lng, lat }) => [lng, lat])), key === 'owners' ? 18 : 16);
+    } else {
+      const point = key === 'providers' ? { ...item, lng: points[0].lng, lat: points[0].lat } : item;
+      showPoint(point, key, key === 'posts' ? 17 : 16, volunteer && { volunteer, assignments });
+    }
+    mapDetail.querySelector('.map-detail-close')?.focus({ preventScroll: true });
+  }
   function finder() {
-    const q = normalize(byId('publicVolunteerSearch').value.trim()),
-      el = byId('publicVolunteerResults');
-    if (!repo.admin || q.length < 2) {
+    const query = byId('publicVolunteerSearch').value.trim(), el = byId('publicVolunteerResults');
+    el.classList.toggle('open', Boolean(repo.admin && query));
+    if (!repo.admin || !query) {
       paint(el, null);
-      el.classList.remove('open');
       return;
     }
-    const publicState = state;
-    const people = publicState.volunteers.filter(
-      (v) =>
-        normalize(`${v.firstName} ${v.lastName}`).includes(q) &&
-        publicState.assignments.some(
-          (a) =>
-            a.volunteerId === v.id &&
-            a.editionId === editionId &&
-            publicState.posts.some((p) => p.id === a.postId),
-        ),
-    );
-    el.classList.add('open');
-    paint(
-      el,
-      people.length ? (
-        people.slice(0, 15).map((v) => {
-          const assignments = publicState.assignments.filter(
-              (a) =>
-                a.volunteerId === v.id &&
-                a.editionId === editionId &&
-                publicState.posts.some((p) => p.id === a.postId),
-            ),
-            firstPost = publicState.posts.find((p) => p.id === assignments[0]?.postId),
-            initials = `${v.firstName?.[0] || ''}${v.lastName?.[0] || ''}`.toUpperCase();
-          return (
-            <button
-              key={v.id}
-              className="finder-person"
-              data-missions={v.id}
-              onClick={() => {
-                el.classList.remove('open');
-                missions(publicState, v.id);
-              }}
-            >
-              <span className="finder-avatar">{initials || '?'}</span>
-              <span className="finder-person-copy">
-                <strong>{label(v)}</strong>
-                <small>
-                  {assignments.length} mission{assignments.length > 1 ? 's' : ''}
-                  {firstPost ? ' · Poste ' + firstPost.number : ''}
-                </small>
-              </span>
-              <span className="finder-arrow">→</span>
-            </button>
-          );
-        })
-      ) : (
-        <div className="finder-empty">
-          <span>?</span>
-          <strong>Aucun poste trouvé</strong>
-          <small>Vérifiez l’orthographe ou essayez avec votre prénom.</small>
-        </div>
-      ),
-    );
-  }
-  function missions(s, id) {
-    const volunteer = s.volunteers.find((v) => v.id === id),
-      assignments = s.assignments
-        .filter((a) => a.volunteerId === id && a.editionId === editionId)
-        .sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''))),
-      initials = `${volunteer?.firstName?.[0] || ''}${volunteer?.lastName?.[0] || ''}`.toUpperCase();
-    paint(
-      publicDialog,
-      <div className="mission-dialog-shell">
-        <header className="mission-dialog-header">
-          <span className="mission-dialog-avatar">{initials || '?'}</span>
-          <div>
-            <small>MES MISSIONS · {edition().name}</small>
-            <h2>{label(volunteer)}</h2>
-            <p>
-              {assignments.length} poste{assignments.length > 1 ? 's' : ''} attribué
-              {assignments.length > 1 ? 's' : ''}
-            </p>
-          </div>
-          <button id="missionsClose" onClick={() => publicDialog.close()} aria-label="Fermer">
-            ×
-          </button>
-        </header>
-        <div className="mission-dialog-list">
-          {assignments.map((a) => {
-            const p = s.posts.find((p) => p.id === a.postId);
-            if (!p) return '';
-            return (
-              <article key={a.id} className="org-mission">
-                <header>
-                  <span className="mission-post-number">{p.number || '—'}</span>
-                  <div>
-                    <small>POSTE BÉNÉVOLE</small>
-                    <h3>{p.name}</h3>
-                  </div>
-                </header>
-                <div className="mission-meta">
-                  <span>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="3" y="5" width="18" height="16" rx="2" />
-                      <path d="M8 3v4M16 3v4M3 10h18" />
-                    </svg>
-                    {publicDateLabel(a.date || p.date)}
-                  </span>
-                  <span>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M12 7v5l3 2" />
-                    </svg>
-                    {assignmentHours(a)}
-                  </span>
-                </div>
-                <p className="mission-instructions">
-                  {a.instructions || p.instructions || 'Les consignes seront communiquées prochainement.'}
-                </p>
-                <div className="mission-actions">
-                  <button
-                    onClick={() => {
-                      document.activeElement?.blur();
-                      publicDialog.close();
-                      (window.requestAnimationFrame || (callback => setTimeout(callback, 0)))(() => showPoint(p, 'posts'));
-                    }}
-                    data-mission-map={p.id}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M12 21s7-6 7-12a7 7 0 1 0-14 0c0 6 7 12 7 12Z" />
-                      <circle cx="12" cy="9" r="2" />
-                    </svg>
-                    Voir sur la carte
-                  </button>
-                  {links(p)}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-        <footer className="mission-dialog-footer">
-          <span>Besoin d’aide ?</span>
-          <p>Utilisez le lien personnel transmis par l’organisation pour poser une question.</p>
-        </footer>
-      </div>,
-    );
-    publicDialog.showModal();
+
+    const results = mapSearch(state, editionId, query);
+    paint(el, results.length ? <>
+      {results.slice(0, 15).map((result) => (
+        <button type="button" className="finder-person" key={result.id} disabled={result.disabled}
+          onClick={() => focusSearchResult(result)}>
+          <span className="finder-avatar"><ActionIcon name={result.icon} /></span>
+          <span className="finder-person-copy"><strong>{result.title}</strong><small>{result.description}</small></span>
+          {!result.disabled && <span className="finder-arrow"><ActionIcon name="arrow" /></span>}
+        </button>
+      ))}
+      {results.length > 15 && <p className="finder-note">Affinez la recherche pour voir d’autres résultats.</p>}
+    </> : <p className="finder-note">Aucun résultat pour cette édition.</p>);
   }
   async function personalMessages(token) {
     const closeButton = (
@@ -3562,10 +3529,7 @@ export async function initOrganization({
     if (!publicDialog.open) publicDialog.showModal();
   }
   map.on('click', async (e) => {
-    if (!picking && !parcelMode && !mapDetail.hidden) {
-      mapDetail.hidden = true;
-      document.querySelector('.map-stage').classList.remove('has-map-detail');
-    }
+    if (!picking && !parcelMode && !mapDetail.hidden && !selectedOwnerId) hideMapDetail();
     if (picking?.kind === 'point') {
       const form = byId('entityForm');
       form.elements.lat.value = e.lngLat.lat.toFixed(7);
@@ -3622,13 +3586,12 @@ export async function initOrganization({
   });
   function beginParcelSelection(ownerId) {
     if (parcelMode) endParcelSelection();
+    hideMapDetail();
     parcelMode = createCadastreSession(
       map, state.settings.parcelApi, ownerId,
       () => !picking && !dialog.open && !parcelMode.pending,
       id => ref('parcels', id),
     );
-    mapDetail.hidden = true;
-    document.querySelector('.map-stage').classList.remove('has-map-detail');
     try {
       if (!map.getSource('org-cadastre')) {
         map.addSource('org-cadastre', {
@@ -3717,6 +3680,11 @@ export async function initOrganization({
     });
   }
   byId('publicVolunteerSearch').oninput = finder;
+  byId('publicVolunteerSearch').onkeydown = (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    byId('publicVolunteerResults').querySelector('button:not(:disabled)')?.click();
+  };
   updateEditionOptions();
   byId('editionSelect').onchange = (e) => selectEdition(e.target.value);
   for (const id of ['staffToggle', 'ownersToggle', 'aidToggle', 'photographersToggle', 'mapPointsToggle'])
@@ -3736,7 +3704,7 @@ export async function initOrganization({
     courseSegments: async (id) => traceSegments(await getTrace(ref('courses', id))),
     visibleCourses: () => rows('courses').filter(isVisible),
     courseCoordinates: async (id) => traceCoords(await getTrace(ref('courses', id))),
-    fitCourses: focusVisibleCourses,
+    fitCourses: () => { if (mapDetail.hidden) return focusVisibleCourses(); },
     getState: () => legacyState(state, editionId),
     getEdition: () => edition(),
     open,
@@ -3750,7 +3718,7 @@ export async function initOrganization({
         byId(id)?.removeEventListener('change', renderMap);
       for (const id of ['managerButton', 'editionSelect', 'publicVolunteerSearch']) {
         const control = byId(id);
-        if (control) control.onclick = control.onchange = control.oninput = null;
+        if (control) control.onclick = control.onchange = control.oninput = control.onkeydown = null;
       }
       ++mapGeneration;
       setOrganizerVisible(false);

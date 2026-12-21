@@ -54,3 +54,16 @@
 #organization #orgContent .race-desk .pc-nav-panel .race-incident.severity-info{border-left-color:var(--gt-mint)}
 #organization #orgContent .inventory-terrain{margin-top:20px;padding:16px;border:1px solid var(--gt-border);border-radius:15px;background:var(--gt-card)}
 #organization #orgContent .inventory-terrain>p{color:var(--gt-muted);font-size:12px}
+
+#organization #orgContent .pc-toolbar .pc-tools-toggle { display: none; }
+#pc-tools { display: contents; }
+#organization #orgContent .pc-toolbar .pc-report { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+@media (max-width: 700px) {
+  #organization #orgContent .race-desk .pc-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 0; }
+  #organization #orgContent .pc-toolbar .pc-report { flex: 1 0 100%; }
+  #organization #orgContent .pc-toolbar .pc-tools-toggle { display: inline-flex; }
+  #organization #orgContent .pc-toolbar > button:not(.pc-report) { width: auto; flex: 1 1 auto; }
+  #pc-tools { display: none; }
+  #pc-tools.is-open { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  #pc-tools button { flex: 1 1 auto; }
+}

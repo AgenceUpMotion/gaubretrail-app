@@ -309,3 +309,16 @@
 #organization #orgContent .pc-nav-panel:not([hidden]):not(.dashboard-card) {display:grid;gap:14px}
 .kelpost-overview .kp-topbar .kp-map-shortcut {white-space:nowrap;flex-shrink:0}
 @media(max-width:860px){.kelpost-overview .kp-topbar .kp-map-shortcut {font-size:0;width:42px;padding:0;gap:0;justify-content:center}.kelpost-overview .kp-topbar .kp-map-shortcut .kp-ico{width:20px;height:20px}}
+
+.kelpost-overview .kp-status-row .kp-chip {
+  min-height: 36px;
+  cursor: pointer;
+}
+.kelpost-overview .kp-status-row .kp-chip:hover { text-decoration: underline; }
+.kelpost-overview .kp-status-row .kp-chip svg { width: 14px; height: 14px; }
+.kelpost-overview .kp-chip.kp-review,
+.kelpost-overview .kp-map-number.kp-review { background: #f8dddd; color: #381818; }
+@media (max-width: 640px) {
+  .kelpost-overview .kp-status-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kelpost-overview .kp-status-row .kp-chip { min-height: 44px; justify-content: space-between; }
+}

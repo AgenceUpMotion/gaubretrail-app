@@ -124,7 +124,7 @@ test('Terrain · annulation sans écriture, repères privés et ravitaillement p
     assert.equal(read().aidStations.length,1);
     assert.deepEqual(read().aidStations[0].courseIds,['course']);
     assert.equal(read().aidStations[0].visible,false);
-    click('Ravitaillements');
+    fill('Type d’intervention','aid');
     assert.ok(within(screen.getByRole('region',{name:'Carte de test'})).getByText('Repère Ravito du pont'));
     assert.equal(screen.queryByText('Repère Virage'),null);
     click('Changer l’état de Ravito du pont');

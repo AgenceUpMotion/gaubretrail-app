@@ -327,6 +327,8 @@ export default memo(function MapWorkspace() {
           <div
             id="mobileMapSearch"
             className={panel === 'search' ? 'volunteer-finder is-open' : 'volunteer-finder'}
+            role="search"
+            aria-label="Recherche sur la carte"
           >
             <button
               id="closeMapSearch"
@@ -337,8 +339,8 @@ export default memo(function MapWorkspace() {
             >
               ×
             </button>
-            <label htmlFor="publicVolunteerSearch">Rechercher un bénévole affecté</label>
-            <small>Consultez les affectations de cette édition.</small>
+            <label htmlFor="publicVolunteerSearch">Rechercher sur la carte</label>
+            <small>Bénévoles, postes, ravitaillements, photographes et propriétaires.</small>
             <div className="finder-search-field">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="7"></circle>
@@ -349,15 +351,14 @@ export default memo(function MapWorkspace() {
                 ref={search}
                 type="search"
                 autoComplete="off"
-                placeholder="Prénom ou nom…"
+                aria-controls="publicVolunteerResults"
+                placeholder="Nom, lieu ou numéro de poste…"
               />
             </div>
             <div
               id="publicVolunteerResults"
-              onClick={(event) => {
-                if (event.target.closest('[data-missions]')) closePanel(false);
-              }}
               className="finder-results"
+              aria-live="polite"
             ></div>
           </div>
           <div id="drawingToolbar" className="drawing-toolbar" hidden></div>

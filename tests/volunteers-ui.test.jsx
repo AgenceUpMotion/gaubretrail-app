@@ -256,3 +256,51 @@ test('Organization roles can be suggested or customized, searched and saved; ina
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'signaletique' } });
   assert.ok(screen.getByRole('button', { name: 'Modifier Martin Élodie' }));
 });
+
+test('Closing a modified volunteer form preserves the draft until discard is explicit', async () => {
+  const props = fixture();
+  render(<VolunteersPage {...props}/>);
+  const trigger = screen.getByRole('button', { name: 'Ajouter un bénévole' });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const form = screen.getByRole('dialog');
+  const firstName = within(form).getByLabelText('Prénom *');
+  firstName.focus();
+  fireEvent.change(firstName, { target: { value: 'Lucile' } });
+  fireEvent(form, new window.Event('cancel', { cancelable: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Continuer la saisie' }));
+  assert.equal(firstName.value, 'Lucile');
+  fireEvent.click(within(form).getByRole('button', { name: 'Annuler' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Abandonner' }));
+  await waitFor(() => assert.ok(document.activeElement === trigger));
+  assert.ok(!screen.queryByRole('dialog'));
+  assert.equal(props.saved, undefined);
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('button', { name: 'Fermer la fiche' }));
+  assert.ok(!screen.queryByRole('dialog'));
+});
+
+test('Duplicate volunteer creation requires choosing reuse or an intentional second person', async () => {
+  const props = fixture();
+  render(<VolunteersPage {...props}/>);
+  function submitSamePerson() {
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter un bénévole' }));
+    const form = within(screen.getByRole('dialog'));
+    fireEvent.change(form.getByLabelText('Prénom *'), { target: { value: 'Elodie' } });
+    fireEvent.change(form.getByLabelText('Nom *'), { target: { value: ' MARTIN ' } });
+    fireEvent.change(form.getByLabelText('Adresse e-mail'), { target: { value: 'ELODIE@example.test' } });
+    fireEvent.click(form.getByRole('button', { name: 'Enregistrer' }));
+    return within(screen.getByRole('dialog', { name: 'Fiche déjà présente' }));
+  }
+  const prompt = submitSamePerson();
+  assert.equal(props.saved, undefined);
+  fireEvent.click(prompt.getByRole('button', { name: /^Utiliser cette fiche/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => assert.ok(!screen.queryByRole('dialog')));
+  assert.equal(props.saved.volunteers.length, 1);
+  assert.equal(props.saved.volunteers[0].id, 'v');
+  assert.equal(props.saved.volunteers[0].history[0].year, 2025);
+  fireEvent.click(submitSamePerson().getByRole('button', { name: 'Créer une autre personne' }));
+  await waitFor(() => assert.equal(props.saved.volunteers.length, 2));
+  assert.notEqual(props.saved.volunteers[1].id, 'v');
+});
