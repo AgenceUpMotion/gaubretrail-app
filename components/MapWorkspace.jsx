@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useLayoutEffect, useRef, useState } from 'react';
 
 // React owns the workspace. The map runtime attaches to these stable controls and containers.
 export default memo(function MapWorkspace() {
@@ -6,11 +6,13 @@ export default memo(function MapWorkspace() {
   const [plan, setPlan] = useState(null);
   const planDialog = useRef(null);
   const search = useRef(null);
+  const finder = useRef(null);
   const closeOptions = useRef(null);
   const trigger = useRef(null);
   function closePanel(restore = true) {
+    if (document.activeElement === search.current) search.current.blur();
     setPanel(null);
-    if (restore && window.matchMedia('(max-width: 800px)').matches) trigger.current?.focus();
+    if (restore && window.matchMedia('(max-width: 800px)').matches) trigger.current?.focus({ preventScroll: true });
     trigger.current = null;
   }
   function toggle(next, event) {
@@ -18,9 +20,21 @@ export default memo(function MapWorkspace() {
     trigger.current = event.currentTarget;
     setPanel(next);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!panel) return;
-    (panel === 'search' ? search : closeOptions).current?.focus();
+    const sheet = finder.current;
+    const viewport = panel === 'search' && window.visualViewport;
+    // The soft keyboard can shrink the visible area without changing 100dvh.
+    function fitSearch() {
+      const available = viewport.offsetTop + viewport.height - sheet.getBoundingClientRect().top;
+      sheet.style.setProperty('--search-height', Math.max(0, available) + 'px');
+    }
+    if (viewport) {
+      fitSearch();
+      viewport.addEventListener('resize', fitSearch);
+      viewport.addEventListener('scroll', fitSearch);
+    }
+    (panel === 'search' ? search : closeOptions).current?.focus({ preventScroll: true });
     const escape = (event) => {
       if (event.key === 'Escape') closePanel();
     };
@@ -28,6 +42,11 @@ export default memo(function MapWorkspace() {
     document.addEventListener('keydown', escape);
     document.addEventListener('trail-close-panels', hide);
     return () => {
+      if (viewport) {
+        viewport.removeEventListener('resize', fitSearch);
+        viewport.removeEventListener('scroll', fitSearch);
+        sheet.style.removeProperty('--search-height');
+      }
       document.removeEventListener('keydown', escape);
       document.removeEventListener('trail-close-panels', hide);
     };
@@ -145,9 +164,7 @@ export default memo(function MapWorkspace() {
                 </span>
               </button>
             </div>
-            <small className="route-note">
-              Sélectionnez un ou plusieurs parcours. Un repère est affiché à chaque kilomètre.
-            </small>
+            <small className="route-note">Sélectionnez un ou plusieurs parcours.</small>
           </section>
 
           <section className="panel-section options">
@@ -156,10 +173,17 @@ export default memo(function MapWorkspace() {
             </div>
             <div className="toggles">
               <label>
-                <span>Bénévoles</span>
-                <input id="staffToggle" type="checkbox" defaultChecked />
+                <span>Postes bénévoles</span>
+                <input id="staffToggle" type="checkbox" aria-controls="postStatusLegend" defaultChecked />
               </label>
-              <div id="postStatusLegend" className="post-status-legend" aria-label="États des postes"></div>
+              <div id="postStatusLegend" className="post-status-legend" role="group" aria-label="États des postes"></div>
+              <label>
+                <span>
+                  <img src="/assets/kelpost-map/kilometre.svg" alt="" />
+                  Bornes kilométriques
+                </span>
+                <input id="kilometersToggle" type="checkbox" defaultChecked />
+              </label>
               <label id="ownersToggleControl">
                 <span>
                   <img src="/assets/kelpost-map/proprietaire.svg" alt="" />
@@ -330,6 +354,7 @@ export default memo(function MapWorkspace() {
           </div>
           <div
             id="mobileMapSearch"
+            ref={finder}
             className={panel === 'search' ? 'volunteer-finder is-open' : 'volunteer-finder'}
             role="search"
             aria-label="Recherche sur la carte"

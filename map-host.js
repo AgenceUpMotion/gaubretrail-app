@@ -88,6 +88,7 @@ export function createMapHost() {
     easeTo(options) { camera = ['easeTo', options]; real?.easeTo(options); },
     stop() { real?.stop(); },
     resize() { real?.resize(); },
+    triggerRepaint() { real?.triggerRepaint?.(); },
     fitBounds(bounds, options) {
       const box = bounds.toArray ? bounds.toArray() : bounds;
       camera = ['fitBounds', box, options];

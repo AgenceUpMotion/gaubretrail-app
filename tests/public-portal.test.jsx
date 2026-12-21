@@ -118,6 +118,7 @@ test('The protected map focuses post previews and searches operational points an
   const calls = [];
   const originalFetch = globalThis.fetch;
   const originalFrame = globalThis.requestAnimationFrame;
+  const originalMatchMedia = window.matchMedia;
   globalThis.innerWidth = window.innerWidth;
   globalThis.requestAnimationFrame = callback => setTimeout(callback, 0);
   globalThis.fetch = async url => {
@@ -170,24 +171,31 @@ test('The protected map focuses post previews and searches operational points an
     const find = (value) => fireEvent.input(search, { target: { value } });
     const choose = (name) => act(async () => fireEvent.click(results.getByRole('button', { name })));
     const mobileSearch = document.getElementById('mobileSearch');
+    window.matchMedia = query => ({ ...originalMatchMedia(query), matches: query === '(max-width: 800px)' });
+    Object.defineProperty(document.getElementById('mapDetailPanel'), 'offsetTop', { value: 160 });
     document.getElementById('staffToggle').checked = false;
     fireEvent.click(mobileSearch);
     assert.equal(mobileSearch.getAttribute('aria-expanded'), 'true');
+    assert.equal(document.activeElement, search);
     find('martin elodie');
     assert.equal(results.getAllByRole('button').length, 2);
     await choose(/Élodie Martin.*Poste 101/);
     assert.equal(camera.at(-1).options.zoom, 17);
     assert.deepEqual(camera.at(-1).options.center, [post.lng, post.lat]);
+    assert.deepEqual(camera.at(-1).options.offset, [0, -170]);
+    assert.equal(document.activeElement, detail.getByRole('button', { name: 'Fermer' }));
     assert.ok(document.getElementById('staffToggle').checked);
     assert.equal(mobileSearch.getAttribute('aria-expanded'), 'false');
     assert.equal(document.getElementById('missionDialog').open, false);
     assert.ok(detail.getByRole('heading', { name: 'Affectation de Élodie Martin' }));
 
+    window.matchMedia = originalMatchMedia;
     find('103');
     assert.ok(results.getByRole('button', { name: /Poste à placer.*Sans position/ }).disabled);
     find('102');
     await act(async () => fireEvent.keyDown(search, { key: 'Enter' }));
     assert.deepEqual(camera.at(-1).options.center, [empty.lng, empty.lat]);
+    assert.deepEqual(camera.at(-1).options.offset, [-170, 0]);
 
     find('ravito 73');
     await choose(/Fontaine du bois/);
@@ -225,6 +233,7 @@ test('The protected map focuses post previews and searches operational points an
   } finally {
     await act(async () => portal?.dispose());
     workspace.unmount();
+    window.matchMedia = originalMatchMedia;
     globalThis.fetch = originalFetch;
     if (originalFrame) globalThis.requestAnimationFrame = originalFrame;
     else delete globalThis.requestAnimationFrame;

@@ -39,7 +39,45 @@
 .toggles label span:has(img) { display: flex; align-items: center; gap: 7px; }
 .toggles img { width: 18px; height: 22px; }
 .post-status-legend:empty { display: none; }
-.post-status-legend span img { width: 28px; height: auto; }
+.panel .post-status-legend:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+}
+.panel .post-status-legend label {
+  justify-content: start;
+  gap: 5px;
+  min-height: 44px;
+  padding: 5px 7px;
+  border: 1px solid var(--gt-line);
+  border-radius: 9px;
+  background: var(--gt-card);
+  color: var(--gt-muted);
+  font-size: 12px;
+}
+.panel .post-status-legend label:has(:checked) {
+  background: var(--gt-soft);
+  border-color: var(--gt-border);
+  color: var(--gt-ink);
+}
+.post-status-legend label:focus-within { outline: 2px solid var(--gt-focus); outline-offset: 1px; }
+.post-status-legend img { width: 25px; height: auto; }
+.post-status-legend label:not(:has(:checked)) img { opacity: .5; }
+.post-status-legend input[type=checkbox] {
+  appearance: auto;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--gt-ink);
+  cursor: pointer;
+}
+.post-status-legend input::after { content: none; }
+@media (max-width: 359px) {
+  .panel .post-status-legend label { padding-inline: 4px; gap: 3px; }
+  .post-status-legend img { width: 20px; }
+}
 .brand-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Public and individual spaces */
