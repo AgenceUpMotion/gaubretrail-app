@@ -112,7 +112,6 @@ export function mountCourseBoard(map,readLines,closeOptions,baseLayers){
   const on=(target,type,fn,capture=false)=>target.addEventListener(type,fn,{capture,signal:controller.signal});
   let board=null,previous=null,shape=null;
   const labelLayers=baseLayers.filter(layer=>layer.type==='symbol').map(layer=>layer.id);
-  const background=baseLayers.find(layer=>layer.type==='background')?.id;
   const savedLabels=new Map();
   function labels(visible){
     if(!visible){
@@ -120,14 +119,9 @@ export function mountCourseBoard(map,readLines,closeOptions,baseLayers){
         savedLabels.set(id,map.getLayoutProperty(id,'visibility')||'visible');
         map.setLayoutProperty(id,'visibility','none');
       }
-      if(background){
-        previous.background=map.getPaintProperty(background,'background-color');
-        map.setPaintProperty(background,'background-color','#c5d998');
-      }
     }else{
       for(const [id,value] of savedLabels)if(map.getLayer(id))map.setLayoutProperty(id,'visibility',value);
       savedLabels.clear();
-      if(background)map.setPaintProperty(background,'background-color',previous.background);
     }
   }
   function toggle(input,value){

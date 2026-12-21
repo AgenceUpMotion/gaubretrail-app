@@ -3,6 +3,7 @@ import {mountKilometers} from './map/kilometers.mjs';
 import {initialQuality,illustrate,installContours} from './map/relief.mjs';
 import {mountFlight} from './map/flight.mjs';
 import {loadBaseStyle} from './map/base-style.mjs';
+import {mountMapTheme,nightSite} from './map/night-style.mjs';
 import * as maplibregl from 'maplibre-gl';
 import {createLandscapeLayer,fetchLandscape,fallbackLandscape,vectorLandscape} from './landscape.js';
 import {applySeasonTheme} from './theme.js';
@@ -59,6 +60,7 @@ let terrainEnabled = terrainToggle.checked;
 // rises readable from the 3D camera without changing the underlying terrain.
 let terrainExaggeration = 4;
 let landscapeLayer = null;
+let registerNightPaint;
 
 let activeEdition = 'summer';
 let eventVillageVisible = document.getElementById('eventToggle').checked;
@@ -92,10 +94,21 @@ map.once('style.load', async () => {
   // our controlled Three.js / local layers, otherwise the same buildings stack.
   stylizeDiorama();
   addTerrain();
-  map.setSky({'sky-color':'#75b9df','horizon-color':'#f9edcf','fog-color':'#c5dee4','horizon-fog-blend':0.48,'sky-horizon-blend':0.65,'fog-ground-blend':0.15});
+  registerNightPaint=mountMapTheme(map,baseStyle.layers,dark=>{
+    map.setSky({
+      'sky-color':dark?'#060e22':'#75b9df',
+      'horizon-color':dark?'#324562':'#f9edcf',
+      'fog-color':dark?'#17273f':'#c5dee4',
+      'horizon-fog-blend':0.48,'sky-horizon-blend':0.65,'fog-ground-blend':0.15,
+    });
+    landscapeLayer?.setNight(dark);
+  });
+  registerNightPaint('gaubre-hillshade',{'hillshade-shadow-color':'#060e20','hillshade-highlight-color':'#637fa3'});
   if(localVenue) {
     installContours(map,COURSE_BOUNDS,findFirstLabelLayer());
+    registerNightPaint('kelpost-contours',{'line-color':'#738ca9'});
     await addSiteContext();
+    for(const [id,paint] of Object.entries(nightSite))if(map.getLayer(id))registerNightPaint(id,paint);
     installEventVillage(map,maplibregl,{castle:CASTLE,finish:FINISH_CENTER},findFirstLabelLayer());
     updateQuality();
   } else {
@@ -137,6 +150,7 @@ function updateQuality(){
   landscapeLayer.treesVisible=document.querySelector('#treesToggle').checked;
   landscapeLayer.buildingsVisible=document.querySelector('#buildingsToggle').checked;
   map.addLayer(landscapeLayer,findFirstLabelLayer());
+  landscapeLayer.setNight(document.documentElement.dataset.theme==='dark');
   refreshStarts();
   if(!landscapeData&&!loading){
     loading=true;
@@ -266,6 +280,7 @@ function setSatelliteVisibility(visible){
   if(!map.getSource('ign-satellite')){
     map.addSource('ign-satellite',{type:'raster',tiles:[SATELLITE_TILES],scheme:'xyz',tileSize:256,minzoom:0,maxzoom:19,bounds:[-5.5,41,9.8,51.5],attribution:'© IGN · Orthophotographies'});
     map.addLayer({id:'ign-satellite',type:'raster',source:'ign-satellite',layout:{visibility:visible?'visible':'none'},paint:{'raster-opacity':1,'raster-fade-duration':150}},findFirstLabelLayer());
+    registerNightPaint('ign-satellite',{'raster-brightness-max':0.65});
   }else map.setLayoutProperty('ign-satellite','visibility',visible?'visible':'none');
   for(const id of ['kelpost-contours','site-surfaces','site-roads','site-hedges']){
     if(map.getLayer(id))map.setLayoutProperty(id,'visibility',visible||(!terrainEnabled&&id==='kelpost-contours')?'none':'visible');

@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { coordinates } from '../../../domain.js';
 import { loadBaseStyle } from '../../../map/base-style.mjs';
+import { mountMapTheme } from '../../../map/night-style.mjs';
 import { spreadMarkers } from '../../../map/review-markers.mjs';
 import { Button, EmptyState } from './Primitives';
 
@@ -140,6 +141,7 @@ export default function MapContainer({
       setView({ map, Marker, bounds, LngLatBounds, initial: true, isActive: () => active });
 
       map.once('style.load', () => {
+        mountMapTheme(map, style.layers);
         map.addSource('dashboard-routes', { type: 'geojson', data: { type: 'FeatureCollection', features } });
         map.addLayer({
           id: 'dashboard-route-outline',

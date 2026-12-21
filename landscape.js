@@ -359,8 +359,10 @@ export function createLandscapeLayer(data,maplibregl,landmarks,quality='high'){
       this.map=map;this.camera=new THREE.Camera();this.scene=new THREE.Scene();
       this.origin=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
       this.unit=this.origin.meterInMercatorCoordinateUnits();
-      this.scene.add(new THREE.HemisphereLight(0xfff9e9,0x93a67b,1.85));
-      const sun=new THREE.DirectionalLight(0xffefd0,2.45);sun.position.set(-280,-420,700);this.scene.add(sun);
+      this.ambient=new THREE.HemisphereLight();
+      this.sun=new THREE.DirectionalLight();
+      this.sun.position.set(-280,-420,700);
+      this.scene.add(this.ambient,this.sun);
       this.castle=createCastleModel();this.hall=createLandebaudiereHall();this.parking=createLandebaudiereParking();this.eventVillage=createEventVillageModel(landmarks.village,detailed);
       this.starts=new THREE.Group();this.scene.add(this.starts);
       this.scene.add(this.castle,this.hall,this.parking,this.eventVillage);
@@ -386,6 +388,13 @@ export function createLandscapeLayer(data,maplibregl,landmarks,quality='high'){
       map.on('idle',this.update);map.on('terrain',this.invalidate);
       this.renderer=new THREE.WebGLRenderer({canvas:map.getCanvas(),context:gl,antialias:true});
       this.renderer.autoClear=false;this.dirty=true;this.update();
+    },
+    setNight(dark){
+      this.ambient.color.setHex(dark?0x9abaff:0xfff9e9);
+      this.ambient.groundColor.setHex(dark?0x496580:0x93a67b);
+      this.ambient.intensity=dark?0.85:1.85;
+      this.sun.color.setHex(dark?0xb5d2ff:0xffefd0);
+      this.sun.intensity=dark?0.65:2.45;
     },
     setStarts(pairs){
       const key=JSON.stringify(pairs);
