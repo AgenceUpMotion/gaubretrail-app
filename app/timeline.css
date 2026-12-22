@@ -55,6 +55,8 @@
 .timeline-proposal small { color: var(--gt-muted); font-size: 12px; line-height: 1.5; }
 
 /* Simulation des passages */
+.live-page .reference-live-hero .eyebrow { color: var(--gt-black) !important; }
+.live-page .reference-live-hero h2 { text-wrap: balance; }
 .live-page .timeline-card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 .live-page .timeline-card h3 { margin: 0; font: 900 18px/1.2 var(--gt-display); }
 .live-page .timeline-field select { width: 100%; max-width: 100%; }
@@ -62,14 +64,46 @@
 .live-page .reference-course-distance { font-size: 15px; }
 .live-time { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; font: 700 13px/1.4 var(--gt-body); }
 .live-time output { font: 900 23px/1.2 var(--gt-display); font-variant-numeric: tabular-nums; }
-.live-time .timeline-range, .live-steps { grid-column: 1 / -1; }
+.live-time .timeline-range, .live-playback, .live-steps { grid-column: 1 / -1; }
 .live-time .timeline-range input { min-width: 0; height: 44px; margin: 0; accent-color: var(--gt-ink); }
+.live-playback { display: flex; align-items: center; gap: 8px; }
+.live-time .live-playback { margin-bottom: 6px; }
+#organization #orgContent .live-playback button, #liveTrafficPanel .live-playback button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 100px;
+  padding-inline: 8px;
+  background: var(--gt-mint) !important;
+  color: var(--gt-black) !important;
+  border-color: var(--gt-black) !important;
+}
+#organization #orgContent .live-playback button:hover, #liveTrafficPanel .live-playback button:hover { background: var(--gt-yellow) !important; }
+#organization #orgContent .live-playback select, #liveTrafficPanel .live-playback select {
+  width: 78px;
+  min-width: 78px;
+  min-height: 44px;
+  padding: 6px;
+  border: var(--gt-outline);
+  border-radius: 9px;
+  background: var(--gt-paper);
+  color: var(--gt-ink);
+  font: 700 13px/1.35 var(--gt-body);
+  cursor: pointer;
+}
+@media (min-width: 801px) {
+  #liveTrafficPanel .live-playback select { min-height: 36px; }
+}
+.live-page .live-playback small, #liveTrafficPanel .live-playback small { color: var(--gt-muted); font: 500 12px/1.35 var(--gt-body); text-wrap: balance; }
+#liveTrafficPanel .live-playback small { font-size: 11px; }
 .live-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 #organization #orgContent .live-steps button { padding-inline: 3px; white-space: nowrap; }
 #organization #orgContent button.live-course {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 106px;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   width: 100%;
   padding: 14px 0;
   border: 0 !important;
@@ -81,8 +115,8 @@
   font-size: 14px;
 }
 #organization #orgContent button.live-course:hover { background: var(--gt-soft) !important; }
-.live-course-detail { flex: 1; min-width: 0; display: grid; gap: 6px; }
-.live-course .reference-chip { align-self: center; }
+.live-course small span { white-space: nowrap; }
+.live-course .reference-chip { grid-area: 1 / 2 / 4; place-self: center end; }
 .live-course .reference-chip svg, .live-contact svg { width: 15px; height: 15px; }
 .live-page small { color: var(--gt-muted); font: 400 12px/1.5 var(--gt-body); }
 .live-progress { height: 8px; border-radius: 6px; background: var(--gt-line); }
@@ -97,13 +131,16 @@
 .live-post header, .live-contact { flex-wrap: wrap; }
 .live-post time { align-self: center; font-size: 13px; }
 .live-contact { font-size: 13px; }
-.live-contact b { margin-right: auto; }
+.live-contact b { flex: 1 0 95px; }
 .live-contact a { padding: 7px 9px; border: 1px solid var(--gt-border); border-radius: 8px; color: var(--gt-ink); font-size: 12px; font-weight: 700; text-decoration: none; }
 .live-contact a:hover { background: var(--gt-soft); }
+@media (min-width: 1001px) and (max-width: 1160px) {
+  .live-contact b { flex-basis: 100%; }
+}
 @media (max-width: 640px) {
   #organization #orgContent .live-steps button { font-size: 12px; }
-  #organization #orgContent button.live-course { flex-wrap: wrap; }
-  .live-course-detail { flex-basis: 155px; }
+  .live-course .reference-chip { grid-row: 1; }
+  .live-course small, .live-progress { grid-column: 1 / -1; }
   .live-contact a { min-height: 44px; }
 }
 

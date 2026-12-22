@@ -38,19 +38,23 @@ function LiveBadge({ course, first, state }) {
 }
 
 export function createLiveMarkerElement(course, kind, runner, views) {
-  const first = kind === 'first';
   const element = document.createElement('div');
   element.className = `live-map-marker ${kind}`;
-  element.style.setProperty('--live-course-color', course.color || '#333399');
-  element.style.setProperty('--live-marker-text-color', contrastingTextColor(course.color || '#333399'));
   element.setAttribute('role', 'button');
   element.setAttribute('tabindex', '0');
   element.setAttribute('aria-expanded', 'false');
+  updateLiveMarkerElement(element, course, kind, runner, views);
+  return element;
+}
+
+export function updateLiveMarkerElement(element, course, kind, runner, views) {
+  const first = kind === 'first';
+  element.style.setProperty('--live-course-color', course.color || '#333399');
+  element.style.setProperty('--live-marker-text-color', contrastingTextColor(course.color || '#333399'));
   const state = runner.state === 'finished' ? 'arrivé' : `${Math.round(runner.progress * 100)} %`;
   views.render(element, <LiveBadge course={course} first={first} state={state} />);
   element.title = `${first ? 'Premier' : 'Dernier'} concurrent · ${course.name} · ${state}`;
   element.setAttribute('aria-label', element.title);
-  return element;
 }
 
 export function toggleLiveMarkerDetails(element, elements) {
