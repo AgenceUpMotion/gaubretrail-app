@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
+import ActionIcon from './ui/ActionIcon';
 
 // MapLibre requests controls synchronously, including before the map has loaded.
 export function createMapViews() {
@@ -44,19 +45,18 @@ export function LivePanel({ atTime, range, leaders, risks, setTime, open, exit }
   return (
     <>
       <header>
-        <span>SIMULATION LIVE</span>
+        <span><ActionIcon name="clock" />Simulation Live</span>
         <strong>{atTime.label}</strong>
       </header>
       <p>
         <b>{leaders.length}</b> premier{plural} coureur{plural} en course
       </p>
-      {risks.length ? (
-        <div className="live-traffic-map-warning">
-          ⚠ {risks.length} rapprochement{risks.length > 1 ? 's' : ''} à surveiller
-        </div>
-      ) : (
-        <div className="live-traffic-map-clear">✓ Aucun rapprochement à moins de 150 m</div>
-      )}
+      <div className={risks.length ? 'live-traffic-map-warning' : 'live-traffic-map-clear'}>
+        <ActionIcon name={risks.length ? 'alert' : 'check'} />
+        {risks.length
+          ? `${risks.length} rapprochement${risks.length > 1 ? 's' : ''} à surveiller`
+          : 'Aucun rapprochement à moins de 150 m'}
+      </div>
       <div className="live-map-time-controls">
         <button
           data-live-map-shift="-5"
@@ -73,6 +73,7 @@ export function LivePanel({ atTime, range, leaders, risks, setTime, open, exit }
           value={atTime.value}
           step="1"
           aria-label="Heure simulée"
+          aria-valuetext={atTime.label}
           onChange={(e) => setTime(Number(e.target.value))}
         />
         <button
@@ -83,12 +84,14 @@ export function LivePanel({ atTime, range, leaders, risks, setTime, open, exit }
           +5 min
         </button>
       </div>
-      <button className="live-map-dashboard" data-live-map-dashboard onClick={open}>
-        Ouvrir le mode Live
-      </button>
-      <button className="live-map-exit" data-live-map-exit onClick={exit}>
-        Quitter le mode Live
-      </button>
+      <div className="live-map-actions">
+        <button className="live-map-dashboard" data-live-map-dashboard onClick={open}>
+          Ouvrir le mode Live
+        </button>
+        <button className="live-map-exit" data-live-map-exit onClick={exit}>
+          Quitter le mode Live
+        </button>
+      </div>
       <small>1 = premier · D = dernier. Touchez un repère pour voir le détail du parcours.</small>
     </>
   );

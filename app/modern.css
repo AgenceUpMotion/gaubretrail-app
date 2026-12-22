@@ -968,14 +968,89 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
 }
 .live-map-marker-detail strong { color: #24231e; font-size: 12px; font-weight: 900; }
 .live-map-marker-detail small { margin-top: 2px; color: #24231e; font-size: 10px; font-weight: 800; }
-#liveTrafficPanel { position: absolute; z-index: 5; top: 20px; left: 20px; width: min(270px, calc(100% - 40px)); overflow: hidden; border: 1px solid rgba(24, 24, 24, .15); border-radius: 15px; background: rgba(255,255,255,.94); color: var(--gt-ink); box-shadow: 0 13px 36px rgba(24, 24, 24, .2); backdrop-filter: blur(14px); }#liveTrafficPanel header { display: flex; align-items: center; justify-content: space-between; padding: 11px 13px; background: linear-gradient(110deg,#24231e,#665000); color: #fff; }#liveTrafficPanel header span { color: #f6f4ed; font-size: 9px; font-weight: 850; letter-spacing: .11em; }#liveTrafficPanel header strong { font-size: 15px; }#liveTrafficPanel p { margin: 12px 13px 8px; font-size: 12px; }#liveTrafficPanel p b { color: var(--gt-indigo); font-size: 19px; }#liveTrafficPanel > div { margin: 0 13px; padding: 8px 9px; border-radius: 8px; font-size: 11px; font-weight: 750; }.live-traffic-map-warning { background: #fff1dd; color: #9b5300; }.live-traffic-map-clear { background: #eff9f1; color: #26733a; }#liveTrafficPanel > small { display: block; margin: 9px 13px 12px; color: var(--gt-muted); font-size: 10px; line-height: 1.35; }
-#liveTrafficPanel .live-map-time-controls { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 7px; margin-top: 12px; padding: 9px; border: 1px solid #dedbd1; border-radius: 11px; background: linear-gradient(135deg,#faf8ff,#f6f4ed); }#liveTrafficPanel .live-map-time-controls button, #liveTrafficPanel .live-map-dashboard { min-height: 30px; padding: 5px 7px; border: 1px solid #dedbd1; border-radius: 7px; background: #fff; color: var(--gt-indigo); font-size: 10px; font-weight: 800; cursor: pointer; }#liveTrafficPanel .live-map-time-controls button:hover { border-color: #665000; background: #f6f4ed; }#liveTrafficPanel .live-map-time-controls input { width: 100%; height: 24px; appearance: none; border-radius: 999px; background: linear-gradient(90deg,#665000,#ffcc00); cursor: ew-resize; }#liveTrafficPanel .live-map-time-controls input::-webkit-slider-thumb { width: 18px; height: 18px; appearance: none; border: 3px solid #fff; border-radius: 50%; background: #f6f4ed; box-shadow: 0 2px 7px rgba(24, 24, 24, .38); }#liveTrafficPanel .live-map-time-controls input::-moz-range-thumb { width: 13px; height: 13px; border: 3px solid #fff; border-radius: 50%; background: #f6f4ed; box-shadow: 0 2px 7px rgba(24, 24, 24, .38); }#liveTrafficPanel .live-map-time-controls::after { grid-column: 1 / -1; content: '← début des passages · fin des passages →'; color: var(--gt-muted); font-size: 9px; font-weight: 700; text-align: center; }#liveTrafficPanel .live-map-dashboard { width: calc(100% - 26px); margin: 9px 13px 0; border: 0; background: var(--gt-gradient); color: #fff; }
-#liveTrafficPanel .live-map-exit { width: calc(100% - 26px); min-height: 30px; margin: 7px 13px 0; border: 1px solid #dedbd1; border-radius: 7px; background: #fff; color: var(--gt-indigo); font-size: 10px; font-weight: 800; cursor: pointer; }
+
+/* Simulation Live sur la carte */
+#liveTrafficPanel {
+  position: absolute;
+  z-index: 5;
+  top: 20px;
+  left: 20px;
+  width: min(320px, calc(100% - 40px));
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: var(--gt-outline);
+  border-radius: 15px;
+  background: var(--gt-card);
+  color: var(--gt-ink);
+  box-shadow: 4px 4px 0 var(--gt-pink);
+  font: 400 13px/1.4 var(--gt-body);
+}
+#liveTrafficPanel header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--gt-black);
+  background: var(--gt-mint);
+  color: var(--gt-black);
+  font: 900 18px/1.2 var(--gt-display);
+}
+#liveTrafficPanel header span { display: flex; align-items: center; gap: 7px; }
+#liveTrafficPanel header strong {
+  padding: 4px 9px;
+  border: 1px solid var(--gt-black);
+  border-radius: var(--gt-radius-sm);
+  background: var(--gt-yellow);
+  font-variant-numeric: tabular-nums;
+}
+#liveTrafficPanel p { margin: 10px 14px 6px; }
+#liveTrafficPanel p b { font: 900 19px/1.2 var(--gt-display); }
+#liveTrafficPanel > div { margin: 0 14px 10px; }
+.live-traffic-map-clear, .live-traffic-map-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--gt-black);
+  border-radius: var(--gt-radius-sm);
+  background: var(--gt-mint);
+  color: var(--gt-black);
+  font-size: 12px;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.live-traffic-map-warning { background: var(--gt-yellow); }
+.live-traffic-map-clear svg, .live-traffic-map-warning svg { width: 16px; height: 16px; }
+.live-map-time-controls, .live-map-actions { display: grid; align-items: center; gap: 9px; }
+.live-map-time-controls { grid-template-columns: auto minmax(0, 1fr) auto; }
+.live-map-time-controls input { width: 100%; min-width: 0; height: 36px; margin: 0; accent-color: var(--gt-ink); cursor: ew-resize; }
+.live-map-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+#liveTrafficPanel button {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: var(--gt-outline);
+  border-radius: 9px;
+  background: var(--gt-paper);
+  color: var(--gt-ink);
+  font: 700 12px/1.35 var(--gt-body);
+  cursor: pointer;
+}
+#liveTrafficPanel button:hover { background: var(--gt-soft); }
+#liveTrafficPanel .live-map-actions button { padding-inline: 4px; }
+#liveTrafficPanel .live-map-dashboard {
+  background: var(--gt-black);
+  color: var(--gt-cream);
+  box-shadow: 2px 2px 0 var(--gt-pink);
+}
+#liveTrafficPanel .live-map-dashboard:hover { background: color-mix(in srgb, var(--gt-black), white 15%); }
+#liveTrafficPanel > small { display: block; margin: 12px 14px; color: var(--gt-muted); font-size: 12px; }
 @media (max-width: 560px) {
   .maplibregl-marker.live-map-marker.is-expanded { width: 138px; }
   .live-map-marker-detail strong, .live-map-marker-detail small { max-width: 82px; }
 }
-@media (max-width: 800px) { #liveTrafficPanel { top: auto; right: 10px; bottom: max(18px, env(safe-area-inset-bottom)); left: 10px; width: auto; } }
 
 @media (max-width: 800px) { #interactiveProfile { right: 8px; bottom: calc(72px + env(safe-area-inset-bottom)); left: 8px; width: auto; max-height: 50dvh; overflow: auto; } .profile-chart svg { height: 100px; } }
 
@@ -1042,9 +1117,13 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
   .org-map-tools.is-picking button { min-height: 48px; font-size: 14px; }
   .map-stage .map-detail-panel { z-index: 14; bottom: calc(81px + env(safe-area-inset-bottom)); max-height: min(50%, 520px); }
   .map-stage #interactiveProfile { z-index: 14; bottom: calc(81px + env(safe-area-inset-bottom)); max-height: 48dvh; }
-  #liveTrafficPanel { z-index: 10; right: 10px; bottom: calc(81px + env(safe-area-inset-bottom)); left: 10px; width: auto; max-height: 38dvh; overflow: auto; }
-  #liveTrafficPanel .live-map-dashboard, #liveTrafficPanel .live-map-exit { min-height: 44px; font-size: 13px; }
-  #liveTrafficPanel .live-map-time-controls button { min-height: 44px; font-size: 13px; }
+  #liveTrafficPanel {
+    z-index: 10;
+    inset: auto 10px calc(81px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: min(52dvh, calc(100% - 96px - env(safe-area-inset-bottom)));
+  }
+  #liveTrafficPanel :is(button, input) { min-height: 44px; }
   .drawing-toolbar { bottom: calc(85px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 360px) {

@@ -416,6 +416,86 @@ test('PC course · signaler depuis la supervision, annuler sans écrire et conse
   } finally { cleanup(); }
 });
 
+test('PC course · les positions expirées restent masquées après une erreur et un nouvel essai', async () => {
+  const visibility = Object.getOwnPropertyDescriptor(document, 'hidden');
+  Object.defineProperty(document, 'hidden', { configurable:true, value:false });
+  let attempts = 0;
+  const repo = { remote:true, user:{ role:'organizer' }, request:async url => {
+    assert.equal(url, 'volunteer-positions?editionId=' + editionId);
+    if (!attempts++) throw Error('Connexion perdue');
+    return { positions:[{ volunteerId:'person', name:'Alice Martin', expires:Date.now() - 1 }] };
+  }};
+  const screen = render(<RaceControl state={fixture()} editionId={editionId} repo={repo}/>);
+  try {
+    fireEvent.click(screen.getByRole('button', { name:'Positions GPS' }));
+    await screen.findByText('Connexion perdue');
+    fireEvent.click(screen.getByRole('button', { name:'Réessayer' }));
+    await screen.findByText('Aucune position active');
+    assert.equal(screen.queryByText('Alice Martin'), null);
+    assert.equal(attempts, 2);
+  } finally {
+    cleanup();
+    if (visibility) Object.defineProperty(document, 'hidden', visibility);
+    else delete document.hidden;
+  }
+});
+
+test('PC course · retrouver une affectation et changer la présence ou l’état du poste', async () => {
+  const state = fixture();
+  state.posts.push({ id:'empty', editionId, name:'Départ', number:'2' });
+  state.volunteers.push({ ...state.volunteers[0], id:'inactive', active:false, firstName:'Élodie' });
+  state.assignments.push({ ...state.assignments[0], id:'second', volunteerId:'inactive' });
+  let saved;
+  const props = { state, editionId, repo:{}, onSave:async next => { saved = next; } };
+  const screen = render(<RaceControl {...props}/>);
+  try {
+    const click = name => fireEvent.click(screen.getByRole('button', { name }));
+    click('Présences');
+    const search = screen.getByRole('searchbox');
+    const find = value => fireEvent.change(search, { target:{ value } });
+    find('depart');
+    assert.ok(screen.getByText('Aucun bénévole affecté à ce poste.'));
+    find('elodie');
+    assert.equal(screen.getByLabelText('Présence de Élodie Martin à Carrefour').disabled, true);
+    find('alice');
+    click('À confirmer 1');
+    fireEvent.change(screen.getByLabelText('Présence de Alice Martin à Carrefour'), { target:{ value:'present' } });
+    await waitFor(() => assert.equal(saved.raceOperations[editionId].attendance.assignment.status, 'present'));
+    screen.rerender(<RaceControl {...props} state={saved}/>);
+    assert.ok(screen.getByText('Aucun résultat pour cette sélection.'));
+    click('Sur place 1');
+    assert.equal(screen.getByLabelText('Présence de Alice Martin à Carrefour').value, 'present');
+    fireEvent.change(screen.getByLabelText('État du poste Carrefour'), { target:{ value:'open' } });
+    await waitFor(() => assert.equal(saved.raceOperations[editionId].posts.post.status, 'open'));
+    assert.equal(saved.raceOperations[editionId].attendance.assignment.status, 'present');
+  } finally { cleanup(); }
+});
+
+test('PC course · filtrer les urgences par dossard, puis retrouver un événement résolu', async () => {
+  const state = fixture();
+  const incident = { id:'i1', status:'open', kind:'abandon', severity:'urgent', title:'Arrêt au ravitaillement', bib:'482' };
+  state.raceOperations = { [editionId]:{ incidents:[incident, { ...incident, id:'i2', title:'Retour au stade', severity:'info' }] } };
+  let saved;
+  const props = { state, editionId, repo:{}, onSave:async next => { saved = next; } };
+  const screen = render(<RaceControl {...props}/>);
+  try {
+    fireEvent.click(screen.getByRole('button', { name:'Main courante · 2' }));
+    const change = (field, value) => fireEvent.change(field, { target:{ value } });
+    change(screen.getByLabelText('Afficher'), 'urgent');
+    change(screen.getByRole('searchbox'), '482');
+    assert.ok(screen.getByText('Urgent'));
+    assert.ok(screen.getByText('Abandon'));
+    assert.equal(screen.queryByText('Retour au stade'), null);
+    assert.equal(screen.queryByRole('button', { name:'Répondre' }), null);
+    change(screen.getByLabelText('État de l’événement Arrêt au ravitaillement'), 'closed');
+    await waitFor(() => assert.equal(saved.raceOperations[editionId].incidents[0].status, 'closed'));
+    screen.rerender(<RaceControl {...props} state={saved}/>);
+    assert.equal(screen.queryByText(incident.title), null);
+    change(screen.getByLabelText('Afficher'), 'closed');
+    assert.ok(screen.getByText(incident.title));
+  } finally { cleanup(); }
+});
+
 function MessageDesk({ onSave, role = 'organizer' }) {
   const [state, setState] = useState(() => {
     const initial = fixture();
