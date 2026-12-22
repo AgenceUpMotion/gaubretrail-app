@@ -171,7 +171,7 @@ export function PrivateLinkForm({ offline = false }) {
   );
 }
 
-export function VolunteerStart() {
+export function VolunteerStart({repo} = {}) {
   const [offline, setOffline] = useState(() => !navigator.onLine);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
@@ -186,6 +186,13 @@ export function VolunteerStart() {
     <Header/>
     <main className="portal-width volunteer-start">
       <h1>Kelpost Bénévole</h1>
+      {!!repo?.associations?.length && <section className="portal-card" aria-label="Associations mémorisées">
+        <h2>Choisir mon association</h2>
+        <p>Plusieurs espaces sont mémorisés sur cet appareil.</p>
+        <ul>{repo.associations.map(scope=><li key={scope}>
+          <a href={scope ? associationPath('/?benevole=1',scope) : '/?benevole=1&profil=principal'}>{scope || 'Association principale'}</a>
+        </li>)}</ul>
+      </section>}
       <p>Pour retrouver votre espace sur ce téléphone, collez le lien privé reçu de l’organisation.</p>
       <PrivateLinkForm offline={offline}/>
     </main>

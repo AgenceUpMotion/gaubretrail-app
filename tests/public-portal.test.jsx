@@ -6,13 +6,25 @@ import React from 'react';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import MapWorkspace from '../components/MapWorkspace';
 import { startPortal } from '../portal.js';
-import { PublicPortal } from '../features/portal/PublicPortal';
+import { PublicPortal, VolunteerStart } from '../features/portal/PublicPortal';
 import { ClubSettings } from '../features/organization/Club';
 import { createStateStore } from '../lib/state-store.mjs';
 import { validate } from '../domain.js';
 import { publicState } from '../server/public-state.mjs';
 import { seedState, testTrace } from './helpers.mjs';
 import { applyBranding, applySeasonTheme, mountColorScheme } from '../theme.js';
+
+test('The volunteer launch screen links to saved associations without requiring a private token again', () => {
+  history.replaceState(null, '', '/?benevole=1');
+  const screen = render(<VolunteerStart repo={{ associations: ['', 'club-test', 'club-other'] }}/>);
+  try {
+    const choices = within(screen.getByRole('region', { name: 'Associations mémorisées' }));
+    assert.equal(choices.getByRole('link', {name:'Association principale'}).getAttribute('href'), '/?benevole=1&profil=principal');
+    assert.equal(choices.getByRole('link', {name:'club-test'}).getAttribute('href'), '/?benevole=1&association=club-test');
+    assert.equal(choices.getByRole('link', {name:'club-other'}).getAttribute('href'), '/?benevole=1&association=club-other');
+    assert.ok(screen.getByLabelText('Votre lien privé'));
+  } finally { screen.unmount(); history.replaceState(null, '', '/'); }
+});
 
 test('Public portal requires a private link and never opens the organizer map', async () => {
   history.replaceState(null, '', '/?map=1');

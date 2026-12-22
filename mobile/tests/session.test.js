@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMissionLink, missionIdentity, shareAllowed, freshPoint, canSend, sharingLabel } from '../src/session.js';
+import { missionLink, validSessionAssociation, parseMissionLink, missionIdentity, shareAllowed, freshPoint, canSend, sharingLabel } from '../src/session.js';
+import { configuredOrigin, request } from '../src/api.js';
 const origin = 'https://kelpost.example';
 const token = 'a'.repeat(64), now = 1760000000000;
 const session = { startedAt: now - 10000, shareUntil: now + 60000, linkExpires: now + 120000 };
@@ -14,6 +15,54 @@ test('only the configured HTTPS server and original private mission link are acc
   }
   assert.throws(() => parseMissionLink(origin + '/#mission=' + token, 'http://kelpost.example'));
 });
+test('association-scoped private mission links round-trip without losing the association', () => {
+  const full = origin + '/?association=club-test#mission=' + token;
+  const scoped = parseMissionLink(full, origin);
+  assert.deepEqual(scoped, { origin, token, association: 'club-test' });
+  assert.equal(missionLink(JSON.parse(JSON.stringify(scoped))), full);
+  const old = origin + '/#mission=' + token;
+  assert.equal(missionLink(parseMissionLink(old, origin)), old);
+  for (const search of [
+    '?association=', '?association=ab', '?association=Club', '?association=club-',
+    '?association=club-test&association=another-club', '?association=club-test&admin=1',
+    '?association=club-test&', '?unknown=club-test', '?association=../club',
+  ]) {
+    assert.throws(() => parseMissionLink(origin + '/' + search + '#mission=' + token, origin));
+  }
+  assert.throws(() => parseMissionLink('https://other.example/?association=club-test#mission=' + token, origin));
+  assert.equal(validSessionAssociation(undefined), true);
+  assert.equal(validSessionAssociation('club-test'), true);
+  for (const bad of [null, '', 'club&admin=1', [], 'Club']) {
+    assert.equal(validSessionAssociation(bad), false);
+    assert.throws(() => missionLink({ origin, token, association: bad }));
+  }
+});
+
+test('native mission loading, position sharing and stopping all retain association scope', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({url, options});
+    return { ok:true, url, json:async () => ({ok:true}) };
+  });
+  const apiOrigin = new URL(configuredOrigin).origin;
+  const scoped = parseMissionLink(apiOrigin + '/?association=club-test#mission=' + token, apiOrigin);
+  const persisted = JSON.parse(JSON.stringify(scoped));
+  await request(persisted, 'my-mission');
+  await request(persisted, 'my-mission/position', 'POST', {lat: 46, lng: -1});
+  await request(persisted, 'my-mission/position', 'DELETE');
+  await request({origin:apiOrigin, token}, 'my-mission');
+  assert.deepEqual(calls.map(c => [c.options.method, c.url]), [
+    ['GET', apiOrigin + '/api/my-mission?association=club-test'],
+    ['POST', apiOrigin + '/api/my-mission/position?association=club-test'],
+    ['DELETE', apiOrigin + '/api/my-mission/position?association=club-test'],
+    ['GET', apiOrigin + '/api/my-mission'],
+  ]);
+  assert.ok(calls.every(c => c.options.headers.Authorization === 'Bearer ' + token
+    && c.options.credentials === 'omit' && c.options.redirect === 'error'));
+  await assert.rejects(request({...persisted, association:'club&admin=1'}, 'my-mission'));
+  assert.equal(calls.length, 4);
+});
+
 test('application tracking links are not volunteer mission credentials', () => {
   assert.throws(() => missionIdentity({ status:'accepted', expires: now + 1000 }, now));
   assert.deepEqual(missionIdentity({ volunteerId:'v', editionId:'e', editionName:'Trail', expires:now+1000,

@@ -11,16 +11,33 @@ export function trustedOrigin(value) {
   throw new Error('Configurez l’adresse HTTPS de Kelpost dans la version mobile.');
 }
 
+const associationSlug = /^[a-z][a-z0-9-]{1,39}[a-z0-9]$/;
+
+export function validSessionAssociation(value) {
+  return value === undefined || (typeof value === 'string' && associationSlug.test(value));
+}
+
+export function associationQuery(association) {
+  if (!validSessionAssociation(association)) throw new Error('Association Kelpost invalide.');
+  return association === undefined ? '' : '?association=' + encodeURIComponent(association);
+}
+
+export function missionLink(session) {
+  if (!/^[a-f0-9]{64}$/.test(session.token || '')) throw new Error('Accès privé invalide.');
+  return trustedOrigin(session.origin) + '/' + associationQuery(session.association) + '#mission=' + session.token;
+}
+
 export function parseMissionLink(value, expectedOrigin) {
   const origin = trustedOrigin(expectedOrigin);
   let url;
   try { url = new URL(value.trim()); } catch {}
   const token = url?.hash.match(/^#mission=([a-f0-9]{64})$/)?.[1];
+  const association = url?.search.match(/^\?association=([a-z][a-z0-9-]{1,39}[a-z0-9])$/)?.[1];
   if (!url || url.origin !== origin || url.username || url.password ||
-      url.pathname !== '/' || url.search || !token) {
+      url.pathname !== '/' || (url.search && !association) || !token) {
     throw new Error('Collez le lien privé original du bénévole, fourni par votre organisateur Kelpost.');
   }
-  return { origin, token };
+  return { origin, token, ...(association === undefined ? {} : { association }) };
 }
 
 export function missionIdentity(record, now = Date.now()) {
