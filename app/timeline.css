@@ -54,6 +54,59 @@
 .timeline-proposal > span { display: grid; gap: 7px; min-width: 0; }
 .timeline-proposal small { color: var(--gt-muted); font-size: 12px; line-height: 1.5; }
 
+/* Simulation des passages */
+.live-page .timeline-card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.live-page .timeline-card h3 { margin: 0; font: 900 18px/1.2 var(--gt-display); }
+.live-page .timeline-field select { width: 100%; max-width: 100%; }
+.live-page .reference-course-visual { border: 1px solid var(--gt-line); border-radius: 10px; }
+.live-page .reference-course-distance { font-size: 15px; }
+.live-time { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; font: 700 13px/1.4 var(--gt-body); }
+.live-time output { font: 900 23px/1.2 var(--gt-display); font-variant-numeric: tabular-nums; }
+.live-time .timeline-range, .live-steps { grid-column: 1 / -1; }
+.live-time .timeline-range input { min-width: 0; height: 44px; margin: 0; accent-color: var(--gt-ink); }
+.live-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#organization #orgContent .live-steps button { padding-inline: 3px; white-space: nowrap; }
+#organization #orgContent button.live-course {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 0;
+  border: 0 !important;
+  border-bottom: 1px solid var(--gt-line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  text-align: left;
+  white-space: normal;
+  font-size: 14px;
+}
+#organization #orgContent button.live-course:hover { background: var(--gt-soft) !important; }
+.live-course-detail { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.live-course .reference-chip { align-self: center; }
+.live-course .reference-chip svg, .live-contact svg { width: 15px; height: 15px; }
+.live-page small { color: var(--gt-muted); font: 400 12px/1.5 var(--gt-body); }
+.live-progress { height: 8px; border-radius: 6px; background: var(--gt-line); }
+.live-progress span { display: block; height: 100%; border-radius: inherit; }
+.live-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.live-pair > div { display: grid; justify-items: start; gap: 6px; }
+.live-pair b { font: 900 21px/1.25 var(--gt-display); }
+.live-risks { display: grid; gap: 9px; padding: 14px; border: 1px solid var(--gt-black); border-radius: 10px; background: var(--gt-warning); color: var(--gt-black); }
+.live-risks small { color: inherit; }
+.live-risks strong, .live-post header, .live-contact, .live-contact a { display: flex; align-items: center; gap: 8px; }
+.live-post { display: grid; gap: 9px; padding-top: 16px; border-top: 1px solid var(--gt-line); font-size: 14px; }
+.live-post header, .live-contact { flex-wrap: wrap; }
+.live-post time { align-self: center; font-size: 13px; }
+.live-contact { font-size: 13px; }
+.live-contact b { margin-right: auto; }
+.live-contact a { padding: 7px 9px; border: 1px solid var(--gt-border); border-radius: 8px; color: var(--gt-ink); font-size: 12px; font-weight: 700; text-decoration: none; }
+.live-contact a:hover { background: var(--gt-soft); }
+@media (max-width: 640px) {
+  #organization #orgContent .live-steps button { font-size: 12px; }
+  #organization #orgContent button.live-course { flex-wrap: wrap; }
+  .live-course-detail { flex-basis: 155px; }
+  .live-contact a { min-height: 44px; }
+}
+
 @media (max-width: 1000px) {
   .timeline-layout { grid-template-columns: minmax(0, 1fr); }
   .timeline-gates { min-width: 0; }

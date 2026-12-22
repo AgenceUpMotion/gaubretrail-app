@@ -336,7 +336,7 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
 .map-detail-panel .map-owner-details a { color: var(--gt-ink); text-decoration: underline; }
 
 /* Mode Live — same violet/white hierarchy as the organiser workspace. */
-.live-intro { background: var(--gt-gradient); box-shadow: 0 14px 30px rgba(24, 24, 24, .2); }.live-intro p { color: rgba(255, 255, 255, .82); }.live-intro .eyebrow { color: #f6f4ed; }.live-intro button { color: var(--gt-indigo) !important; border-radius: 10px !important; font-weight: 850; }.live-controls { border: 1px solid #f6f4ed; background: #f7f4fc; }.live-controls label { color: var(--gt-ink); }.live-controls select, .live-controls input { accent-color: var(--gt-indigo); }.live-time output { color: var(--gt-indigo); }.live-controls button { border-color: #dedbd1 !important; border-radius: 9px !important; background: #fff !important; color: var(--gt-indigo) !important; font-weight: 800; }.live-controls button:hover { border-color: var(--gt-indigo) !important; background: var(--gt-soft) !important; }.live-runner { border-color: #f6f4ed; border-left-color: #ffcc00; box-shadow: var(--gt-shadow-sm); }.live-runner.live-dernier { border-left-color: #665000; }.live-runner b { color: var(--gt-ink); }.live-runners span, .live-runners small { color: var(--gt-muted); }.live-alerts { border-color: #dedbd1; box-shadow: var(--gt-shadow-sm); }.live-alerts header { background: #f7f4fc; }.live-alerts h2 { color: var(--gt-ink); }.live-alerts time { color: #ffcc00; }.live-alerts > article { border-top-color: #f6f4ed; }.live-contact a { background: var(--gt-soft); color: var(--gt-indigo); }.live-map-marker { background: #ffcc00 !important; }.live-map-marker.last { background: #665000 !important; }
+.live-map-marker { background: #ffcc00 !important; }.live-map-marker.last { background: #665000 !important; }
 .map-title { top: 20px; left: 22px; padding: 13px 17px; }
 .map-title, .map-load-notice { border: var(--gt-outline); border-radius: 13px; background: var(--gt-paper); box-shadow: 4px 4px 0 var(--gt-pink); }
 .map-title span { color: var(--gt-muted); font-weight: 700; }
@@ -751,13 +751,6 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
   .volunteer-application dd { margin-bottom: 9px; }
   .import-totals { flex-direction: column; gap: 7px; padding: 14px; }
   .planning-conflict-alert { align-items: flex-start; padding: 13px; }
-  .live-intro,
-  .live-controls,
-  .live-alerts { border-radius: 15px; }
-  .live-controls { grid-template-columns: 1fr; }
-  .live-controls button,
-  .live-controls select,
-  .live-controls input { min-height: 44px; }
   .manager-drawer { width: 100vw; }
   .manager-header { padding: max(16px, env(safe-area-inset-top)) 16px 13px; }
   .manager-content { padding: 14px 12px calc(20px + env(safe-area-inset-bottom)); }
@@ -931,9 +924,6 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
 #estimateProfile { padding: 9px 12px; border: 1.5px solid var(--gt-black); border-radius: 9px; background: var(--gt-yellow); color: var(--gt-black); font-weight: 800; }
 
 /* Vue simultanée des premiers coureurs --------------------------------- */
-.live-leaders { margin: 20px 0; overflow: hidden; border: 1px solid #dedbd1; border-radius: 17px; background: #fff; box-shadow: var(--gt-shadow-sm); }.live-leaders > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; background: #f7f4fc; }.live-leaders h2 { margin: 4px 0 0; color: var(--gt-ink); font-size: 17px; }.live-leaders > header > span { padding: 5px 8px; border-radius: 999px; background: #f6f4ed; color: var(--gt-indigo); font-size: 11px; font-weight: 800; }
-.live-leader-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; padding: 12px; }.live-leader-list button { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 11px; border: 1px solid #f6f4ed; border-radius: 12px; background: #fff; color: var(--gt-ink); text-align: left; }.live-leader-list button:hover { border-color: #dedbd1 !important; background: #faf7fe !important; }.live-leader-list i { flex: 0 0 11px; width: 11px; height: 11px; border: 3px solid #fff; border-radius: 50%; background: var(--leader-color); box-shadow: 0 0 0 1px var(--leader-color); }.live-leader-list span { min-width: 0; flex: 1; }.live-leader-list b, .live-leader-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.live-leader-list b { font-size: 12px; }.live-leader-list small { margin-top: 3px; color: var(--gt-muted); font-size: 10px; }.live-leader-list em { color: var(--gt-indigo); font-size: 10px; font-style: normal; font-weight: 800; }
-.live-traffic-risks { display: grid; gap: 7px; margin: 0 12px 12px; padding: 13px; border: 1px solid #f0c993; border-radius: 12px; background: #fff8ec; color: #713b00; }.live-traffic-risks strong { font-size: 12px; }.live-traffic-risks button { padding: 8px 10px; border: 1px solid #f1d9b6; border-radius: 8px; background: #fff; color: #8a4b00; font-size: 11px; font-weight: 750; text-align: left; }.live-traffic-risks small { color: #956123; font-size: 10px; line-height: 1.35; }.live-traffic-clear { margin: 0 12px 12px; padding: 10px 12px; border-radius: 10px; background: #f2faf4; color: #347244; font-size: 11px; }
 .maplibregl-marker.live-map-marker {
   --live-marker-accent: var(--live-course-color, #665000);
   display: flex; box-sizing: border-box; align-items: center; gap: 4px;
