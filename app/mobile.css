@@ -132,9 +132,6 @@
   .application-card dl { grid-template-columns: minmax(0, 1fr); }
   .org-conversation { padding: 14px; }
   .org-conversation textarea { box-sizing: border-box; }
-  .live-alerts > article { grid-template-columns: 50px minmax(0, 1fr); gap: 10px; padding: 12px; }
-  .live-intro { padding: 16px; }
-  .live-intro h1 { font-size: 23px; }
 
   /* Map sheets: content scrolls, controls stay outside the scrolling area. */
   #missionDialog.course-picker-dialog[open] {

@@ -15,6 +15,10 @@ export function CoursePreview({ course, loadTrace }) {
     if (course.geojson || course.source) Promise.resolve().then(() => loadTrace(course)).then(trace => { const preview = coursePreview(trace); if (!preview) throw Error('Trace absente'); if (active) setResult(preview); }).catch(() => { if (active) setError('Aperçu indisponible'); });
     return () => { active = false; };
   }, [course, loadTrace]);
+  return <CourseVisual course={course} result={result} error={error}/>;
+}
+
+export function CourseVisual({ course, result, error }) {
   return <div className="reference-course-visual" data-course-preview={course.id}>
     {result ? <><div className="course-preview-tiles" aria-hidden="true">{result.tiles.map((tile, index) => <img key={index} src={tile.url} alt="" loading="lazy" decoding="async" referrerPolicy="strict-origin-when-cross-origin" style={{ left: `${tile.left}%`, top: `${tile.top}%`, width: `${tile.width}%`, height: `${tile.height}%` }}/>)}</div><svg viewBox={`0 0 ${result.width} ${result.height}`} preserveAspectRatio="none" role="img" aria-label={`Tracé de ${course.name}`}>{[['#fff', 4.5], [courseColor(course), 2.5]].map(([color, width]) => <g key={color} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">{result.paths.map((points, index) => <polyline key={index} points={points} vectorEffect="non-scaling-stroke"/>)}</g>)}</svg><a className="reference-course-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></> : <span className="course-preview-message">{error || (course.geojson || course.source ? 'Chargement du tracé…' : 'Trace à importer')}</span>}
     <b className="reference-course-distance">{Number(course.distance || 0).toLocaleString('fr-FR')} km</b>
