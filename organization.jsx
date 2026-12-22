@@ -2,6 +2,8 @@ import { associationPath, editionKey } from './lib/association.mjs';
 import { createPortal } from 'react-dom';
 import React, { useState } from 'react';
 import { createMapViews, LivePanel } from './components/mapViews';
+import { createLivePlayback } from './features/organization/live-playback.mjs';
+import { simulationCourses, simulationRange } from './features/organization/live-model.mjs';
 import { volunteerOptions } from './features/volunteers/model.mjs';
 import { participates } from './lib/participation.mjs';
 import { createCadastreSession } from './map/cadastre.mjs';
@@ -74,7 +76,7 @@ import {
   setOperationalData,
 } from './map/operational-layers.js';
 import { POST_STATUS, postMarkerUrl, postStatus } from './map/post-markers.mjs';
-import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from './map/live-markers.jsx';
+import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails, updateLiveMarkerElement } from './map/live-markers.jsx';
 const byId = (id) => document.getElementById(id);
 const download = (name, data, type = 'application/json') => {
   const url = URL.createObjectURL(new Blob([data], { type })),
@@ -212,13 +214,16 @@ export async function initOrganization({
     for (const record of state[key] || []) delete record.editionId;
   let tab = 'dashboard',
     routeLayers = [],
-    liveMarkers = [],
+    liveMarkers = new Map(),
+    liveGeneration = 0,
     terrain = null,
     picking = null,
     parcelMode = false,
     profileMarker = null,
-    liveTime = null,
     liveCourseId = '';
+  const playback = createLivePlayback(null, () => {
+    if (root.hidden) renderLiveMarkers(mapGeneration);
+  });
   let selectedOwnerId = null;
   const traces = new Map(),
     visibility = new Map();
@@ -433,12 +438,19 @@ export async function initOrganization({
       else mapShell.removeAttribute('aria-hidden');
     }
   }
-  function close() {
+  async function close() {
+    if (tab === 'live') {
+      // Hand the running clock to the map without recalculating the hidden page.
+      organizationView?.unmount();
+      organizationView = null;
+    }
     setOrganizerVisible(false);
     renderShell();
-    return onMapRequested();
+    await onMapRequested();
+    if (root.hidden && Number.isFinite(playback.getSnapshot().time)) await renderLiveMarkers(mapGeneration);
   }
   function open(nextTab = tab, initialPostStatus) {
+    if (nextTab !== 'live') playback.pause();
     hideCreationMenu();
     if (parcelMode) endParcelSelection();
     if (picking?.kind === 'polygon') cancelPick();
@@ -588,6 +600,10 @@ export async function initOrganization({
   }
   function selectEdition(id, focus = true) {
     if (!state.editions.some((e) => e.id === id)) return;
+    if (id !== editionId) {
+      playback.setRange(null);
+      liveCourseId = '';
+    }
     hideCreationMenu();
     if (picking) cancelPick();
     if (parcelMode) endParcelSelection();
@@ -870,11 +886,11 @@ export async function initOrganization({
         });
         terrain?.replaceState(legacyState(state, editionId));
       },
-      getLive: () => ({ time: liveTime, courseId: liveCourseId }),
+      playback,
+      getLive: () => ({ time: playback.getSnapshot().time, courseId: liveCourseId }),
       setLive: (time, id) => {
-        liveTime = time;
+        playback.seek(time);
         liveCourseId = id;
-        renderMap();
       },
       showLeaders: async (courses) => {
         for (const course of courses) visibility.set(course.id, true);
@@ -2428,13 +2444,6 @@ export async function initOrganization({
     const value = formatClock(minutes);
     return value ? `${value.time}${value.dayOffset > 0 ? ' (lendemain)' : ''}` : '—';
   };
-  function liveCourseRange(courses) {
-    const starts = courses.map((course) => clockMinutes(course.departureTime)).filter(Number.isFinite),
-      ends = courses
-        .map((course) => clockMinutes(course.departureTime) + durationMinutes(course.lastDuration))
-        .filter(Number.isFinite);
-    return starts.length && ends.length ? { start: Math.min(...starts), end: Math.max(...ends) } : null;
-  }
   function updateCourseOptions() {
     const courses = rows('courses'),
       switcher = byId('routeSwitcher');
@@ -3323,31 +3332,33 @@ export async function initOrganization({
     updateCourseOptions();
   }
   async function renderLiveMarkers(generation) {
-    liveMarkers.forEach((marker) => {
-      views.release(marker.getElement());
-      marker.remove();
-    });
-    liveMarkers = [];
+    const request = ++liveGeneration;
+    const atTime = playback.getSnapshot().time;
+    const outdated = () => generation !== mapGeneration || request !== liveGeneration;
+    const nextMarkers = new Map();
+    const removeExpired = () => {
+      for (const [key, marker] of liveMarkers) {
+        if (nextMarkers.has(key)) continue;
+        views.release(marker.getElement());
+        marker.remove();
+      }
+      liveMarkers = nextMarkers;
+    };
     const clearTraffic = () => {
+      removeExpired();
       source('org-live-traffic', { type: 'FeatureCollection', features: [] });
       liveTrafficPanel.hidden = true;
     };
-    if (!Number.isFinite(liveTime)) {
+    if (!Number.isFinite(atTime)) {
       clearTraffic();
       return;
     }
-    const atTime = liveTime;
-    const courses = rows('courses').filter(
-      (course) =>
-        Number.isFinite(clockMinutes(course.departureTime)) &&
-        Number.isFinite(durationMinutes(course.firstDuration)) &&
-        Number.isFinite(durationMinutes(course.lastDuration)),
-    );
+    const courses = simulationCourses(state, editionId);
     const states = [];
     for (const course of courses) {
       try {
         const coords = traceCoords(await getTrace(course));
-        if (generation !== mapGeneration) return;
+        if (outdated()) return;
         if (coords.length < 2) continue;
         const pair = liveRunnerPairAt(course, atTime);
         if (!pair) continue;
@@ -3356,17 +3367,26 @@ export async function initOrganization({
         console.warn('Repères Live indisponibles pour ' + course.name, error);
       }
     }
-    if (generation !== mapGeneration) return;
+    if (outdated()) return;
     const leaders = [];
     const addMarker = (course, kind, coords, runner, offset) => {
       const position = coordinateAtProgress(coords, runner.progress);
       if (!position) return null;
+      // Reuse markers between ticks to preserve focus and open course details.
+      const key = `${course.id}:${kind}:${offset ? 'stacked' : 'normal'}`;
+      const existing = liveMarkers.get(key);
+      if (existing) {
+        existing.setLngLat(position);
+        updateLiveMarkerElement(existing.getElement(), course, kind, runner, views);
+        nextMarkers.set(key, existing);
+        return position;
+      }
       const element = createLiveMarkerElement(course, kind, runner, views);
       element.addEventListener('click', (event) => {
         event.stopPropagation();
         toggleLiveMarkerDetails(
           element,
-          liveMarkers.map((marker) => marker.getElement()),
+          Array.from(liveMarkers.values(), marker => marker.getElement()),
         );
       });
       element.addEventListener('keydown', (event) => {
@@ -3376,7 +3396,7 @@ export async function initOrganization({
           element.click();
         }
       });
-      liveMarkers.push(
+      nextMarkers.set(key,
         new maplibregl.Marker({ element, anchor: 'bottom', ...(offset ? { offset } : {}) })
           .setLngLat(position)
           .addTo(map),
@@ -3397,6 +3417,7 @@ export async function initOrganization({
       const position = addMarker(course, 'first', coords, first);
       if (position && first.state === 'running') leaders.push({ course, position });
     }
+    removeExpired();
     const metersBetween = (a, b) => {
       const radius = 6371000,
         rad = Math.PI / 180,
@@ -3442,12 +3463,8 @@ export async function initOrganization({
       liveTrafficPanel.hidden = true;
       return;
     }
-    const range = liveCourseRange(courses);
+    const range = simulationRange(courses);
     liveTrafficPanel.hidden = false;
-    const setMapTime = (time) => {
-      liveTime = Math.max(range?.start ?? time, Math.min(range?.end ?? time, time));
-      renderMap();
-    };
     paint(
       liveTrafficPanel,
       <LivePanel
@@ -3455,11 +3472,10 @@ export async function initOrganization({
         range={range}
         leaders={leaders}
         risks={risks}
-        setTime={setMapTime}
+        playback={playback}
         open={() => open('live')}
         exit={() => {
-          liveTime = NaN;
-          renderMap();
+          playback.setRange(null);
         }}
       />,
     );
@@ -3843,6 +3859,7 @@ export async function initOrganization({
     setVolunteersVisible: () => renderMap(),
     refreshMap: renderMap,
     dispose() {
+      playback.pause();
       map.off('contextmenu', showCreationMenu);
       map.off('movestart', hideCreationMenu);
       document.removeEventListener('pointerdown', dismissCreationMenu, true);

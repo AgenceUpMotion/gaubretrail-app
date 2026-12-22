@@ -35,8 +35,19 @@ export function leaderDistance(a, b) {
   const value = Math.sin(lat/2)**2 + Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(lng/2)**2;
   return 6371000*2*Math.asin(Math.min(1,Math.sqrt(value)));
 }
-export function simulationAt(state, editionId, courses, course, traces, time) {
-  const coords = traceSegments(traces[course.id]).flat();
+// Project each post onto the course once, independently of the playback speed.
+export function simulationRoute(state, editionId, course, trace) {
+  const coords = traceSegments(trace).flat();
+  const arrivals = coords.length < 2 ? [] : scoped(state, 'posts', editionId)
+    .filter(post => coordinates(post) && (!post.courseIds?.length || post.courseIds.includes(course.id)))
+    .map(post => ({ post, position: routePosition(coords, post) }))
+    .filter(({ position }) => position && position.distanceKm <= .08)
+    .map(({ post, position }) => ({ post, arrival: runnerPassageAt(course, position.progress, 'firstDuration') }))
+    .sort((a, b) => a.arrival - b.arrival);
+  return { coords, arrivals };
+}
+
+export function simulationAt(courses, traces, { coords, arrivals }, time) {
   const leaders = courses.map(item => {
     const runner = runnerProgressAt(item,time,'firstDuration'), route = traceSegments(traces[item.id]).flat();
     if (!runner || runner.state !== 'running' || route.length < 2) return null;
@@ -44,6 +55,6 @@ export function simulationAt(state, editionId, courses, course, traces, time) {
     return position ? { course:item, runner, position } : null;
   }).filter(Boolean);
   const risks = leaders.flatMap((a,index) => leaders.slice(index+1).map(b => ({ a,b,distance:leaderDistance(a.position,b.position) })).filter(item => item.distance <= 150));
-  const posts = scoped(state,'posts',editionId).filter(coordinates).map(post => ({ post,position:routePosition(coords,post) })).filter(({post,position}) => position && position.distanceKm <= .08 && (!post.courseIds?.length || post.courseIds.includes(course.id))).map(({post,position}) => ({ post,arrival:runnerPassageAt(course,position.progress,'firstDuration') })).filter(item => item.arrival >= time && item.arrival <= time+20).sort((a,b) => a.arrival-b.arrival);
+  const posts = arrivals.filter(item => item.arrival >= time && item.arrival <= time + 20);
   return { coords,leaders,risks,posts };
 }

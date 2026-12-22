@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import ActionIcon from './ui/ActionIcon';
+import PlaybackControls from '../features/organization/PlaybackControls';
 
 // MapLibre requests controls synchronously, including before the map has loaded.
 export function createMapViews() {
@@ -40,7 +41,7 @@ export function MapNotice({ error, back, label }) {
   );
 }
 
-export function LivePanel({ atTime, range, leaders, risks, setTime, open, exit }) {
+export function LivePanel({ atTime, range, leaders, risks, playback, open, exit }) {
   const plural = leaders.length > 1 ? 's' : '';
   return (
     <>
@@ -61,7 +62,7 @@ export function LivePanel({ atTime, range, leaders, risks, setTime, open, exit }
         <button
           data-live-map-shift="-5"
           aria-label="Reculer de 5 minutes"
-          onClick={() => setTime(atTime.value - 5)}
+          onClick={() => playback.seek(atTime.value - 5)}
         >
           −5 min
         </button>
@@ -74,16 +75,17 @@ export function LivePanel({ atTime, range, leaders, risks, setTime, open, exit }
           step="1"
           aria-label="Heure simulée"
           aria-valuetext={atTime.label}
-          onChange={(e) => setTime(Number(e.target.value))}
+          onChange={(e) => playback.seek(Number(e.target.value))}
         />
         <button
           data-live-map-shift="5"
           aria-label="Avancer de 5 minutes"
-          onClick={() => setTime(atTime.value + 5)}
+          onClick={() => playback.seek(atTime.value + 5)}
         >
           +5 min
         </button>
       </div>
+      {range && <PlaybackControls playback={playback} range={range}/>}
       <div className="live-map-actions">
         <button className="live-map-dashboard" data-live-map-dashboard onClick={open}>
           Ouvrir le mode Live

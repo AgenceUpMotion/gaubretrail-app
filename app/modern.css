@@ -1111,9 +1111,9 @@ body.edition-winter .route.active small { color: rgba(255, 255, 255, .76); }
     z-index: 10;
     inset: auto 10px calc(81px + env(safe-area-inset-bottom));
     width: auto;
-    max-height: min(52dvh, calc(100% - 96px - env(safe-area-inset-bottom)));
+    max-height: min(60dvh, calc(100% - 96px - env(safe-area-inset-bottom)));
   }
-  #liveTrafficPanel :is(button, input) { min-height: 44px; }
+  #liveTrafficPanel :is(button, input, select) { min-height: 44px; }
   .drawing-toolbar { bottom: calc(85px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 360px) {

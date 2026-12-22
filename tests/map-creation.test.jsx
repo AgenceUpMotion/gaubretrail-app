@@ -9,7 +9,7 @@ import { mapSearch } from '../map/search.mjs';
 import { initOrganization } from '../organization.jsx';
 import { seedState, testTrace } from './helpers.mjs';
 
-async function setup(t, role = 'organizer') {
+async function setup(t, role = 'organizer', prepare = () => {}) {
   const originalFormData = globalThis.FormData;
   globalThis.FormData = window.FormData;
   history.replaceState(null, '', '/?admin=1&map=1');
@@ -24,6 +24,7 @@ async function setup(t, role = 'organizer') {
   };
   const state = seedState();
   for (const course of state.courses) course.geojson = testTrace();
+  prepare(state);
   const repo = {
     admin: true, user: { role }, capabilities: [], state,
     async save(next) { repo.state = validate(next); },
@@ -46,6 +47,64 @@ async function setup(t, role = 'organizer') {
   });
   return { repo, events, app, features: id => host.map.getSource(id).options.data.features };
 }
+
+test('Lecture de la simulation entre la page et la carte, pause, vitesse et fin de course', async t => {
+  const { app } = await setup(t, 'organizer', state => {
+    for (const course of state.courses) {
+      Object.assign(course, { departureTime: '23:55', firstDuration: '00:20', lastDuration: '00:30' });
+    }
+  });
+  await act(async () => app.open('live'));
+  const page = within(document.getElementById('orgContent'));
+  const panel = document.getElementById('liveTrafficPanel'), map = within(panel);
+  const time = () => Number(document.getElementById('liveTime').value);
+  const mapTime = () => Number(document.getElementById('liveMapTime').value);
+  const speed = view => view.getByRole('combobox', { name: 'Vitesse de lecture' });
+  const click = (view, name) => act(async () => { fireEvent.click(view.getByRole('button', { name })); });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const advance = ms => act(async () => { t.mock.timers.tick(ms); });
+
+  assert.equal(time(), 1435);
+  await click(page, 'Lecture');
+  await advance(1000);
+  assert.equal(time(), 1436);
+  fireEvent.change(speed(page), { target: { value: '1.5' } });
+  await advance(2000);
+  assert.equal(time(), 1439);
+  await click(page, 'Voir les leaders sur la carte');
+  assert.equal(panel.hidden, false);
+  assert.equal(speed(map).value, '1.5');
+  await advance(2000);
+  assert.equal(mapTime(), 1442);
+  await click(map, 'Pause');
+  await advance(5000);
+  assert.equal(mapTime(), 1442);
+  await click(map, 'Avancer de 5 minutes');
+  fireEvent.change(speed(map), { target: { value: '2' } });
+  await click(map, 'Lecture');
+  await click(map, 'Ouvrir le mode Live');
+  assert.equal(time(), 1447);
+  assert.equal(speed(page).value, '2');
+  await advance(1000);
+  assert.equal(time(), 1449);
+  await advance(10000);
+  assert.equal(time(), 1465);
+  await click(page, 'Rejouer');
+  assert.equal(time(), 1435);
+  fireEvent.change(speed(page), { target: { value: '5' } });
+  await advance(1000);
+  assert.equal(time(), 1440);
+  await click(page, 'Voir les leaders sur la carte');
+  fireEvent.change(speed(map), { target: { value: '10' } });
+  await advance(1000);
+  assert.equal(mapTime(), 1450);
+  await click(map, 'Quitter le mode Live');
+  await advance(2000);
+  assert.equal(panel.hidden, true);
+  await act(async () => app.open('live'));
+  assert.equal(time(), 1435);
+  assert.ok(page.getByRole('button', { name: 'Lecture' }));
+});
 
 test('Clic droit sur la carte générale · poste, point et emplacements photo', async t => {
   const { repo, events, app, features } = await setup(t);

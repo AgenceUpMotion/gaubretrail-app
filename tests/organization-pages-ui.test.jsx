@@ -179,6 +179,31 @@ test('Live simulation keeps the selected time in sync with the map', async () =>
   } finally { cleanup(); }
 });
 
+test('Simulation shows every course and keeps the selected course, preview and map in sync', async () => {
+  const state = fixture();
+  state.courses.push({ ...state.courses[0], id: 'late', name: 'Grand trail', departureTime: '08:30' });
+  let live, mapped;
+  const api = {
+    getLive: () => ({}), setLive: (time, courseId) => { live = { time, courseId }; },
+    loadTrace: async course => course.geojson, showLeaders: async courses => { mapped = courses; },
+  };
+  const screen = render(<LivePage state={state} editionId={editionId} api={api}/>);
+  try {
+    const late = await screen.findByRole('button', { name: /Grand trail.*Avant départ/ });
+    fireEvent.click(late);
+    assert.equal(late.getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.getByRole('combobox', { name: 'Parcours' }).value, 'late');
+    assert.ok(await screen.findByRole('img', { name: 'Tracé de Grand trail' }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Heure simulée' }), { target: { value: '525' } });
+    assert.deepEqual(live, { time: 525, courseId: 'late' });
+    assert.match(late.textContent, /Premier à 25 %/);
+    fireEvent.click(screen.getByRole('button', { name: 'Fin' }));
+    assert.match(late.textContent, /Premier arrivé/);
+    fireEvent.click(screen.getByRole('button', { name: 'Voir les leaders sur la carte' }));
+    await waitFor(() => assert.deepEqual(mapped, state.courses));
+  } finally { cleanup(); }
+});
+
 for (const overnight of [false, true]) {
   test(`Live drafts target the shift at the estimated passage${overnight ? ' across midnight' : ''}`, async () => {
     const state = fixture();
