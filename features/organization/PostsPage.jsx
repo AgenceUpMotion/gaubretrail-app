@@ -80,7 +80,7 @@ export default function PostsPage({ state, editionId, repo, headingActions, api,
         onClick={() => setAdvanced(!advanced)}>Filtres{extraFilters ? ' actifs' : ''} {advanced ? '−' : '+'}</button>
       <div id="post-options" className={advanced ? 'is-open' : ''}>
         <Select id="orgPostTypeFilter" aria-label="Filtrer par type de poste" value={type} onChange={setType}
-          options={[['', 'Tous les types'], ...postTypes.map(type => [type, type])]}/>
+          options={[['', 'Tous les types'], ...postTypes(state.settings, all.map(({post}) => inferPostType(post))).map(type => [type, type])]}/>
         <Select id="orgPostVisibilityFilter" aria-label="Filtrer par visibilité" value={visibility} onChange={setVisibility}
           options={[['', 'Toute visibilité'], ['visible', 'Visibles'], ['hidden', 'Non visibles']]}/>
         <Select id="orgSort" aria-label="Trier les postes" value={sort} onChange={setSort}

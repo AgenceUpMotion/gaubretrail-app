@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { canonicalMissionType, signupMissionTypes } from '../domain.js';
+import { canonicalMissionType, signupMissions } from '../domain.js';
 import { openEdition } from '../lib/editions.mjs';
 import { acceptParticipation, legacyApplicationsFor, markLegacyApplicationReviewed, validAvailability } from '../lib/participation.mjs';
 import { HttpError } from './errors.mjs';
@@ -22,7 +22,8 @@ export function applicationPayload(data, state) {
   if (!edition) throw new HttpError(422, 'Édition introuvable.');
   if (!openEdition(edition)) throw new HttpError(422, 'Les candidatures sont fermées pour cette édition.');
   const missionTypes = Array.isArray(data.preferredMissionTypes) ? [...new Set(data.preferredMissionTypes.map(canonicalMissionType))] : [];
-  if (missionTypes.some(type => !signupMissionTypes.includes(type))) throw new HttpError(422, 'Sélection de missions invalide.');
+  const allowedMissions = new Set(signupMissions(state.settings));
+  if (missionTypes.some(type => !allowedMissions.has(type))) throw new HttpError(422, 'Sélection de missions invalide.');
   const availabilitySlots = data.availabilitySlots || [];
   if (!validAvailability(availabilitySlots)) throw new HttpError(422, 'Les créneaux de disponibilité sont invalides.');
   // Free-text friends avoid exposing a bulk volunteer directory or confirming IDs.

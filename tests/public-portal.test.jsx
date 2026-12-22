@@ -11,6 +11,7 @@ import { ClubSettings } from '../features/organization/Club';
 import { createStateStore } from '../lib/state-store.mjs';
 import { validate } from '../domain.js';
 import { publicState } from '../server/public-state.mjs';
+import { applicationPayload } from '../server/applications.mjs';
 import { seedState, testTrace } from './helpers.mjs';
 import { applyBranding, applySeasonTheme, mountColorScheme } from '../theme.js';
 
@@ -93,6 +94,35 @@ test('Organizers can save and copy a unique public link for the selected edition
   assert.equal(view.getByRole('link', {name:/Ouvrir le portail/}).href, copied);
   saved.editions[0].publicSlug = 'hiver-3';
   assert.throws(() => validate(saved), /déjà utilisé/);
+});
+
+test('Mon événement personnalise les missions sans modifier les anciens souhaits', async t => {
+  const state = seedState(), editionId = state.editions[0].id;
+  state.volunteers = [{ id: 'a', firstName: 'Alex', lastName: 'Durand', participations: { [editionId]: { missionTypes: ['Parking'] } } }];
+  let saved;
+  const view = render(<ClubSettings {...{state, editionId}} onSave={async next => { validate(next); saved = next; }}/>);
+  t.after(() => view.unmount());
+  fireEvent.click(view.getByRole('button', {name:'Retirer la mission Parking'}));
+  fireEvent.click(view.getByRole('button', {name:'+ Ajouter une mission'}));
+  fireEvent.change(view.getByLabelText('Nom de la mission'), {target:{value:'Navette'}});
+  fireEvent.click(view.getByRole('button', {name:'Ajouter'}));
+  assert.equal(saved, undefined);
+  await act(async () => fireEvent.click(view.getByRole('button', {name:'Enregistrer'})));
+  assert.deepEqual(saved.volunteers, state.volunteers);
+  const request = {firstName:'Sam', lastName:'Martin', email:'sam@example.test', editionId, consent:true};
+  assert.throws(() => applicationPayload({...request, preferredMissionTypes:['Parking']}, saved), /missions invalide/);
+  assert.deepEqual(applicationPayload({...request, preferredMissionTypes:['Navette']}, saved).missionTypes, ['Navette']);
+  const store = createStateStore(publicState(saved), async () => {});
+  const portal = render(<PublicPortal repo={{store, state:store.getSnapshot(), capabilities:['applications']}}/>);
+  t.after(() => portal.unmount());
+  fireEvent.click(portal.getByRole('button', {name:/Devenir bénévole/}));
+  const form = within(portal.getByRole('dialog'));
+  assert.ok(form.getByLabelText('Navette'));
+  assert.equal(form.queryByLabelText('Parking'), null);
+  assert.equal(form.queryByText('+ Ajouter une mission'), null);
+  for (const invalid of [['A','a'], [null], ['  '], ['a'.repeat(101)], 'Bar']) {
+    assert.throws(() => validate({...state, settings:{signupMissionTypes:invalid}}), /mission/i);
+  }
 });
 
 test('Edition links bind applications to the selected edition and never fall back to another one', async t => {

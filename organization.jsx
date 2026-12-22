@@ -1860,7 +1860,7 @@ export async function initOrganization({
       isCourse ? (
         <CourseEditor submit={submit} key={uid()} course={r} />
       ) : MapEditor ? (
-        <MapEditor key={uid()} record={r} edition={edition()} courses={rows('courses')} submit={submit}
+        <MapEditor key={uid()} record={r} edition={edition()} settings={state.settings} courses={rows('courses')} submit={submit}
           equipmentTypes={state.equipmentTypes} close={() => dialog.close()} pickCoordinates={() => pickCoordinates()} />
       ) : key === 'owners' ? (
         <OwnerEditor submit={submit} key={uid()} record={r} />

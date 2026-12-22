@@ -3,7 +3,8 @@ import { eventName } from '../../lib/event-name.mjs';
 import { editionPath } from '../../lib/edition-link.mjs';
 import { openEdition } from '../../lib/editions.mjs';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { signupMissionTypes } from '../../domain.js';
+import { signupMissions } from '../../domain.js';
+import { MissionOptions } from '../../components/ui/MissionOptions';
 import { applyBranding, applySeasonTheme, brandLogoUrl } from '../../theme.js';
 import ActionIcon, { ThemeToggle } from '../../components/ui/ActionIcon';
 import Modal from '../../components/ui/Modal';
@@ -57,7 +58,7 @@ export function Join({ repo, editionId, fixedEdition = false, onClose }) {
   const [draft, setDraft] = useState({ editionId, firstName: '', lastName: '', email: '', phone: '', availability: '', availabilitySlots: [], preferredMissionTypes: [], preference: '', friendName: '', notes: '', website: '', consent: false });
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sent, setSent] = useState(false);
   const update = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
-  const types = signupMissionTypes;
+  const types = signupMissions(repo.state.settings);
   const edition = repo.state.editions.find(e => e.id === draft.editionId);
   const choices = repo.state.editions.filter(openEdition);
   async function submit(event) {
@@ -109,16 +110,10 @@ export function Join({ repo, editionId, fixedEdition = false, onClose }) {
             </section>
             <section className="join-section" aria-labelledby="joinPreferences">
               <h3 id="joinPreferences">Vos préférences <span>Facultatif</span></h3>
-              <fieldset className="join-missions"><legend>Types de mission qui vous intéressent</legend>
-                <div className="join-mission-options">
-                  {types.map(type => <label key={type}>
-                    <input type="checkbox" checked={draft.preferredMissionTypes.includes(type)} onChange={e => update('preferredMissionTypes', e.target.checked ? [...draft.preferredMissionTypes, type] : draft.preferredMissionTypes.filter(t => t !== type))}/>
-                    <span>{type}</span>
-                  </label>)}
-                </div>
-                {!types.length && <p>Les types de mission seront prochainement renseignés pour cette édition.</p>}
-              </fieldset>
-              <label className="join-field">Autre envie de mission<input maxLength={500} value={draft.preference} onChange={e => update('preference', e.target.value)}/></label>
+              {types.length > 0 && <fieldset className="join-missions"><legend>Types de mission qui vous intéressent</legend>
+                <MissionOptions types={types} selected={draft.preferredMissionTypes} onChange={value => update('preferredMissionTypes', value)}/>
+              </fieldset>}
+              <label className="join-field">{types.length ? 'Autre envie de mission' : 'Mission souhaitée'}<input maxLength={500} value={draft.preference} onChange={e => update('preference', e.target.value)}/></label>
               <label className="join-field">Avec qui souhaitez-vous faire équipe ?<input name="friendName" placeholder="Prénom et nom" maxLength={200} value={draft.friendName} onChange={e => update('friendName', e.target.value)}/></label>
               <p className="form-note">L’équipe rapprochera vos demandes sans publier l’annuaire des bénévoles.</p>
               <label className="join-field">Un message pour l’équipe<textarea name="notes" rows={3} maxLength={2000} value={draft.notes} onChange={e => update('notes', e.target.value)}/></label>

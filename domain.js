@@ -149,6 +149,7 @@ export function validate(s){
   validateRaceOperations(s);
   validateAnalysis(s);
   if(s.settings!==undefined&&(!s.settings||typeof s.settings!=='object'||Array.isArray(s.settings)))throw Error('Paramètres invalides.');
+  if (s.settings?.signupMissionTypes !== undefined) validateMissionTypes(s.settings.signupMissionTypes);
   const eventName=s.settings?.eventName;
   if(eventName!==undefined && (typeof eventName!=='string'||!eventName.trim()||eventName.length>100))throw Error('Nom de l’événement invalide.');
   if(s.settings?.association!==undefined){
@@ -313,6 +314,15 @@ export function validate(s){
 }
 export const signupMissionTypes = ['Commissaire', 'Bar', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Démontage', 'Parking', 'Consigne', 'Ravitaillement'];
 export const canonicalMissionType = type => type === 'Barman' ? 'Bar' : type;
+export const signupMissions = settings => settings?.signupMissionTypes ?? signupMissionTypes;
+
+export function validateMissionTypes(types) {
+  if (!Array.isArray(types) || types.some(type => typeof type !== 'string' || !type.trim() ||
+    type !== type.trim() || type.length > 100 || canonicalMissionType(type) !== type)) {
+    throw Error('Chaque mission doit avoir un nom de 1 à 100 caractères.');
+  }
+  if (new Set(types.map(normalize)).size !== types.length) throw Error('Cette mission existe déjà.');
+}
 
 // Optional for archives predating route analysis. Historical decisions can outlive a trace.
 function validateAnalysis(state) {
@@ -346,6 +356,7 @@ export function publicData(state) {
   const terrain = state.settings?.terrainOptions;
   if (terrain) settings.terrainOptions = pick(terrain, terrainKeys.filter(key => typeof terrain[key] === 'boolean'));
   if (state.settings?.eventName) settings.eventName = state.settings.eventName;
+  if (state.settings?.signupMissionTypes) settings.signupMissionTypes = [...state.settings.signupMissionTypes];
   if (state.settings?.association?.name) settings.association = pick(state.settings.association, ['name', 'contact']);
   const draftsOnly = state.editions.every(e => e.registration === 'draft');
   const visible = state.editions.filter(e => e.registration !== 'disabled' && (draftsOnly || e.registration !== 'draft'));

@@ -1,7 +1,10 @@
-import { canonicalMissionType, conflicts, interval, label, normalize, scoped, signupMissionTypes } from '../../domain.js';
+import { canonicalMissionType, conflicts, interval, label, normalize, scoped, signupMissions } from '../../domain.js';
 
 export const globalCollections = ['editions', 'volunteers', 'owners', 'parcels', 'equipmentTypes', 'equipment', 'providerTypes', 'providers'];
-export const postTypes = [...signupMissionTypes, 'Surveillance', 'Logistique', 'Animation', 'Photographie'];
+export function postTypes(settings, existing = []) {
+  return [...new Set([...signupMissions(settings), 'Surveillance', 'Logistique', 'Animation', 'Photographie',
+    ...existing.filter(Boolean).map(canonicalMissionType)])];
+}
 export const equipmentGroups = ['Sur site', 'Commissaire', 'Parcours', 'Ravitaillement'];
 export const ownerFields = {
   landRole: ['Statut', { owner: 'Propriétaire', operator: 'Exploitant' }, 'owner'],

@@ -4,6 +4,8 @@ import { registrationLabels } from '../../lib/editions.mjs';
 import React,{useRef,useState} from 'react';
 import { associationPath } from '../../lib/association.mjs';
 import Modal from '../../components/ui/Modal';
+import { AddMission } from '../../components/ui/MissionOptions';
+import { signupMissions, signupMissionTypes } from '../../domain.js';
 import { useResource } from './useResource.mjs';
 import { HeaderButton, WorkActions } from './WorkList';
 import { formattedDate } from './overview/Primitives';
@@ -91,6 +93,12 @@ export function ClubSettings({state,editionId,onSave,onNavigate}) {
   const edition=state.editions.find(e=>e.id===editionId),club=state.settings?.association;
   const [notice,setNotice]=useState(''),[error,setError]=useState('');
   const [slug,setSlug]=useState(edition.publicSlug || '');
+  const [customMissions, setCustomMissions] = useState(null);
+  const missions = customMissions ?? signupMissions(state.settings);
+  function changeMissions(types) {
+    setCustomMissions(types);
+    setNotice('');
+  }
   const linkInput=useRef(null);
   const link=location.origin+editionPath(edition);
   const changed=slug.trim()!==(edition.publicSlug || '');
@@ -107,6 +115,7 @@ export function ClubSettings({state,editionId,onSave,onNavigate}) {
     const values=Object.fromEntries(new window.FormData(e.currentTarget)),next=structuredClone(state);
     next.settings ||= {};
     next.settings.eventName=values.eventName.trim();
+    if (customMissions) next.settings.signupMissionTypes = customMissions;
     if(values.name || values.contact || club)next.settings.association={name:values.name.trim(),contact:values.contact.trim()};
     const updated=next.editions.find(e=>e.id===editionId);
     updated.registration=values.registration;
@@ -127,6 +136,19 @@ export function ClubSettings({state,editionId,onSave,onNavigate}) {
           onChange={e=>{setSlug(e.target.value);setNotice('');setError('');}}/>
       </label>
       <small id="editionLinkHelp">Utilisez des minuscules sans accent, des chiffres et des tirets. Laissez vide pour utiliser le lien d’origine.</small>
+      <fieldset className="mission-settings">
+        <legend>Missions proposées aux bénévoles</legend>
+        <p>Ces choix sont communs à toutes les éditions de l’association. Retirer une mission conserve les souhaits et les affectations déjà enregistrés.</p>
+        <div className="mission-chips">
+          {missions.map(type => <button key={type} type="button" aria-label={`Retirer la mission ${type}`}
+            onClick={() => changeMissions(missions.filter(item => item !== type))}>{type}<span aria-hidden="true">×</span></button>)}
+          {!missions.length && <p>Seul le champ libre sera proposé sur le formulaire public.</p>}
+        </div>
+        <div className="mission-settings-actions">
+          <AddMission types={missions} onAdd={type => changeMissions([...missions, type])}/>
+          <button type="button" onClick={() => changeMissions(signupMissionTypes)}>Rétablir la liste par défaut</button>
+        </div>
+      </fieldset>
       <button className="primary-button">Enregistrer</button>
       {error&&<p role="alert">{error}</p>}
       {changed ? <p>Enregistrez pour partager le nouveau lien.{edition.publicSlug && ' L’ancien lien personnalisé cessera de fonctionner.'}</p> :
