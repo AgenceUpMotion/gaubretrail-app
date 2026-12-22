@@ -148,6 +148,18 @@ test('Automatic assignments respect availability, incompatible friends, and spli
   const planned = planAssignments(state, edition.id).planned; assert.equal(planned.length,4); assert.equal(planned[0].assignment.end,'09:00');
 });
 
+test('Les anciens postes et souhaits Barman restent compatibles avec Bar', () => {
+  const state = seedState(), { id: editionId } = state.editions[0];
+  const slot = { date: '2026-07-01', start: '08:00', end: '12:00' };
+  state.posts = [{ id: 'bar', editionId, required: 1, postType: 'Barman', ...slot }];
+  const participation = { availabilitySlots: [slot], missionTypes: ['Bar'] };
+  state.volunteers = [{ id: 'v', active: true, editionIds: [editionId], participations: { [editionId]: participation } }];
+  assert.equal(planAssignments(state, editionId).planned.length, 1);
+  state.posts[0].postType = 'Bar';
+  participation.missionTypes = ['Barman'];
+  assert.equal(planAssignments(state, editionId).planned.length, 1);
+});
+
 test('Individual accounts enforce roles, revision checks and session revocation', async () => {
   const f = await fixture();
   try {

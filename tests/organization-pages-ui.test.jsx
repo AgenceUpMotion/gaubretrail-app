@@ -416,6 +416,102 @@ test('PC course · signaler depuis la supervision, annuler sans écrire et conse
   } finally { cleanup(); }
 });
 
+function MessageDesk({ onSave, role = 'organizer' }) {
+  const [state, setState] = useState(() => {
+    const initial = fixture();
+    const message = {
+      id:'m1', volunteerReportKind:'message', volunteerId:'person', title:'Message bénévole',
+      kind:'incident', severity:'info', status:'open', description:'Je suis en place', createdBy:'Alice Martin',
+      createdAt:'2026-12-18T09:06:06Z', postId:'post', position:{lat:45,lng:1,accuracy:16},
+      history:[{ at:'2026-12-18T09:09:00Z', by:'Équipe PC', status:'open' }],
+    };
+    initial.raceOperations = { [editionId]: { incidents: [
+      message,
+      { ...message, id:'m2', status:'closed', description:'Mission terminée', volunteerReply:'Merci !' },
+      { ...message, id:'i1', volunteerReportKind:'incident', description:'Barrière cassée' },
+    ] } };
+    return initial;
+  });
+  return <RaceControl state={state} editionId={editionId} repo={{ user:{ role } }} onSave={async next => {
+    await onSave?.(next);
+    setState(next);
+  }}/>;
+}
+
+test('PC course · les messages ont leurs propres filtres, une position, un historique et un état modifiable', async () => {
+  const screen = render(<MessageDesk/>);
+  try {
+    const click = name => fireEvent.click(screen.getByRole('button', { name }));
+    click('Messages · 1');
+    const panel = within(screen.getByRole('region', { name:'Messages des bénévoles' }));
+    assert.ok(panel.getByText('Je suis en place'));
+    assert.ok(panel.getByText('Carrefour'));
+    assert.equal(panel.queryByText('Mission terminée'), null);
+    assert.match(panel.getByRole('link', {name:/Voir la position/}).href, /query=45%2C1$/);
+    click('Historique');
+    assert.ok(panel.getByText('Équipe PC'));
+    click('Modifier le message');
+    assert.equal(within(screen.getByRole('dialog')).getByLabelText('Description').value, 'Je suis en place');
+    fireEvent.click(screen.getByLabelText('Fermer la fiche'));
+    fireEvent.change(panel.getByRole('combobox'), { target:{ value:'closed' } });
+    await waitFor(() => assert.ok(panel.getByText('Tous les messages sont résolus.')));
+    click('Résolus 2');
+    assert.ok(panel.getByText('Merci !'));
+    click('Tous 2');
+    assert.equal(panel.getAllByRole('article').length, 2);
+    assert.equal(panel.queryByText('Barrière cassée'), null);
+    click('Main courante · 1');
+    assert.equal(screen.getByRole('combobox', { name:'Afficher' }).value, 'active');
+  } finally { cleanup(); }
+});
+
+test('PC course · en lecture seule, les messages restent consultables sans action d’écriture', () => {
+  const screen = render(<MessageDesk role="viewer"/>);
+  try {
+    fireEvent.click(screen.getByRole('button', { name:'Messages · 1' }));
+    const panel = within(screen.getByRole('region', { name:'Messages des bénévoles' }));
+    assert.equal(panel.getByRole('combobox').disabled, true);
+    assert.equal(panel.queryByRole('button', { name:/Répondre|Modifier/ }), null);
+    fireEvent.click(panel.getByRole('button', { name:'Historique' }));
+    assert.ok(panel.getByText('Équipe PC'));
+  } finally { cleanup(); }
+});
+
+test('PC course · le brouillon privé survit aux filtres et aux erreurs, puis la réponse peut être modifiée', async () => {
+  let attempts = 0;
+  const screen = render(<MessageDesk onSave={() => { if (!attempts++) throw Error('Envoi impossible'); }}/>);
+  try {
+    const click = name => fireEvent.click(screen.getByRole('button', { name }));
+    const reply = () => screen.getByRole('textbox', { name:'Réponse privée à Alice Martin' });
+    const refresh = () => screen.getByRole('button', { name:'Actualiser le PC' });
+    click('Messages · 1');
+    click('Répondre');
+    assert.equal(screen.getByRole('button', { name:'Envoyer la réponse' }).disabled, true);
+    fireEvent.input(reply(), { target:{ value:' Bien reçu ' } });
+    click('Résolus 1');
+    click('Supervision');
+    assert.equal(refresh().disabled, true);
+    click('Messages · 1');
+    click('Ouverts 1');
+    assert.equal(reply().value, ' Bien reçu ');
+    click('Envoyer la réponse');
+    await screen.findByText('Envoi impossible');
+    assert.equal(reply().value, ' Bien reçu ');
+    click('Envoyer la réponse');
+    await screen.findByText('Bien reçu');
+    assert.equal(refresh().disabled, false);
+    click('Modifier la réponse');
+    assert.equal(reply().value, 'Bien reçu');
+    fireEvent.input(reply(), { target:{ value:'Bien reçu Alice' } });
+    click('Mettre à jour la réponse');
+    await screen.findByText('Bien reçu Alice');
+    click('Modifier la réponse');
+    click('Annuler');
+    assert.equal(refresh().disabled, false);
+    assert.equal(attempts, 3);
+  } finally { cleanup(); }
+});
+
 test('Assignment warning gives the actual overlap and ignores self, adjacent and unconfirmed shifts', () => {
   const other = { id: 'a', volunteerId: 'v', postId: 'b', date: '2026-06-07', start: '09:55', end: '10:40' };
   const state = { posts: [{ id: 'b', name: 'Poste 7B' }], assignments: [other] };

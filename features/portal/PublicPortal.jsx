@@ -112,14 +112,14 @@ export function Join({ repo, editionId, fixedEdition = false, onClose }) {
               <fieldset className="join-missions"><legend>Types de mission qui vous intéressent</legend>
                 <div className="join-mission-options">
                   {types.map(type => <label key={type}>
-                    <input type="checkbox" disabled={draft.preferredMissionTypes.length>=8&&!draft.preferredMissionTypes.includes(type)} checked={draft.preferredMissionTypes.includes(type)} onChange={e => update('preferredMissionTypes', e.target.checked ? [...draft.preferredMissionTypes, type] : draft.preferredMissionTypes.filter(t => t !== type))}/>
+                    <input type="checkbox" checked={draft.preferredMissionTypes.includes(type)} onChange={e => update('preferredMissionTypes', e.target.checked ? [...draft.preferredMissionTypes, type] : draft.preferredMissionTypes.filter(t => t !== type))}/>
                     <span>{type}</span>
                   </label>)}
                 </div>
                 {!types.length && <p>Les types de mission seront prochainement renseignés pour cette édition.</p>}
               </fieldset>
               <label className="join-field">Autre envie de mission<input maxLength={500} value={draft.preference} onChange={e => update('preference', e.target.value)}/></label>
-              <label className="join-field">Avec un copain ? Son nom et prénom<input name="friendName" maxLength={200} value={draft.friendName} onChange={e => update('friendName', e.target.value)}/></label>
+              <label className="join-field">Avec qui souhaitez-vous faire équipe ?<input name="friendName" placeholder="Prénom et nom" maxLength={200} value={draft.friendName} onChange={e => update('friendName', e.target.value)}/></label>
               <p className="form-note">L’équipe rapprochera vos demandes sans publier l’annuaire des bénévoles.</p>
               <label className="join-field">Un message pour l’équipe<textarea name="notes" rows={3} maxLength={2000} value={draft.notes} onChange={e => update('notes', e.target.value)}/></label>
             </section>

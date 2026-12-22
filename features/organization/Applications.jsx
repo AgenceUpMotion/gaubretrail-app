@@ -1,4 +1,5 @@
 import { associationPath } from '../../lib/association.mjs';
+import { canonicalMissionType } from '../../domain.js';
 import React, { useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import { organizationPages } from '../../lib/organization-pages.mjs';
@@ -44,7 +45,7 @@ function Availability({ application }) {
 
 function Summary({ application }) {
   return <>
-    <p>{application.missionTypes?.join(', ') || application.preference || 'Aucune préférence'}
+    <p>{application.missionTypes?.map(canonicalMissionType).join(', ') || application.preference || 'Aucune préférence'}
       {application.friend?.name && ' · Binôme : ' + application.friend.name}</p>
     <Availability application={application}/>
   </>;
@@ -67,7 +68,7 @@ function Validated({ state, editionId, team, onView }) {
         const count = missions.get(person.id);
         const details = participationDetails(person, editionId);
         return <tr key={person.id}>
-          <td><b>{nameOf(person)}</b><small>{details.missionTypes?.join(', ') || person.role || details.preference}</small></td>
+          <td><b>{nameOf(person)}</b><small>{details.missionTypes?.map(canonicalMissionType).join(', ') || person.role || details.preference}</small></td>
           <td><StatusBadge tone={count ? 'ok' : 'warn'}>{count ? `Affecté · ${count} mission(s)` : 'À affecter'}</StatusBadge></td>
           <td><Button className="kp-sm" icon="edit" onClick={() => onView(person)}>Voir</Button></td>
         </tr>;

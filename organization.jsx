@@ -1842,7 +1842,7 @@ export async function initOrganization({
       volunteerTailMinutes: 15,
       date: edition().date || '',
       ...(key === 'volunteers' ? { editionIds: record.id ? volunteerEditionIds(record) : [editionId] } : {}),
-      ...(key === 'posts' ? { postType: record.postType || inferPostType(record) } : {}),
+      ...(key === 'posts' ? { postType: inferPostType(record) } : {}),
       ...(key === 'equipmentTypes'
         ? { equipmentGroup: record.equipmentGroup || inferEquipmentGroup(record) }
         : {}),

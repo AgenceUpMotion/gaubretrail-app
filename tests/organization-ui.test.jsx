@@ -200,11 +200,17 @@ test('Public registration collects consent and structured availability without e
     assert.equal(within(dialog).queryByLabelText('Date de fin du créneau 1'), null);
     fireEvent.change(within(dialog).getByLabelText('Début du créneau 1'),{target:{value:'07:00'}});
     fireEvent.change(within(dialog).getByLabelText('Fin du créneau 1'),{target:{value:'12:00'}});
+    const missions = ['Commissaire', 'Bar', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Démontage', 'Parking', 'Consigne', 'Ravitaillement'];
+    assert.equal(within(dialog).queryByLabelText('Barman'), null);
+    for (const mission of missions) fireEvent.click(within(dialog).getByLabelText(mission));
+    fireEvent.change(within(dialog).getByLabelText('Avec qui souhaitez-vous faire équipe ?'), {target:{value:'Camille Durand'}});
     fireEvent.click(within(dialog).getByLabelText(/J’accepte que l’organisation/));
     assert.equal(within(dialog).queryByLabelText(/J’autorise la publication/),null);
     fireEvent.submit(submit.form);
     await waitFor(()=>assert.equal(storage.listApplications().length,1));
     assert.equal(storage.listApplications()[0].publicVisible,false);
+    assert.deepEqual(storage.listApplications()[0].missionTypes, missions);
+    assert.equal(storage.listApplications()[0].friend.name, 'Camille Durand');
     assert.deepEqual(storage.listApplications()[0].availabilitySlots,[{date:'2026-12-01',start:'07:00',end:'12:00'}]);
     assert.equal(storage.read().state.volunteers.length,0);assert.equal(storage.read().revision,1);
     await waitFor(()=>assert.ok(screen.getByRole('dialog',{name:'Votre demande a bien été reçue'})));

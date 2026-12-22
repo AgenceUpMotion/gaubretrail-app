@@ -67,3 +67,137 @@
   #pc-tools.is-open { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
   #pc-tools button { flex: 1 1 auto; }
 }
+
+/* PC course — messages des bénévoles */
+#organization #orgContent .pc-messages {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--gt-ink);
+  font: 400 14px/1.5 var(--gt-body);
+
+  & h2, & h3 { margin: 0; color: inherit; font: 900 22px/1.2 var(--gt-display); letter-spacing: -.025em; }
+  & h3 { font-size: 18px; }
+  & :is(button, select, a, textarea):focus-visible { outline: 3px solid var(--gt-focus); outline-offset: 2px; }
+  & button:not(.primary-button) {
+    min-height: 36px;
+    padding: 7px 11px;
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--gt-muted) !important;
+    box-shadow: none;
+  }
+  & button:not(.primary-button):hover, & button[aria-expanded=true] {
+    background: var(--gt-soft) !important;
+    color: var(--gt-ink) !important;
+  }
+  & .pc-message-filters {
+    display: flex;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 12px;
+    background: var(--gt-soft);
+  }
+  & .pc-message-filters button { display: flex; align-items: center; justify-content: center; gap: 7px; }
+  & .pc-message-filters span { font-size: 12px; font-variant-numeric: tabular-nums; }
+  & .pc-message-filters button[aria-pressed=true] {
+    background: var(--gt-ink) !important;
+    color: var(--gt-paper) !important;
+  }
+  & .pc-message, & .pc-message-empty {
+    padding: 20px 22px;
+    border: 1px solid var(--gt-line);
+    border-radius: 15px;
+    background: var(--gt-card);
+    overflow-wrap: anywhere;
+  }
+  & .pc-message-empty { display: grid; justify-items: center; gap: 12px; padding-block: 42px; color: var(--gt-muted); }
+  & .pc-message-empty svg { width: 30px; height: 30px; }
+  & .pc-message header { display: flex; align-items: center; gap: 12px; }
+  & .pc-initials {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--gt-mint);
+    color: var(--gt-black);
+    font-weight: 800;
+  }
+  & .pc-sender { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; color: var(--gt-muted); font-size: 12px; }
+  & .pc-sender h3 { color: var(--gt-ink); }
+  & select.pc-message-status {
+    margin-left: auto;
+    min-height: 34px;
+    width: auto;
+    flex: none;
+    padding: 6px 12px;
+    border: 0 !important;
+    border-radius: 20px !important;
+    background: var(--gt-warning) !important;
+    color: var(--gt-black) !important;
+    font: 700 13px/1.4 var(--gt-body);
+    cursor: pointer;
+  }
+  & select[data-status=handling] { background: var(--gt-lilac) !important; }
+  & select[data-status=closed] { background: var(--gt-mint) !important; }
+  & .pc-message-body, & .pc-message-compose, & .pc-message > .pc-message-actions, & .pc-message-history { margin-left: 54px; }
+  & .pc-message-body { margin-top: 4px; }
+  & .pc-message-body p { white-space: pre-wrap; max-width: 82ch; margin: 0; font-size: 16px; line-height: 1.55; }
+  & .pc-message-context, & .pc-message-actions, & .pc-message-history li { display: flex; align-items: center; flex-wrap: wrap; }
+  & .pc-message-context { gap: 8px 18px; color: var(--gt-muted); font-size: 13px; }
+  & .pc-message-context:not(:empty) { margin-top: 10px; }
+  & .pc-message-context > *, & .pc-message-answer strong { display: inline-flex; gap: 6px; align-items: center; }
+  & .pc-message-context svg, & .pc-message-answer svg { width: 16px; height: 16px; flex: none; }
+  & .pc-message-context a { padding-block: 4px; color: var(--gt-ink); text-underline-offset: 4px; font-weight: 600; }
+  & .pc-message-context a:hover { text-decoration-thickness: 2px; }
+  & .pc-message-context b { background: var(--gt-warning); color: var(--gt-black); padding: 3px 7px; border-radius: 6px; }
+  & .pc-message-context b[data-priority=urgent] { background: #ffe4e7; color: #861d29; }
+  & .pc-message-answer { margin-top: 14px; padding: 12px 16px; border-left: 3px solid var(--gt-mint); background: var(--gt-soft); border-radius: 0 10px 10px 0; }
+  & .pc-message-answer strong { font-size: 12px; }
+  & .pc-message-answer p { font-size: 14px; }
+  & .pc-message-actions { gap: 6px; margin-top: 16px; }
+  & .pc-message-actions .primary-button { min-height: 38px; padding: 8px 15px; margin-right: 8px; }
+  & .pc-message-compose { margin-top: 16px; }
+  & .pc-message-compose label { display: grid; gap: 8px; font-size: 13px; font-weight: 700; }
+  & .pc-message-compose textarea { width: 100%; resize: vertical; font-size: 15px; }
+  & .pc-message-compose .pc-message-actions { justify-content: end; }
+  & .pc-message-history { padding: 12px 0 0; margin-block: 16px 0; border-top: 1px solid var(--gt-line); font-size: 13px; }
+  & .pc-message-history li { gap: 4px 12px; padding-block: 4px; }
+  & .pc-message-history time { color: var(--gt-muted); }
+}
+
+@container (min-width: 920px) {
+  #organization #orgContent .pc-messages {
+    & .pc-message { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 22px; }
+    & .pc-message > :is(header, form, ol) { grid-column: 1 / -1; }
+    & .pc-message > .pc-message-actions { margin: 4px 0 0; align-self: end; justify-content: end; }
+    & .pc-message > .pc-message-actions .primary-button { order: 1; margin: 0 0 0 8px; }
+  }
+}
+@container (max-width: 620px) {
+  #organization #orgContent .pc-messages {
+    & .pc-edit-detail { display: none; }
+    & .pc-message-filters { width: 100%; }
+    & .pc-message-filters button { flex: 1; padding-inline: 3px; gap: 4px; }
+    & .pc-message { padding: 14px; }
+    & .pc-message header { gap: 8px; }
+    & .pc-sender { flex-direction: column; }
+    & .pc-initials { width: 36px; height: 36px; font-size: 12px; }
+    & .pc-message-body, & .pc-message-compose, & .pc-message > .pc-message-actions, & .pc-message-history { margin-left: 0; }
+    & .pc-message-body { margin-top: 14px; }
+    & .pc-message-actions { justify-content: space-between; }
+    & .pc-message-actions .primary-button { margin-right: 0; }
+    & button:not(.primary-button), & .pc-message-actions .primary-button, & select.pc-message-status { min-height: 44px; }
+  }
+}
+@container (max-width: 440px) {
+  #organization #orgContent .pc-messages {
+    & .pc-message > .pc-message-actions .primary-button { width: 100%; }
+    & .pc-message-actions button:not(.primary-button) { flex: 1; padding-inline: 4px; }
+    & .pc-message header { flex-wrap: wrap; }
+    & .pc-sender { flex: 1 1 105px; }
+    & select.pc-message-status { padding-inline: 8px; }
+    & .pc-message-history time { width: 100%; }
+  }
+}

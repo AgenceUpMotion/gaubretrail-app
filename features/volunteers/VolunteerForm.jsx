@@ -4,7 +4,7 @@ import Modal from '../../components/ui/Modal';
 import AvailabilityEditor from '../../components/ui/AvailabilityEditor';
 import VolunteerAppLink from './VolunteerAppLink';
 import { participationDetails } from '../../lib/participation.mjs';
-import { normalize } from '../../domain.js';
+import { canonicalMissionType, normalize, signupMissionTypes } from '../../domain.js';
 import { activeForEdition, setVolunteerActive } from '../../lib/participation.mjs';
 import { organizationRole, organizationRoles, assignmentHours, editionIds, matchingVolunteers, saveVolunteer, volunteerContext, volunteerName } from './model.mjs';
 
@@ -40,8 +40,9 @@ export default function VolunteerForm({ initial, state, editionId, onSave, onClo
   const edition = state.editions.find(item => item.id === editionId);
   const participation = participationDetails(draft, editionId);
   const updateParticipation = (key, value) => update('participations', { ...draft.participations, [editionId]: { ...participation, [key]: value } });
-  const missionTypes = [...new Set(state.posts.filter(post => post.editionId === editionId).map(post => post.postType || 'Commissaire'))];
-  const selectedMissions = participation.missionTypes || [];
+  const editionTypes = state.posts.filter(post => post.editionId === editionId).map(post => post.postType).filter(Boolean);
+  const missionTypes = [...new Set([...signupMissionTypes, ...editionTypes.map(canonicalMissionType)])];
+  const selectedMissions = (participation.missionTypes || []).map(canonicalMissionType);
   const slots = participation.availabilitySlots || [];
   const canPublishHere = draft.publicVisible === true && (participation.publicVisible
     ?? !Object.values(draft.participations || {}).some(item => item.publicVisible !== undefined));

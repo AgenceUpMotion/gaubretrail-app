@@ -1,7 +1,7 @@
-import { conflicts, interval, label, normalize, scoped } from '../../domain.js';
+import { canonicalMissionType, conflicts, interval, label, normalize, scoped, signupMissionTypes } from '../../domain.js';
 
 export const globalCollections = ['editions', 'volunteers', 'owners', 'parcels', 'equipmentTypes', 'equipment', 'providerTypes', 'providers'];
-export const postTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement', 'Surveillance', 'Logistique', 'Animation', 'Photographie'];
+export const postTypes = [...signupMissionTypes, 'Surveillance', 'Logistique', 'Animation', 'Photographie'];
 export const equipmentGroups = ['Sur site', 'Commissaire', 'Parcours', 'Ravitaillement'];
 export const ownerFields = {
   landRole: ['Statut', { owner: 'Propriétaire', operator: 'Exploitant' }, 'owner'],
@@ -9,8 +9,13 @@ export const ownerFields = {
   thankedStatus: ['Remerciement', { todo: 'À faire', done: 'Fait' }, 'todo'],
 };
 export function inferPostType(post) {
+  if (post?.postType) return canonicalMissionType(post.postType);
+  const name = normalize(post?.name);
+  if (name.includes('demontage')) return 'Démontage';
+  if (name.includes('parking')) return 'Parking';
+  if (/\bconsigne\b/.test(name)) return 'Consigne';
   const text = normalize(`${post?.name || ''} ${post?.description || ''}`);
-  return /ravito|ravitail/.test(text) ? 'Ravitaillement' : text.includes('bar') ? 'Barman' : text.includes('dossard') ? 'Retrait des dossards' : text.includes('puce') ? 'Retrait des puces' : text.includes('install') ? 'Installation' : 'Commissaire';
+  return /ravito|ravitail/.test(text) ? 'Ravitaillement' : text.includes('bar') ? 'Bar' : text.includes('dossard') ? 'Retrait des dossards' : text.includes('puce') ? 'Retrait des puces' : text.includes('install') ? 'Installation' : 'Commissaire';
 }
 export function equipmentGroup(item) {
   if (item.equipmentGroup) return item.equipmentGroup;

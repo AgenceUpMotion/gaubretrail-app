@@ -1,4 +1,4 @@
-import { label, normalize, uid, conflicts, coverage, coverageWindows } from '../../domain.js';
+import { canonicalMissionType, label, normalize, uid, conflicts, coverage, coverageWindows } from '../../domain.js';
 import { editionMissionAssignments, isMissionAssignment, availableFor, participates, participationDetails, slotInterval } from '../../lib/participation.mjs';
 
 export function postSlots(post, edition) {
@@ -50,7 +50,11 @@ export function planAssignments(state, editionId, { additional = false } = {}) {
   const posts = state.posts.filter(post => post.editionId === editionId && postSlots(post, edition).length);
   const candidates = state.volunteers.filter(volunteer => !volunteer.organizationMember && participates(volunteer, editionId));
   const preferences = volunteer => participationDetails(volunteer, editionId).missionTypes || [];
-  const matches = (volunteer, post) => !preferences(volunteer).length || preferences(volunteer).includes(post.postType || 'Commissaire');
+  const matches = (volunteer, post) => {
+    const types = preferences(volunteer);
+    const postType = canonicalMissionType(post.postType || 'Commissaire');
+    return !types.length || types.some(type => canonicalMissionType(type) === postType);
+  };
   const assigned = new Set(editionMissionAssignments(state, editionId).map(a => a.volunteerId));
   const pending = candidates.filter(v => additional || !assigned.has(v.id))
     .sort((a,b)=>Number(assigned.has(a.id))-Number(assigned.has(b.id)));

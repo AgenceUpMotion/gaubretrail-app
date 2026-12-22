@@ -311,7 +311,8 @@ export function validate(s){
   for(const e of s.editions){const numbers=new Set();for(const p of scoped(s,'posts',e.id)){if(numbers.has(String(p.number)))throw Error('Numéro de poste déjà utilisé dans cette édition.');numbers.add(String(p.number));}}
   return normalizeOrganization(s);
 }
-export const signupMissionTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement'];
+export const signupMissionTypes = ['Commissaire', 'Bar', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Démontage', 'Parking', 'Consigne', 'Ravitaillement'];
+export const canonicalMissionType = type => type === 'Barman' ? 'Bar' : type;
 
 // Optional for archives predating route analysis. Historical decisions can outlive a trace.
 function validateAnalysis(state) {
