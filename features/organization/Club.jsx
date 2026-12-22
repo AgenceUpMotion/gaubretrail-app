@@ -1,5 +1,6 @@
 import { eventName } from '../../lib/event-name.mjs';
 import { editionPath } from '../../lib/edition-link.mjs';
+import { registrationLabels } from '../../lib/editions.mjs';
 import React,{useRef,useState} from 'react';
 import { associationPath } from '../../lib/association.mjs';
 import Modal from '../../components/ui/Modal';
@@ -119,7 +120,7 @@ export function ClubSettings({state,editionId,onSave,onNavigate}) {
       <label>Nom public de l’association<input name="name" maxLength={100} defaultValue={club?.name||''}/></label>
       <label>Contact public<input name="contact" type="email" maxLength={100} defaultValue={club?.contact||''}/></label></div>
       <label>Candidatures pour cette édition<select name="registration" defaultValue={edition.registration || 'open'}>
-        <option value="draft">Préparation</option><option value="open">Ouvertes</option><option value="closed">Clôturées</option><option value="archived">Édition archivée</option>
+        {Object.entries(registrationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label><p>Ce réglage concerne les nouvelles demandes. Les missions déjà publiées restent consultables.</p>
       <label>Nom du lien bénévole (facultatif)
         <input value={slug} maxLength={64} placeholder="hiver-3" aria-describedby="editionLinkHelp"
@@ -131,7 +132,8 @@ export function ClubSettings({state,editionId,onSave,onNavigate}) {
       {changed ? <p>Enregistrez pour partager le nouveau lien.{edition.publicSlug && ' L’ancien lien personnalisé cessera de fonctionner.'}</p> :
         <>
           <label>Lien public de l’édition<input ref={linkInput} readOnly onFocus={e=>e.target.select()} value={link}/></label>
-          {edition.registration==='draft' ? <p>Ouvrez les candidatures avant de diffuser ce lien.</p> :
+          {edition.registration==='disabled' ? <p>Le lien public est désactivé. Choisissez « Ouvertes » pour recevoir des candidatures.</p> :
+            edition.registration==='draft' ? <p>Ouvrez les candidatures avant de diffuser ce lien.</p> :
             <div className="race-actions">
               <button type="button" onClick={copyLink}>Copier le lien bénévole</button>
               <a href={link} target="_blank" rel="noopener noreferrer">Ouvrir le portail ↗</a>

@@ -59,7 +59,7 @@ Pour corriger des caractères mal encodés après un ancien import (par exemple 
 
 ## Architecture
 
-Les corrections de confidentialité, les candidatures par édition, les comptes nominatifs, les sauvegardes et le thème jaune/noir sont détaillés dans [docs/ameliorations-organisation.md](docs/ameliorations-organisation.md). Avec Supabase, appliquer dans l’ordre les migrations jusqu’à `20261217000000_volunteer_positions.sql` incluse.
+Les corrections de confidentialité, les candidatures par édition, les comptes nominatifs, les sauvegardes et le thème jaune/noir sont détaillés dans [docs/ameliorations-organisation.md](docs/ameliorations-organisation.md). Avec Supabase, appliquer dans l’ordre les migrations jusqu’à `20261222000000_edition_deletion.sql` incluse.
 
 Pour Render, utiliser le Blueprint [render.yaml](render.yaml) et suivre [docs/render.md](docs/render.md). Le stockage SQLite nécessite un service avec disque persistant.
 

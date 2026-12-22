@@ -383,12 +383,18 @@ export async function initOrganization({
     busy = true;
     try {
       await repo.save(next);
+      const previousCount = state.editions.length;
       state = normalizeOrganization(repo.state);
       if (showLayer) byId(showLayer).checked = true;
       if (createdPost) enablePostStatus(createdPost);
       const message = repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.';
       const inline = tab === 'posts' && savedPostId && byId('post-assignments-' + savedPostId)?.open;
       status(inline ? '' : message);
+      if (state.editions.length !== previousCount) updateEditionOptions();
+      if (!state.editions.some(item => item.id === editionId)) {
+        selectEdition(state.editions[0].id, false);
+        return;
+      }
       if (inline) postNotice = { postId: savedPostId, message };
       render();
       if (inline && !byId('post-assignments-' + savedPostId)?.open) status(message);

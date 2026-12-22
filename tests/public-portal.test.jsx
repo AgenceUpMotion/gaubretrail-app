@@ -129,6 +129,7 @@ test('Edition links bind applications to the selected edition and never fall bac
   home.unmount();
   for (const [key, registration, message] of [
     ['unknown', 'open', /Édition introuvable/],
+    ['hiver-3', 'disabled', /Édition introuvable/],
     ['hiver-3', 'draft', /Édition introuvable/],
     ['hiver-3', 'closed', /Inscriptions fermées/],
   ]) {
@@ -140,6 +141,20 @@ test('Edition links bind applications to the selected edition and never fall bac
       assert.ok(view.getByLabelText('Votre lien privé'));
     } finally { view.unmount(); }
   }
+  winter.registration = 'disabled';
+  const one = visit('/');
+  fireEvent.click(one.getByRole('button',{name:/Devenir bénévole/}));
+  assert.ok(within(one.getByRole('dialog')).getByText(summer.name));
+  assert.equal(one.queryByText(winter.name), null);
+  one.unmount();
+  summer.registration = 'disabled';
+  const none = visit('/');
+  assert.ok(none.getByText(/inscriptions sont fermées/));
+  assert.equal(none.queryByRole('button',{name:/Devenir bénévole/}), null);
+  assert.ok(none.getByLabelText('Votre lien privé'));
+  none.unmount();
+  summer.registration = 'draft';
+  assert.deepEqual(publicState(state).editions, []);
 });
 
 test('The protected map focuses post previews and searches operational points and owners', async () => {

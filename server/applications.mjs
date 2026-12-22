@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { signupMissionTypes } from '../domain.js';
+import { openEdition } from '../lib/editions.mjs';
 import { acceptParticipation, legacyApplicationsFor, markLegacyApplicationReviewed, validAvailability } from '../lib/participation.mjs';
 import { HttpError } from './errors.mjs';
 
@@ -18,8 +19,8 @@ export function applicationPayload(data, state) {
   const email = text(data, 'email', 200, true).toLowerCase(), editionId = text(data, 'editionId', 100, true);
   if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(422, 'Adresse e-mail invalide.');
   const edition = state.editions.find(e => e.id === editionId);
-  if (edition && edition.registration && edition.registration !== 'open') throw new HttpError(422, 'Les candidatures sont fermées pour cette édition.');
   if (!edition) throw new HttpError(422, 'Édition introuvable.');
+  if (!openEdition(edition)) throw new HttpError(422, 'Les candidatures sont fermées pour cette édition.');
   const missionTypes = Array.isArray(data.preferredMissionTypes) ? [...new Set(data.preferredMissionTypes)] : [];
   if (missionTypes.length > 8 || missionTypes.some(type => !signupMissionTypes.includes(type))) throw new HttpError(422, 'Sélection de missions invalide.');
   const availabilitySlots = data.availabilitySlots || [];

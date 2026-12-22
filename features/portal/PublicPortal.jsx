@@ -1,6 +1,7 @@
 import { associationPath } from '../../lib/association.mjs';
 import { eventName } from '../../lib/event-name.mjs';
 import { editionPath } from '../../lib/edition-link.mjs';
+import { openEdition } from '../../lib/editions.mjs';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { signupMissionTypes } from '../../domain.js';
 import { applyBranding, applySeasonTheme, brandLogoUrl } from '../../theme.js';
@@ -10,6 +11,7 @@ import AvailabilityEditor from '../../components/ui/AvailabilityEditor';
 import { validAvailability } from '../../lib/participation.mjs';
 
 export function preferredEdition(state, requested, remembered, now = new Date()) {
+  if (!state.editions.length) return null;
   const chosen = state.editions.find(e => e.id === (requested || remembered));
   if (chosen) return chosen.id;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
@@ -19,7 +21,6 @@ export function preferredEdition(state, requested, remembered, now = new Date())
   return (upcoming[0] || [...choices].sort((a, b) => (b.date || String(b.year || '')).localeCompare(a.date || String(a.year || '')))[0]).id;
 }
 
-const openEdition = e=>!e.registration || e.registration==='open';
 export function Header({ settings, admin = false, home = associationPath('/') }) {
   return <header className="portal-header">
     <div className="portal-width">
@@ -220,7 +221,8 @@ export function PublicPortal({ repo }) {
             {canJoin && <button className="portal-cta hero-join" id="joinVolunteer" onClick={() => setJoining(true)}>
               Devenir bénévole <span>→</span>
             </button>}
-            {!edition ? <span role="alert">Édition introuvable. Demandez le bon lien à l’organisation.</span> :
+            {!edition && !targeted ? <span>Les inscriptions sont fermées pour le moment.</span> :
+              !edition ? <span role="alert">Édition introuvable. Demandez le bon lien à l’organisation.</span> :
               !openEdition(edition) && <span>Inscriptions fermées pour cette édition</span>}
           </div>
         </div>

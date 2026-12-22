@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import Modal from '../../components/ui/Modal';
 import { organizationPages } from '../../lib/organization-pages.mjs';
 import { editionMissionAssignments, participates, participationDetails } from '../../lib/participation.mjs';
+import { openEdition } from '../../lib/editions.mjs';
 import { Join } from '../portal/PublicPortal';
 import VolunteerForm from '../volunteers/VolunteerForm';
 import { useResource } from './useResource.mjs';
@@ -87,7 +88,7 @@ export function Applications({ repo, state, editionId, applications, onReload, o
   const history = records.filter(item => item.status !== 'pending' && (!filter || item.status === filter));
   const team = state.volunteers.filter(person => !person.organizationMember && participates(person, editionId));
   const edition = state.editions.find(item => item.id === editionId);
-  const closed = edition?.registration && edition.registration !== 'open';
+  const closed = !edition || !openEdition(edition);
   const close = () => setSelected(null);
   const application = selected?.application;
   const existing = application && state.volunteers.find(person => application.legacyVolunteerId

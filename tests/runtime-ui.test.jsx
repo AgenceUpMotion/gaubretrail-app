@@ -8,6 +8,53 @@ import { startPortal } from '../portal.js';
 import { seedState, testTrace } from './helpers.mjs';
 import { createLiveMarkerElement, liveRunnerPairAt, toggleLiveMarkerDetails } from '../map/live-markers.jsx';
 
+test('Edition actions save visibility, confirm deletion and switch the organizer and map together', async t => {
+  let state = seedState(), revision = 1;
+  const [first, second] = state.editions;
+  history.replaceState(null, '', '/?admin=1&page=editions&edition=' + first.id);
+  document.body.innerHTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];
+  const originalFetch = globalThis.fetch, originalConfirm = window.confirm;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    window.confirm = originalConfirm;
+    localStorage.clear();
+    document.body.replaceChildren();
+    history.replaceState(null, '', '/');
+  });
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === './api/session') return Response.json({admin:true,capabilities:['state'],user:{name:'Test',role:'organizer'}});
+    if (url === './api/state') {
+      if (options.method === 'PUT') {
+        state = JSON.parse(options.body);
+        return Response.json({revision:++revision});
+      }
+      return Response.json({state,revision});
+    }
+    if (url === './data/forms.json') return Response.json(JSON.parse(readFileSync(new URL('../data/forms.json', import.meta.url), 'utf8')));
+    if (url.startsWith('./api/course-trace?')) return Response.json(testTrace());
+    throw Error('Unexpected request: ' + url);
+  };
+  await act(async () => { await startPortal(); });
+  const button = action => document.querySelector(`[data-edition-${action}="${first.id}"]`);
+  assert.equal(button('toggle').textContent, 'Désactiver');
+  await act(async () => button('toggle').click());
+  assert.equal(state.editions[0].registration, 'disabled');
+  assert.equal(button('toggle').textContent, 'Réactiver');
+  await act(async () => button('toggle').click());
+  assert.equal(state.editions[0].registration, 'open');
+  window.confirm = message => { assert.ok(message.includes(first.name)); return false; };
+  await act(async () => button('delete').click());
+  assert.equal(revision, 3);
+  window.confirm = () => true;
+  await act(async () => button('delete').click());
+  assert.deepEqual(state.editions, [second]);
+  assert.equal(document.querySelector('#overview-sidebar select').value, second.id);
+  assert.equal(document.getElementById('editionSelect').value, second.id);
+  assert.equal(localStorage.getItem('gaubretrail-edition'), second.id);
+  assert.equal(button('delete'), null);
+  assert.ok(document.querySelector('[data-edition-delete]').disabled);
+});
+
 test('Customization saves branding and terrain options independently and updates the map', async () => {
   history.replaceState(null, '', '/?admin=1');
   const markup = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<body[^>]*>([\s\S]*?)<\/body>/i)[1];

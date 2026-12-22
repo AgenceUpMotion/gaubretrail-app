@@ -43,6 +43,7 @@ export async function createSupabaseStorage({ url, secretKey, existing = false, 
     let body = null;
     try { body = text ? JSON.parse(text) : null; } catch { body = text; }
     if (!response.ok) {
+      if(path.endsWith('/delete_gaubretrail_edition') && body?.code === 'PGRST202') throw new HttpError(503, 'Appliquez la migration Supabase 20261222000000 pour supprimer une édition.');
       if(path.includes('gaubretrail_volunteer_positions')&&['42P01','PGRST202','PGRST205'].includes(body?.code))throw new HttpError(503,'Appliquez la migration GPS 20261217000000.');
       if(path.includes('gaubretrail_link') || path.includes('gaubretrail_volunteer_links')){
         if(['42P01','PGRST202','PGRST205'].includes(body?.code))throw new HttpError(503,'Appliquez la migration des accès bénévoles 20261214000000.');
@@ -90,7 +91,8 @@ export async function createSupabaseStorage({ url, secretKey, existing = false, 
   const save = async (state, revision, actor = { id: 'system', name: 'Système' }, action = 'state.save', application = null) => {
     try { state = validate(state); } catch (error) { throw new HttpError(422, error.message); }
     const before = await read();
-    const nextRevision = await rpc('commit_gaubretrail_state', { expected_revision: revision, next_payload: state, change_actor: actor, change_action: action, change_details: stateChanges(before.state, state), review_application: application });
+    const operation = action === 'edition.delete' ? 'delete_gaubretrail_edition' : 'commit_gaubretrail_state';
+    const nextRevision = await rpc(operation, { expected_revision: revision, next_payload: state, change_actor: actor, change_action: action, change_details: stateChanges(before.state, state), review_application: application });
     return { revision: Number(nextRevision) };
   };
   const user = row => row ? { id: row.id, username: row.username, name: row.name, role: row.role, active: row.active, passwordHash: row.password_hash, version: row.version } : null;
