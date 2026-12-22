@@ -100,11 +100,13 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
         return json({ revision: document.revision, state: publicState(document.state) });
       }
       if (route === 'applications' && method === 'POST') {
-        const application = applicationPayload(await readJson(request, 16384), (await db.read()).state);
+        const data = await readJson(request, 16384);
+        const { state, revision } = await db.read();
+        const application = applicationPayload(data, state);
         if (application.honeypot) return json({ ok: true }, 201);
         await db.consumeRateLimit('applications:global', 300, 15 * 60 * 1000);
         await db.consumeRateLimit(`applications:email:${digest(application.email)}`, 3, 60 * 60 * 1000);
-        await db.submitApplication(application);
+        await db.submitApplication(application, revision);
         // Identical response for existing contacts, new contacts and duplicates.
         return json({ ok: true }, 201);
       }
@@ -248,7 +250,10 @@ export function createApi({ storage = getStorage, env = process.env, clubs = nul
       if (route === 'state' && method === 'GET') return json(await db.read());
       if (route === 'state' && method === 'PUT') {
         const incoming=await readJson(request),revision=revisionOf(request.headers.get('if-match'));
-        return json(await db.save(stampRaceOperations((await db.read()).state,incoming,actor),revision,actor));
+        const { state } = await db.read();
+        const removingEdition = Array.isArray(incoming?.editions) &&
+          state.editions.some(previous => !incoming.editions.some(item => item?.id === previous.id));
+        return json(await db.save(stampRaceOperations(state,incoming,actor),revision,actor,removingEdition ? 'edition.delete' : 'state.save'));
       }
       if (route === 'applications' && method === 'GET') {
         const editionId = new URL(request.url).searchParams.get('editionId');

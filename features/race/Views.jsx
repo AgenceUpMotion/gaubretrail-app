@@ -13,6 +13,7 @@ import { downloadFile } from '../../lib/download.mjs';
 import { operationalOverview, presenceLabels, postStateLabels, incidentLabels, materialPlan, supplyPlan, communicationTemplates, renderCommunication } from './model.mjs';
 import { printDocument, roadbookDocument } from './documents.mjs';
 import VolunteerPositions from './VolunteerPositions';
+import VolunteerMessages from './VolunteerMessages';
 
 function Messages({action}) { return <><Feedback message={action.error} kind="error"/><Feedback message={action.busy?'Enregistrement\u2026':action.notice} kind={action.busy?'loading':'success'}/></>; }
 
@@ -28,7 +29,8 @@ export function RaceControl(props) {
   const [editing,setEditing]=useState(null),[filter,setFilter]=useState('active'),[auto,setAuto]=useState(true),[formDirty,setDirty]=useState(false),[synced,setSynced]=useState(new Date());
   const [section,setSection]=useState('overview');
   const [toolsOpen, setToolsOpen] = useState(false);
-  const dirty = formDirty || Boolean(editing);
+  const [replying, setReplying] = useState(false);
+  const dirty = formDirty || Boolean(editing) || replying;
   const newIncidentId = useRef(null);
   function startIncident() {
     newIncidentId.current = null;
@@ -36,7 +38,9 @@ export function RaceControl(props) {
     action.setNotice('');
     setEditing({ kind: 'incident', severity: 'warning' });
   }
-  const messageCount=ops.incidents.filter(i=>i.volunteerReportKind==='message'&&i.status!=='closed').length;
+  const messages = ops.incidents.filter(item => item.volunteerReportKind === 'message');
+  const messageCount = messages.filter(item => item.status !== 'closed').length;
+  const incidents = ops.incidents.filter(item => item.volunteerReportKind !== 'message' && (filter === 'all' || item.status !== 'closed'));
   const incidentCount=ops.incidents.filter(i=>i.volunteerReportKind!=='message'&&i.status!=='closed').length;
   const sections=[['overview','Supervision'],['presence','Présences'],...(props.repo?.remote&&props.repo.user?.role!=='viewer'?[['gps','Positions GPS']]:[]),['incidents','Main courante'+(incidentCount?' · '+incidentCount:'')],['messages','Messages'+(messageCount?' · '+messageCount:'')]];
   function selectSection(id){if(!action.busy)setSection(id);}
@@ -75,7 +79,7 @@ export function RaceControl(props) {
       setEditing(null);
     }
   }
-  return <section className="race-desk" aria-label="PC course" onInput={event=>{if(!editing && event.target.closest('form'))setDirty(true);}}>
+  return <section className="race-desk" aria-label="PC course">
     <div className="race-actions race-desk-actions pc-toolbar">
       {props.repo?.user?.role !== 'viewer' && (
         <button type="button" className="primary-button pc-report" disabled={action.busy} onClick={startIncident}>
@@ -96,7 +100,7 @@ export function RaceControl(props) {
       {sections.map(([id,title])=><button type="button" key={id} disabled={action.busy} aria-current={section===id?'page':undefined} onClick={()=>selectSection(id)}>{title}</button>)}
     </nav>
     <Messages action={action}/>
-    <div className="pc-nav-panel" hidden={section!=='overview'}>
+    <div className="pc-nav-panel" hidden={section!=='overview'} onInput={()=>setDirty(true)}>
     <div className="org-kpis">{[[`${overview.present} / ${overview.active.length}`,'Affectations sur place'],[overview.confirmed,'Présences confirmées'],[overview.absent,'Absences signalées'],[incidentCount,'Incidents ouverts'],[messageCount,'Messages ouverts']].map(([value,title])=><article key={title}><span>{title}</span><b>{value}</b></article>)}</div>
     {overview.replacements.length > 0 && <section className="dashboard-card relief-alert">
       <h2>Remplacements à trouver</h2>
@@ -108,16 +112,24 @@ export function RaceControl(props) {
     <form className="org-form dashboard-card" key={JSON.stringify(ops.pcContact)} onSubmit={async event=>{event.preventDefault();const values=new FormData(event.currentTarget);if(await change(ops=>{ops.pcContact={name:values.get('name'),phone:values.get('phone')};}))setDirty(false);}}><h2>Contact du PC</h2><div className="org-form-grid"><label>Nom du responsable<input name="name" maxLength={120} defaultValue={ops.pcContact.name||''}/></label><label>Téléphone<input name="phone" type="tel" maxLength={50} defaultValue={ops.pcContact.phone||''}/></label></div><button disabled={action.busy}>Enregistrer le contact</button></form>
     </div>
     {section==='gps'&&props.repo?.remote&&props.repo.user?.role!=='viewer'&&<VolunteerPositions repo={props.repo} editionId={editionId}/>}
-    {['incidents','messages'].map(mode=>{
-      const isMessage=mode==='messages';
-      const entries=ops.incidents.filter(i=>(i.volunteerReportKind==='message')===isMessage);
-      return <section key={mode} className="dashboard-card pc-nav-panel" hidden={section!==mode}><div className="race-section-heading"><h2>{isMessage?'Messages des bénévoles':'Main courante'}</h2></div><label>Afficher<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="active">{isMessage?'Messages ouverts':'Événements ouverts'}</option><option value="all">{isMessage?'Tous les messages':'Tous les événements'}</option></select></label>{entries.filter(i=>filter==='all'||i.status!=='closed').map(incident=><article className={`race-incident severity-${incident.severity}`} key={incident.id}><header><strong>{incident.title}</strong><span>{incident.createdAt?new Date(incident.createdAt).toLocaleString('fr-FR'):'En cours de synchronisation'} · {incident.createdBy||'Équipe'}</span></header><p>{incident.description}</p>{incident.position&&<p><a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(incident.position.lat+','+incident.position.lng)}>Position jointe au signalement ↗</a> · précision {Math.round(incident.position.accuracy)} m</p>}
+    <VolunteerMessages hidden={section !== 'messages'} messages={messages} openCount={messageCount}
+      posts={overview.posts} busy={action.busy} readOnly={props.repo?.user?.role === 'viewer'}
+      onReplyingChange={setReplying} change={change}
+      onEdit={message => { action.setError(''); setEditing(message); }}/>
+    <section className="dashboard-card pc-nav-panel" hidden={section!=='incidents'} onInput={event=>{if(event.target.closest('form'))setDirty(true);}}>
+      <div className="race-section-heading"><h2>Main courante</h2></div>
+      <label>Afficher<select value={filter} onChange={event=>setFilter(event.target.value)}>
+        <option value="active">Événements ouverts</option>
+        <option value="all">Tous les événements</option>
+      </select></label>
+      {incidents.map(incident=><article className={`race-incident severity-${incident.severity}`} key={incident.id}><header><strong>{incident.title}</strong><span>{incident.createdAt?new Date(incident.createdAt).toLocaleString('fr-FR'):'En cours de synchronisation'} · {incident.createdBy||'Équipe'}</span></header><p>{incident.description}</p>{incident.position&&<p><a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(incident.position.lat+','+incident.position.lng)}>Position jointe au signalement ↗</a> · précision {Math.round(incident.position.accuracy)} m</p>}
     {incident.volunteerReportKind&&<details><summary>Répondre au bénévole</summary><form onSubmit={async event=>{
       event.preventDefault();const reply=String(new FormData(event.currentTarget).get('reply')||'').trim();
       if(reply&&await change(ops=>{ops.incidents.find(i=>i.id===incident.id).volunteerReply=reply;}))setDirty(false);
     }}><label>Réponse privée<textarea name="reply" required maxLength={2000} defaultValue={incident.volunteerReply||''}/></label><button disabled={action.busy}>Envoyer la réponse</button></form></details>}
-    <p>{state.posts.find(p=>p.id===incident.postId)?.name||'Événement général'}{incident.bib?` · Dossard ${incident.bib}`:''} · Responsable : {incident.responsible||'À attribuer'}</p><div className="race-actions"><label>État<select disabled={action.busy} value={incident.status} onChange={event=>change(ops=>{ops.incidents.find(i=>i.id===incident.id).status=event.target.value;})}>{Object.entries(incidentLabels).map(([value,title])=><option value={value} key={value}>{title}</option>)}</select></label><button disabled={action.busy} onClick={()=>{action.setError('');setEditing(incident);}}>Modifier</button><details><summary>Historique</summary>{incident.history?.map((entry,i)=><p key={i}>{new Date(entry.at).toLocaleString('fr-FR')} · {entry.by} · {incidentLabels[entry.status]}</p>)}</details></div></article>)}{!entries.filter(i=>filter==='all'||i.status!=='closed').length&&<p>{isMessage?'Aucun message à afficher.':'Aucun événement à afficher.'}</p>}</section>;
-    })}
+    <p>{state.posts.find(p=>p.id===incident.postId)?.name||'Événement général'}{incident.bib?` · Dossard ${incident.bib}`:''} · Responsable : {incident.responsible||'À attribuer'}</p><div className="race-actions"><label>État<select disabled={action.busy} value={incident.status} onChange={event=>change(ops=>{ops.incidents.find(i=>i.id===incident.id).status=event.target.value;})}>{Object.entries(incidentLabels).map(([value,title])=><option value={value} key={value}>{title}</option>)}</select></label><button disabled={action.busy} onClick={()=>{action.setError('');setEditing(incident);}}>Modifier</button><details><summary>Historique</summary>{incident.history?.map((entry,i)=><p key={i}>{new Date(entry.at).toLocaleString('fr-FR')} · {entry.by} · {incidentLabels[entry.status]}</p>)}</details></div></article>)}
+      {!incidents.length&&<p>Aucun événement à afficher.</p>}
+    </section>
     <section className="dashboard-card pc-nav-panel" hidden={section!=='presence'}><h2>Postes et présence des équipes</h2>{overview.posts.map(post=><article className="race-post" key={post.id}><header><h3>{post.number} · {post.name}</h3><label>État du poste<select disabled={action.busy} value={ops.posts[post.id]?.status||'planned'} onChange={event=>change(ops=>{ops.posts[post.id]={status:event.target.value};})}>{Object.entries(postStateLabels).map(([value,title])=><option value={value} key={value}>{title}</option>)}</select></label></header>{overview.assignments.filter(a=>a.postId===post.id).map(assignment=>{const volunteer=state.volunteers.find(v=>v.id===assignment.volunteerId),active=participates(volunteer,editionId);return <div className="race-attendance" key={assignment.id}><span>{label(volunteer)}<small>{assignment.start||'—'}–{assignment.end||'—'}{!active?' · bénévole inactif':''}</small></span><select aria-label={`Présence de ${label(volunteer)} à ${post.name}`} disabled={action.busy||!active} value={ops.attendance[assignment.id]?.status||'expected'} onChange={event=>change(ops=>{ops.attendance[assignment.id]={status:event.target.value};})}>{Object.entries(presenceLabels).map(([value,title])=><option value={value} key={value}>{title}</option>)}</select></div>;})}</article>)}</section>
     {editing&&<Modal title={editing.id?'Modifier l’événement':'Signaler un événement'} busy={action.busy} onClose={()=>setEditing(null)}><form className="org-form" onSubmit={saveIncident}><fieldset disabled={action.busy}><label>Titre<input name="title" required maxLength={200} defaultValue={editing.title||''}/></label><div className="org-form-grid"><label>Type<select name="kind" defaultValue={editing.kind}><option value="incident">Incident</option><option value="abandon">Abandon</option><option value="balisage">Balisage</option><option value="logistics">Logistique</option></select></label><label>Priorité<select name="severity" defaultValue={editing.severity}><option value="info">Information</option><option value="warning">À traiter</option><option value="urgent">Urgent</option></select></label><label>Poste<select name="postId" defaultValue={editing.postId||''}><option value="">Événement général</option>{overview.posts.map(p=><option key={p.id} value={p.id}>{p.number} · {p.name}</option>)}</select></label><label>Dossard<input name="bib" maxLength={30} defaultValue={editing.bib||''}/></label></div><label>Responsable<input name="responsible" maxLength={120} defaultValue={editing.responsible||''}/></label><label>Description<textarea name="description" maxLength={4000} defaultValue={editing.description||''}/></label></fieldset><Messages action={action}/>{conflict && <aside role="alert">
       {savedIncident ? <>

@@ -7,7 +7,9 @@ import VolunteersPage from '../features/volunteers/VolunteersPage.jsx';
 import { mountVolunteers } from '../features/volunteers/mount.jsx';
 import { createStateStore } from '../lib/state-store.mjs';
 import { participates } from '../lib/participation.mjs';
-import { validate } from '../domain.js';
+import { publicData, signupMissions, validate } from '../domain.js';
+import { applicationPayload } from '../server/applications.mjs';
+import { postTypes } from '../features/organization/page-model.mjs';
 import { seedState } from './helpers.mjs';
 
 afterEach(cleanup);
@@ -91,6 +93,42 @@ test('React create, status filter, toggle and edition switch use the shared snap
   view.rerender(<VolunteersPage key={winter} {...props} editionId={winter}/>);
   assert.equal(screen.getByLabelText('Filtrer par statut').value, '');
   assert.equal(screen.queryByRole('button', { name: 'Modifier Bernard Paul' }), null);
+});
+
+test('La fiche ajoute une mission au formulaire public et au bénévole en un seul enregistrement', async () => {
+  const props = fixture();
+  render(<VolunteersPage {...props}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Ajouter un bénévole' }));
+  const form = within(screen.getByRole('dialog'));
+  fireEvent.change(form.getByLabelText('Prénom *'), { target: { value: 'Paul' } });
+  fireEvent.change(form.getByLabelText('Nom *'), { target: { value: 'Bernard' } });
+  fireEvent.click(form.getByLabelText('Parking'));
+  const open = () => fireEvent.click(form.getByRole('button', { name: '+ Ajouter une mission' }));
+  function add(value) {
+    const dialog = within(screen.getByRole('dialog', { name: 'Ajouter une mission' }));
+    fireEvent.change(dialog.getByLabelText('Nom de la mission'), { target: { value } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Ajouter' }));
+  }
+  open();
+  add('  demontage  ');
+  assert.match(screen.getByRole('alert').textContent, /existe déjà/);
+  add('Essai');
+  fireEvent.click(form.getByRole('button', { name: 'Annuler l’ajout de Essai' }));
+  assert.equal(form.queryByLabelText('Essai'), null);
+  open();
+  add('  Accueil   VIP  ');
+  assert.equal(form.getByLabelText('Accueil VIP').checked, true);
+  assert.equal(props.saved, undefined);
+  fireEvent.click(form.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => assert.ok(!screen.queryByRole('dialog')));
+  const state = props.saved;
+  assert.deepEqual(state.volunteers.at(-1).participations[props.editionId].missionTypes, ['Parking', 'Accueil VIP']);
+  assert.ok(postTypes(state.settings).includes('Accueil VIP'));
+  assert.ok(signupMissions(publicData(state).settings).includes('Accueil VIP'));
+  const request = { firstName: 'Ali', lastName: 'Martin', email: 'ali@example.test', consent: true,
+    editionId: state.editions[1].id, preferredMissionTypes: ['Accueil VIP'] };
+  assert.deepEqual(applicationPayload(request, state).missionTypes, ['Accueil VIP']);
+  assert.throws(() => applicationPayload(request, seedState()), /missions invalide/);
 });
 
 test('Organization team stays visible across editions and new members have no edition link', async () => {

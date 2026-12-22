@@ -1,8 +1,11 @@
 import { eventName } from '../../lib/event-name.mjs';
 import { editionPath } from '../../lib/edition-link.mjs';
+import { registrationLabels } from '../../lib/editions.mjs';
 import React,{useRef,useState} from 'react';
 import { associationPath } from '../../lib/association.mjs';
 import Modal from '../../components/ui/Modal';
+import { AddMission } from '../../components/ui/MissionOptions';
+import { signupMissions, signupMissionTypes } from '../../domain.js';
 import { useResource } from './useResource.mjs';
 import { HeaderButton, WorkActions } from './WorkList';
 import { formattedDate } from './overview/Primitives';
@@ -90,6 +93,12 @@ export function ClubSettings({state,editionId,onSave,onNavigate}) {
   const edition=state.editions.find(e=>e.id===editionId),club=state.settings?.association;
   const [notice,setNotice]=useState(''),[error,setError]=useState('');
   const [slug,setSlug]=useState(edition.publicSlug || '');
+  const [customMissions, setCustomMissions] = useState(null);
+  const missions = customMissions ?? signupMissions(state.settings);
+  function changeMissions(types) {
+    setCustomMissions(types);
+    setNotice('');
+  }
   const linkInput=useRef(null);
   const link=location.origin+editionPath(edition);
   const changed=slug.trim()!==(edition.publicSlug || '');
@@ -106,6 +115,7 @@ export function ClubSettings({state,editionId,onSave,onNavigate}) {
     const values=Object.fromEntries(new window.FormData(e.currentTarget)),next=structuredClone(state);
     next.settings ||= {};
     next.settings.eventName=values.eventName.trim();
+    if (customMissions) next.settings.signupMissionTypes = customMissions;
     if(values.name || values.contact || club)next.settings.association={name:values.name.trim(),contact:values.contact.trim()};
     const updated=next.editions.find(e=>e.id===editionId);
     updated.registration=values.registration;
@@ -119,19 +129,33 @@ export function ClubSettings({state,editionId,onSave,onNavigate}) {
       <label>Nom public de l’association<input name="name" maxLength={100} defaultValue={club?.name||''}/></label>
       <label>Contact public<input name="contact" type="email" maxLength={100} defaultValue={club?.contact||''}/></label></div>
       <label>Candidatures pour cette édition<select name="registration" defaultValue={edition.registration || 'open'}>
-        <option value="draft">Préparation</option><option value="open">Ouvertes</option><option value="closed">Clôturées</option><option value="archived">Édition archivée</option>
+        {Object.entries(registrationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label><p>Ce réglage concerne les nouvelles demandes. Les missions déjà publiées restent consultables.</p>
       <label>Nom du lien bénévole (facultatif)
         <input value={slug} maxLength={64} placeholder="hiver-3" aria-describedby="editionLinkHelp"
           onChange={e=>{setSlug(e.target.value);setNotice('');setError('');}}/>
       </label>
       <small id="editionLinkHelp">Utilisez des minuscules sans accent, des chiffres et des tirets. Laissez vide pour utiliser le lien d’origine.</small>
+      <fieldset className="mission-settings">
+        <legend>Missions proposées aux bénévoles</legend>
+        <p>Ces choix sont communs à toutes les éditions de l’association. Retirer une mission conserve les souhaits et les affectations déjà enregistrés.</p>
+        <div className="mission-chips">
+          {missions.map(type => <button key={type} type="button" aria-label={`Retirer la mission ${type}`}
+            onClick={() => changeMissions(missions.filter(item => item !== type))}>{type}<span aria-hidden="true">×</span></button>)}
+          {!missions.length && <p>Seul le champ libre sera proposé sur le formulaire public.</p>}
+        </div>
+        <div className="mission-settings-actions">
+          <AddMission types={missions} onAdd={type => changeMissions([...missions, type])}/>
+          <button type="button" onClick={() => changeMissions(signupMissionTypes)}>Rétablir la liste par défaut</button>
+        </div>
+      </fieldset>
       <button className="primary-button">Enregistrer</button>
       {error&&<p role="alert">{error}</p>}
       {changed ? <p>Enregistrez pour partager le nouveau lien.{edition.publicSlug && ' L’ancien lien personnalisé cessera de fonctionner.'}</p> :
         <>
           <label>Lien public de l’édition<input ref={linkInput} readOnly onFocus={e=>e.target.select()} value={link}/></label>
-          {edition.registration==='draft' ? <p>Ouvrez les candidatures avant de diffuser ce lien.</p> :
+          {edition.registration==='disabled' ? <p>Le lien public est désactivé. Choisissez « Ouvertes » pour recevoir des candidatures.</p> :
+            edition.registration==='draft' ? <p>Ouvrez les candidatures avant de diffuser ce lien.</p> :
             <div className="race-actions">
               <button type="button" onClick={copyLink}>Copier le lien bénévole</button>
               <a href={link} target="_blank" rel="noopener noreferrer">Ouvrir le portail ↗</a>

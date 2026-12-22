@@ -10,6 +10,7 @@ import { coverage, validate } from '../domain.js';
 import { planAssignments } from '../features/planning/model.mjs';
 import { legacyApplications, reviewState } from '../server/applications.mjs';
 import { participates } from '../lib/participation.mjs';
+import { removeEdition } from '../lib/editions.mjs';
 import { encryptArchive, decryptArchive, writeBackupArchive } from '../server/backup-archive.mjs';
 import { missionDocument } from '../features/missions/document.mjs';
 import { seedState } from './helpers.mjs';
@@ -22,6 +23,78 @@ async function fixture() {
   const login = async (username = 'test', password = 'integration-password') => { const response = await request('login', 'POST', { username, password }); if (response.ok) cookie = response.headers.get('set-cookie').split(';')[0]; return response; };
   return { storage, request, login, anonymous() { cookie = ''; } };
 }
+
+test('Disabling, reopening and deleting an edition isolate public applications and private links', async t => {
+  const f = await fixture();
+  t.after(() => f.storage.close());
+  const { state } = f.storage.read();
+  const [summer, winter] = state.editions;
+  const apply = editionId => f.request('applications', 'POST', { firstName:'A', lastName:'B', email:'a@example.org', consent:true, editionId });
+  const save = revision => f.request('state', 'PUT', state, { 'If-Match': String(revision) });
+  const visible = async () => (await (await f.request('public')).json()).state.editions.map(e => e.id);
+  assert.equal((await apply(summer.id)).status, 201);
+  assert.equal((await apply(winter.id)).status, 201);
+  await f.login();
+  const link = f.storage.createVolunteerLink('v', summer.id);
+  const other = f.storage.createVolunteerLink('v', winter.id);
+  summer.registration = 'disabled';
+  assert.equal((await save(1)).status, 200);
+  assert.deepEqual(await visible(), [winter.id]);
+  assert.equal((await apply(summer.id)).status, 422);
+  assert.ok(f.storage.volunteerLink(link.token));
+  assert.equal(f.storage.listApplications().length, 2);
+  assert.throws(() => f.storage.submitApplication({editionId:summer.id}, 1), /fermées/);
+  summer.registration = 'open';
+  assert.equal((await save(2)).status, 200);
+  assert.deepEqual(await visible(), [summer.id, winter.id]);
+  removeEdition(state, summer.id);
+  assert.equal((await save(2)).status, 409);
+  assert.equal(f.storage.listApplications().length, 2);
+  assert.equal((await save(3)).status, 200);
+  assert.deepEqual(await visible(), [winter.id]);
+  assert.equal((await apply(summer.id)).status, 422);
+  assert.deepEqual(f.storage.listApplications().map(item => item.editionId), [winter.id]);
+  assert.equal(f.storage.volunteerLink(link.token), null);
+  assert.ok(f.storage.volunteerLink(other.token));
+  assert.equal(f.storage.readBackup('revision:3').editions.length, 2);
+  assert.throws(() => removeEdition(state, winter.id), /minimum/);
+});
+
+test('Edition deletion preserves the shared directory without transferring registrations or consent', () => {
+  const state = seedState();
+  const [a,b] = state.editions.map(item => item.id);
+  const contact = { firstName:'A', lastName:'B', active:true };
+  state.volunteers = [
+    { ...contact, id:'solo', editionIds:[a], applicationPending:true, application:{editionId:a}, applicationHistory:[{editionId:a}] },
+    { ...contact, id:'shared', editionIds:[a,b], publicVisible:true, participations:{[a]:{publicVisible:true},[b]:{status:'accepted'}}, applicationReviews:{[a]:'accepted'} },
+    { ...contact, id:'legacy' },
+  ];
+  const postId = state.posts.find(item => item.editionId === a).id;
+  state.assignments = [{id:'shift',editionId:a,volunteerId:'legacy',postId,date:'2026-07-01'}];
+  state.messages = [{id:'thread',editionId:a,volunteerId:'legacy',postId,status:'lu',entries:[]}];
+  state.operations = {[a]:{},[b]:{signs:[]}};
+  state.raceOperations = {[a]:{},[b]:{}};
+  state.routeReports = [{editionId:a, sources:[], warnings:[], courseIds:[]}];
+  state.owners = [{id:'owner',lastName:'C',referentId:'solo',editionDetails:{[a]:{},[b]:{agreementStatus:'approved'}}}];
+  state.parcels = [{id:'parcel',ownerId:'owner',geometry:{type:'Polygon',coordinates:[[[0,0],[1,1],[0,1],[0,0]]]},
+    history:[{ownerId:'owner',editionId:a}],editionDetails:{[a]:{},[b]:{excluded:true}}}];
+  state.providerTypes = [{id:'food',name:'Restauration'}];
+  state.providers = [{id:'provider',typeId:'food',company:'Test',editionDetails:{[a]:{},[b]:{cost:30}}}];
+  validate(state);
+  removeEdition(state, a);
+  validate(state);
+  const [solo, shared, legacy] = state.volunteers;
+  assert.deepEqual(solo.editionIds, []);
+  assert.equal(solo.applicationPending, false);
+  assert.equal(participates(legacy,b), false);
+  assert.deepEqual(shared.editionIds, [b]);
+  assert.equal(shared.publicVisible, false);
+  assert.deepEqual(shared.participations, {[b]:{status:'accepted'}});
+  for (const key of ['owners','providers','parcels']) assert.deepEqual(Object.keys(state[key][0].editionDetails), [b]);
+  for (const key of ['operations','raceOperations']) assert.deepEqual(Object.keys(state[key]), [b]);
+  assert.deepEqual(state.parcels[0].history, []);
+  for (const key of ['messages','assignments','routeReports']) assert.deepEqual(state[key], []);
+});
 
 test('Approving one edition cannot approve another or overwrite existing contact details', async () => {
   const f = await fixture();
@@ -73,6 +146,18 @@ test('Automatic assignments respect availability, incompatible friends, and spli
   state.volunteers[0].participations[edition.id].availabilitySlots = slots;
   post.timeSlots = [['08:00','09:00'],['11:00','12:00']];
   const planned = planAssignments(state, edition.id).planned; assert.equal(planned.length,4); assert.equal(planned[0].assignment.end,'09:00');
+});
+
+test('Les anciens postes et souhaits Barman restent compatibles avec Bar', () => {
+  const state = seedState(), { id: editionId } = state.editions[0];
+  const slot = { date: '2026-07-01', start: '08:00', end: '12:00' };
+  state.posts = [{ id: 'bar', editionId, required: 1, postType: 'Barman', ...slot }];
+  const participation = { availabilitySlots: [slot], missionTypes: ['Bar'] };
+  state.volunteers = [{ id: 'v', active: true, editionIds: [editionId], participations: { [editionId]: participation } }];
+  assert.equal(planAssignments(state, editionId).planned.length, 1);
+  state.posts[0].postType = 'Bar';
+  participation.missionTypes = ['Barman'];
+  assert.equal(planAssignments(state, editionId).planned.length, 1);
 });
 
 test('Individual accounts enforce roles, revision checks and session revocation', async () => {

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { normalizeOrganization, validate } from '../domain.js';
+import { openEdition } from '../lib/editions.mjs';
 import { HttpError } from './errors.mjs';
 import { stateChanges } from './change-log.mjs';
 import { startAutomaticBackups } from './backup-archive.mjs';
@@ -71,7 +72,17 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
         db.exec('DELETE FROM daily_backups WHERE day NOT IN (SELECT day FROM daily_backups ORDER BY day DESC LIMIT 30)');
         db.prepare('UPDATE state SET revision = ?, payload = ? WHERE id = 1').run(revision + 1, payload);
         if (application) db.prepare('UPDATE applications SET status = ?, payload = ? WHERE id = ?').run(application.status, JSON.stringify(application), application.id);
-        audit(actor, action, stateChanges(JSON.parse(current.payload), state));
+        const previous = JSON.parse(current.payload);
+        if (action === 'edition.delete') {
+          for (const edition of previous.editions) {
+            if (state.editions.some(item => item.id === edition.id)) continue;
+            db.prepare('DELETE FROM applications WHERE edition_id = ?').run(edition.id);
+            db.prepare('DELETE FROM volunteer_positions WHERE edition_id = ?').run(edition.id);
+            db.prepare('DELETE FROM volunteer_links WHERE edition_id = ?').run(edition.id);
+            db.prepare('DELETE FROM communications WHERE edition_id = ?').run(edition.id);
+          }
+        }
+        audit(actor, action, stateChanges(previous, state));
         db.exec('COMMIT');
         return { revision: revision + 1 };
       } catch (error) {
@@ -114,9 +125,13 @@ export function createStorage(path, seed, now = Date.now, {existing=false} = {})
       db.prepare('INSERT INTO request_limits VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET attempts = attempts + 1').run(key, now() + duration);
       if (db.prepare('SELECT attempts FROM request_limits WHERE key = ?').get(key).attempts > limit) throw new HttpError(429, 'Trop de demandes. Réessayez plus tard.');
     },
-    submitApplication(application) {
+    submitApplication(application, checkedRevision) {
       db.exec('BEGIN IMMEDIATE');
       try {
+        if (checkedRevision !== undefined && db.prepare('SELECT revision FROM state WHERE id = 1').get().revision !== checkedRevision) {
+          const edition = read().state.editions.find(item => item.id === application.editionId);
+          if (!edition || !openEdition(edition)) throw new HttpError(422, 'Les candidatures sont fermées pour cette édition.');
+        }
         if (db.prepare("SELECT COUNT(*) AS count FROM applications WHERE status = 'pending'").get().count >= 2000) throw new HttpError(503, 'Les inscriptions sont temporairement suspendues. Contactez l’organisation.');
         db.prepare("INSERT OR IGNORE INTO applications VALUES (?, ?, ?, 'pending', ?, ?)").run(application.id, application.email, application.editionId, now(), JSON.stringify(application));
         db.prepare("DELETE FROM applications WHERE status <> 'pending' AND created_at < ?").run(now() - 90 * 86400000);

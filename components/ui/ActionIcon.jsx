@@ -10,6 +10,7 @@ const paths = {
   arrowUpRight: <path d="M5 19 19 5M6 5h13v13"/>,
   arrow: <path d="M3 12h17m-7-7 7 7-7 7"/>,
   back: <path d="M21 12H4m7-7-7 7 7 7"/>,
+  reply: <path d="m9 5-6 6 6 6M3 11h10a8 8 0 0 1 8 8"/>,
   chevron: <path d="m6 9 6 6 6-6"/>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18m-13 5h.2m3.7 0h.2m3.7 0h.2"/></>,
   mission: <><path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M8 14l3 3 5-6"/><rect x="9" y="2" width="6" height="5" rx="1.5"/></>,

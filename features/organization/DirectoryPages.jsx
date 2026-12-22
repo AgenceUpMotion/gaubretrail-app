@@ -4,6 +4,7 @@ import { coordinates, label, normalize, scoped, uid } from '../../domain.js';
 import OwnersPage from './OwnersPage';
 import { isPhotographer, photographerActive, photographerPoints, setPhotoLocations } from '../../lib/photographers.mjs';
 import { parcelCourses, parcelIncluded, setParcelEdition } from '../../lib/parcels.mjs';
+import { openEdition, registrationLabels, removeEdition } from '../../lib/editions.mjs';
 import {terrainRecords} from '../../lib/terrain-work.mjs';
 import { equipmentGroup, equipmentGroups, globalCollections, nameOf, volunteerInEdition } from './page-model.mjs';
 import { EmptyRow, IconButton, Metrics, PageFeedback, Search, Select, Sort, Table, usePageAction } from './PagePrimitives';
@@ -91,9 +92,40 @@ export function ProvidersPage({ state, editionId, api, headingActions }) {
     </Table></div></section>;
 }
 
-export function EditionsPage({ state, editionId, api, headingActions }) {
+export function EditionsPage({ state, editionId, api, headingActions, repo }) {
   const editions = [...state.editions].sort((a,b) => String(b.date || '').localeCompare(String(a.date || ''))), sources = editions.filter(item => item.id !== editionId);
-  const [source, setSource] = useState(sources[0]?.id || ''), action = usePageAction();
+  const [selection, setSource] = useState(''), action = usePageAction();
+  const source = sources.find(item => item.id === selection)?.id || sources[0]?.id;
+  const readOnly = repo?.user?.role === 'viewer';
+  const disabled = action.busy || readOnly;
+
+  function toggleRegistration(item) {
+    return api.mutate(next => {
+      const current = next.editions.find(edition => edition.id === item.id);
+      current.registration = openEdition(item) ? 'disabled' : 'open';
+    });
+  }
+
+  function confirmRemoval(item) {
+    const warning = [
+      `Supprimer définitivement l’édition « ${item.name} » ?`,
+      'Ses parcours, postes, affectations, candidatures, messages, liens privés et données de suivi seront supprimés. Les contacts et les autres éditions seront conservés.',
+    ];
+    if (openEdition(item)) warning.push('Pour la masquer du formulaire sans perdre ces données, choisissez « Désactiver ».');
+    if (!window.confirm(warning.join('\n\n'))) return;
+    action.run(() => api.mutate(next => removeEdition(next, item.id)));
+  }
+
+  function importVolunteers() {
+    return api.mutate(next => {
+      for (const person of next.volunteers) {
+        if (person.organizationMember) continue;
+        const included = Array.isArray(person.editionIds) ? person.editionIds.includes(source)
+          : next.assignments.some(assignment => assignment.volunteerId === person.id && assignment.editionId === source);
+        if (included) person.editionIds = [...new Set([...(person.editionIds || []), editionId])];
+      }
+    });
+  }
   function duplicate(record) {
     return api.mutate(next => {
       const newId = uid(), courseIds = new Map(), postIds = new Map(), copy = item => {
@@ -132,5 +164,39 @@ export function EditionsPage({ state, editionId, api, headingActions }) {
       }
     });
   }
-  return <section data-react-feature="editions"><WorkActions target={headingActions}><HeaderButton primary icon="plus" id="orgAdd" onClick={() => api.edit('editions')}>Créer une édition</HeaderButton></WorkActions><p className="edition-scope-note">Dupliquez la configuration terrain ou reprenez l’annuaire d’une édition précédente sans copier ses affectations.</p><PageFeedback action={action}/><div className="org-toolbar volunteer-toolbar">{sources.length > 0 && <><Select id="editionVolunteerSource" aria-label="Édition source des bénévoles" value={source} onChange={setSource} options={sources.map(item => [item.id, item.name])}/><button id="importEditionVolunteers" disabled={action.busy} onClick={() => action.run(() => api.mutate(next => { for (const person of next.volunteers.filter(item => !item.organizationMember && (Array.isArray(item.editionIds) ? item.editionIds.includes(source) : next.assignments.some(assignment => assignment.volunteerId === item.id && assignment.editionId === source)))) person.editionIds = [...new Set([...(person.editionIds || []), editionId])]; }))}>Importer les bénévoles</button></>}</div><section className="reference-data-card"><header><h2>Mes éditions</h2></header><Table headings={['Édition', 'Date', 'Parcours', 'Postes', 'Bénévoles', 'Actions']}>{editions.map(item => <tr key={item.id}><td data-label="Édition"><strong>{item.name}</strong></td><td data-label="Date">{item.date || '—'}</td><td data-label="Parcours">{scoped(state, 'courses', item.id).length}</td><td data-label="Postes">{scoped(state, 'posts', item.id).length}</td><td data-label="Bénévoles">{state.volunteers.filter(person => !person.organizationMember && volunteerInEdition(state, person, item.id)).length}</td><td data-label="Actions" className="org-row-actions"><button data-edition-edit={item.id} onClick={() => api.edit('editions', item)}>Modifier</button><button data-edition-duplicate={item.id} disabled={action.busy} onClick={() => action.run(() => duplicate(item))}>Dupliquer</button></td></tr>)}</Table></section></section>;
+  return <section data-react-feature="editions">
+    <WorkActions target={headingActions}>
+      <HeaderButton primary icon="plus" id="orgAdd" disabled={disabled} onClick={() => api.edit('editions')}>Créer une édition</HeaderButton>
+    </WorkActions>
+    <p className="edition-scope-note">Désactiver une édition la masque du formulaire bénévole sans modifier les missions existantes. La réactiver ouvre les candidatures.</p>
+    <PageFeedback action={action}/>
+    {sources.length > 0 && <div className="org-toolbar volunteer-toolbar">
+      <Select id="editionVolunteerSource" aria-label="Édition source des bénévoles" value={source} onChange={setSource} options={sources.map(item => [item.id, item.name])}/>
+      <button id="importEditionVolunteers" disabled={disabled} onClick={() => action.run(importVolunteers)}>Importer les bénévoles</button>
+    </div>}
+    <section className="reference-data-card"><header><h2>Mes éditions</h2></header>
+      <Table headings={['Édition', 'Date', 'Parcours', 'Postes', 'Bénévoles', 'Candidatures', 'Actions']}>
+        {editions.map(item => {
+          const toggle = openEdition(item) ? 'Désactiver' : item.registration === 'disabled' ? 'Réactiver' : 'Ouvrir les candidatures';
+          return <tr key={item.id}>
+            <td data-label="Édition"><strong>{item.name}</strong></td>
+            <td data-label="Date">{item.date || '—'}</td>
+            <td data-label="Parcours">{scoped(state, 'courses', item.id).length}</td>
+            <td data-label="Postes">{scoped(state, 'posts', item.id).length}</td>
+            <td data-label="Bénévoles">{state.volunteers.filter(person => !person.organizationMember && volunteerInEdition(state, person, item.id)).length}</td>
+            <td data-label="Candidatures">
+              <span>{registrationLabels[item.registration || 'open']}</span>
+              <div><button data-edition-toggle={item.id} disabled={disabled} onClick={() => action.run(() => toggleRegistration(item))}>{toggle}</button></div>
+            </td>
+            <td data-label="Actions" className="org-row-actions">
+              <button data-edition-edit={item.id} disabled={disabled} onClick={() => api.edit('editions', item)}>Modifier</button>
+              <button data-edition-duplicate={item.id} disabled={disabled} onClick={() => action.run(() => duplicate(item))}>Dupliquer</button>
+              <button data-edition-delete={item.id} disabled={disabled || editions.length === 1} onClick={() => confirmRemoval(item)}>Supprimer</button>
+            </td>
+          </tr>;
+        })}
+      </Table>
+      {editions.length === 1 && <p className="edition-scope-note">Créez une autre édition avant de supprimer la dernière.</p>}
+    </section>
+  </section>;
 }

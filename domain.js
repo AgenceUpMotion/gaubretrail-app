@@ -5,6 +5,7 @@ import { terrainKeys } from './lib/terrain-options.mjs';
 import { validateTerrainWork } from './lib/terrain-work.mjs';
 import { parcelReference, shareParcels } from './lib/parcels.mjs';
 import { migratePhotoLocations } from './lib/photographers.mjs';
+import { registrationLabels } from './lib/editions.mjs';
 export const normalizeOrganization = state => migratePhotoLocations(shareParcels(state));
 export const collections=['editions','courses','volunteers','assignments','posts','aidStations','owners','parcels','equipmentTypes','equipment','providerTypes','providers','messages','mapElements'];
 export const uid=()=>crypto.randomUUID();
@@ -148,6 +149,7 @@ export function validate(s){
   validateRaceOperations(s);
   validateAnalysis(s);
   if(s.settings!==undefined&&(!s.settings||typeof s.settings!=='object'||Array.isArray(s.settings)))throw Error('Paramètres invalides.');
+  if (s.settings?.signupMissionTypes !== undefined) validateMissionTypes(s.settings.signupMissionTypes);
   const eventName=s.settings?.eventName;
   if(eventName!==undefined && (typeof eventName!=='string'||!eventName.trim()||eventName.length>100))throw Error('Nom de l’événement invalide.');
   if(s.settings?.association!==undefined){
@@ -214,9 +216,10 @@ export function validate(s){
     }
     if(r.courseIds){if(!Array.isArray(r.courseIds))throw Error('Liste de parcours invalide.');for(const id of r.courseIds){ref('courses',id);if(s.courses.find(c=>c.id===id).editionId!==r.editionId)throw Error('Le parcours appartient à une autre édition.');}}
     if(['courses','posts','aidStations','equipmentTypes','providerTypes','editions'].includes(key))required(r,['name']);
-    if(key==='editions' && r.registration !== undefined && !['draft','open','closed','archived'].includes(r.registration))throw Error('État des inscriptions invalide.');
+    if(key==='editions' && r.registration !== undefined && (typeof r.registration !== 'string' || !Object.hasOwn(registrationLabels,r.registration)))throw Error('État des inscriptions invalide.');
     if(key==='editions'&&!['summer','winter'].includes(r.season))throw Error('Saison invalide.');
-    if(key==='volunteers'){required(r,['firstName','lastName']);if(r.editionIds!==undefined){if(!Array.isArray(r.editionIds)||(!r.organizationMember&&!r.editionIds.length))throw Error('Sélectionnez au moins une édition pour le bénévole.');for(const id of r.editionIds)ref('editions',id);}}
+    // An empty list keeps the shared contact without enrolling them in another edition.
+    if(key==='volunteers'){required(r,['firstName','lastName']);if(r.editionIds!==undefined){if(!Array.isArray(r.editionIds))throw Error('Liste des éditions invalide.');for(const id of r.editionIds)ref('editions',id);}}
     if(key==='volunteers'){
       if(r.organizationRole!==undefined&&(typeof r.organizationRole!=='string'||r.organizationRole.length>100))throw Error('Le rôle dans l’organisation est invalide (100 caractères maximum).');
       if(r.publicVisible!==undefined&&typeof r.publicVisible!=='boolean')throw Error('La visibilité du bénévole doit être un choix oui/non.');
@@ -309,7 +312,17 @@ export function validate(s){
   for(const e of s.editions){const numbers=new Set();for(const p of scoped(s,'posts',e.id)){if(numbers.has(String(p.number)))throw Error('Numéro de poste déjà utilisé dans cette édition.');numbers.add(String(p.number));}}
   return normalizeOrganization(s);
 }
-export const signupMissionTypes = ['Commissaire', 'Barman', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Ravitaillement'];
+export const signupMissionTypes = ['Commissaire', 'Bar', 'Retrait des puces', 'Retrait des dossards', 'Installation', 'Démontage', 'Parking', 'Consigne', 'Ravitaillement'];
+export const canonicalMissionType = type => type === 'Barman' ? 'Bar' : type;
+export const signupMissions = settings => settings?.signupMissionTypes ?? signupMissionTypes;
+
+export function validateMissionTypes(types) {
+  if (!Array.isArray(types) || types.some(type => typeof type !== 'string' || !type.trim() ||
+    type !== type.trim() || type.length > 100 || canonicalMissionType(type) !== type)) {
+    throw Error('Chaque mission doit avoir un nom de 1 à 100 caractères.');
+  }
+  if (new Set(types.map(normalize)).size !== types.length) throw Error('Cette mission existe déjà.');
+}
 
 // Optional for archives predating route analysis. Historical decisions can outlive a trace.
 function validateAnalysis(state) {
@@ -343,11 +356,13 @@ export function publicData(state) {
   const terrain = state.settings?.terrainOptions;
   if (terrain) settings.terrainOptions = pick(terrain, terrainKeys.filter(key => typeof terrain[key] === 'boolean'));
   if (state.settings?.eventName) settings.eventName = state.settings.eventName;
+  if (state.settings?.signupMissionTypes) settings.signupMissionTypes = [...state.settings.signupMissionTypes];
   if (state.settings?.association?.name) settings.association = pick(state.settings.association, ['name', 'contact']);
+  const draftsOnly = state.editions.every(e => e.registration === 'draft');
+  const visible = state.editions.filter(e => e.registration !== 'disabled' && (draftsOnly || e.registration !== 'draft'));
   return {
     schemaVersion: 3,
-    editions: (state.editions.some(e => e.registration !== 'draft')
-      ? state.editions.filter(e => e.registration !== 'draft') : state.editions).map(edition => pick(edition, ['id', 'season', 'year', 'name', 'date', 'site', 'registration', 'publicSlug'])),
+    editions: visible.map(edition => pick(edition, ['id', 'season', 'year', 'name', 'date', 'site', 'registration', 'publicSlug'])),
     settings,
   };
 }

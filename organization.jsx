@@ -383,12 +383,18 @@ export async function initOrganization({
     busy = true;
     try {
       await repo.save(next);
+      const previousCount = state.editions.length;
       state = normalizeOrganization(repo.state);
       if (showLayer) byId(showLayer).checked = true;
       if (createdPost) enablePostStatus(createdPost);
       const message = repo.remote ? 'Enregistré sur le serveur.' : 'Enregistré sur cet appareil.';
       const inline = tab === 'posts' && savedPostId && byId('post-assignments-' + savedPostId)?.open;
       status(inline ? '' : message);
+      if (state.editions.length !== previousCount) updateEditionOptions();
+      if (!state.editions.some(item => item.id === editionId)) {
+        selectEdition(state.editions[0].id, false);
+        return;
+      }
       if (inline) postNotice = { postId: savedPostId, message };
       render();
       if (inline && !byId('post-assignments-' + savedPostId)?.open) status(message);
@@ -1836,7 +1842,7 @@ export async function initOrganization({
       volunteerTailMinutes: 15,
       date: edition().date || '',
       ...(key === 'volunteers' ? { editionIds: record.id ? volunteerEditionIds(record) : [editionId] } : {}),
-      ...(key === 'posts' ? { postType: record.postType || inferPostType(record) } : {}),
+      ...(key === 'posts' ? { postType: inferPostType(record) } : {}),
       ...(key === 'equipmentTypes'
         ? { equipmentGroup: record.equipmentGroup || inferEquipmentGroup(record) }
         : {}),
@@ -1854,7 +1860,7 @@ export async function initOrganization({
       isCourse ? (
         <CourseEditor submit={submit} key={uid()} course={r} />
       ) : MapEditor ? (
-        <MapEditor key={uid()} record={r} edition={edition()} courses={rows('courses')} submit={submit}
+        <MapEditor key={uid()} record={r} edition={edition()} settings={state.settings} courses={rows('courses')} submit={submit}
           equipmentTypes={state.equipmentTypes} close={() => dialog.close()} pickCoordinates={() => pickCoordinates()} />
       ) : key === 'owners' ? (
         <OwnerEditor submit={submit} key={uid()} record={r} />

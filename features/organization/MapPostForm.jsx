@@ -63,9 +63,9 @@ function PostSchedule({ record }) {
   </fieldset>;
 }
 
-export default function MapPostForm({ record, edition, courses, equipmentTypes, submit, close, pickCoordinates }) {
+export default function MapPostForm({ record, edition, settings, courses, equipmentTypes, submit, close, pickCoordinates }) {
   const [busy, setBusy] = useState(false);
-  const types = record.postType && !postTypes.includes(record.postType) ? [record.postType, ...postTypes] : postTypes;
+  const types = postTypes(settings, [record.postType]);
   return (
     <form id="entityForm" className="org-form map-form" aria-busy={busy} onSubmit={event => submit(event, setBusy)}>
       <MapFormHeader id="mapPostTitle" icon="users" title={record.id ? 'Modifier la fiche de poste' : 'Ajouter une fiche de poste'}
