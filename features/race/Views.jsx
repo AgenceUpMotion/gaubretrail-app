@@ -104,7 +104,7 @@ export function RaceControl(props) {
       {sections.map(([id,title])=><button type="button" key={id} disabled={action.busy} aria-current={section===id?'page':undefined} onClick={()=>selectSection(id)}>{title}</button>)}
     </nav>
     <Messages action={action}/>
-    <div className="pc-nav-panel" hidden={section!=='overview'}>
+    <div className="pc-nav-panel pc-overview" hidden={section!=='overview'}>
     <div className="org-kpis">{[[`${overview.present} / ${overview.active.length}`,'Affectations sur place'],[overview.confirmed,'Présences confirmées'],[overview.absent,'Absences signalées'],[incidentCount,'Incidents ouverts'],[messageCount,'Messages ouverts']].map(([value,title])=><article key={title}><span>{title}</span><b>{value}</b></article>)}</div>
     {overview.replacements.length > 0 && <section className="dashboard-card relief-alert">
       <h2>Remplacements à trouver</h2>

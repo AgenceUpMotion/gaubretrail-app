@@ -54,7 +54,7 @@
 
 /* PC course */
 #organization #orgContent .race-desk {
-  container-type: inline-size;
+  & .pc-overview { container-type: inline-size; grid-template-columns: minmax(0, 1fr); }
   & .pc-section-tabs { margin: 0; }
   & .org-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0; }
   & .org-kpis article { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 14px; }
