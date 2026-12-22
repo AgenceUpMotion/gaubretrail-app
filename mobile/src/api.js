@@ -1,17 +1,17 @@
-import { trustedOrigin } from './session.js';
+import { trustedOrigin, associationQuery, validSessionAssociation } from './session.js';
 
 export const configuredOrigin = process.env.EXPO_PUBLIC_KELPOST_ORIGIN || 'https://kelpost.up.railway.app';
 
 export async function request(session, path, method = 'GET', data) {
   const origin = trustedOrigin(configuredOrigin);
-  if (session.origin !== origin || !/^[a-f0-9]{64}$/.test(session.token) ||
+  if (session.origin !== origin || !/^[a-f0-9]{64}$/.test(session.token) || !validSessionAssociation(session.association) ||
       !['my-mission', 'my-mission/position'].includes(path)) {
     throw new Error('Accès privé invalide.');
   }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await fetch(origin + '/api/' + path, {
+    const response = await fetch(origin + '/api/' + path + associationQuery(session.association), {
       method, signal: controller.signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
       headers: { Authorization: 'Bearer ' + session.token, Origin: origin,
         ...(data ? { 'Content-Type': 'application/json' } : {}) },

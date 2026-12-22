@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { openRepository } from '../lib/repository.mjs';
+import manifest from '../app/manifest.js';
 import { volunteerDevice, volunteerSession } from '../features/portal/volunteer-pwa.mjs';
 
 const origin = 'https://kelpost.example';
@@ -16,6 +17,8 @@ const record = () => ({
 function storage() {
   const values = new Map();
   return {
+    get length() { return values.size; },
+    key: index => [...values.keys()][index] ?? null,
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
     removeItem: key => values.delete(key),
@@ -25,7 +28,7 @@ function storage() {
 function launch(t, fetch) {
   const globals = {
     location: new URL('/?benevole=1', origin),
-    history: { replaceState() {} },
+    history: { replaceState(_state, _title, url) { globals.location.href = new URL(url, globals.location).href; } },
     localStorage: storage(),
     sessionStorage: storage(),
     fetch,
@@ -71,6 +74,62 @@ test('A revoked link clears both the session and the device copy', async t => {
   assert.equal(volunteerSession().token(), null);
   assert.equal(volunteerDevice().record(), null);
   assert.equal((await openRepository()).volunteerStart, true);
+});
+
+test('The installed app restores a single remembered association with no network', async t => {
+  const calls = [];
+  launch(t, async (url, options) => { calls.push([url, options.headers.Authorization]); throw TypeError('offline'); });
+  const club = 'club-test', clubToken = 'b'.repeat(64);
+  volunteerDevice(club).save(clubToken, record());
+  location.href = new URL(manifest().start_url, origin);
+  const repo = await openRepository();
+  assert.equal(repo.remembered(), true);
+  assert.equal(location.searchParams.get('association'), club);
+  const copy = await repo.personal();
+  assert.equal(copy.offline, true);
+  assert.deepEqual(calls, [['./api/my-mission?association=club-test', 'Bearer ' + clubToken]]);
+  await assert.rejects(repo.personal({ status: 'confirmed' }), /offline/);
+});
+
+test('The installed app asks which association to open, including the default', async t => {
+  const calls = [];
+  launch(t, async (url, options) => { calls.push([url, options.headers.Authorization]); throw TypeError('offline'); });
+  volunteerDevice().save(token, record());
+  volunteerDevice('club-test').save('b'.repeat(64), record());
+  volunteerDevice('club-other').save('c'.repeat(64), record());
+  const expired = { ...record(), expires: Date.now() - 1 };
+  localStorage.setItem('kelpost-volunteer-device-v1:club-expired', JSON.stringify({ token, record: expired, until: expired.expires }));
+  const selection = await openRepository();
+  assert.equal(selection.volunteerStart, true);
+  assert.deepEqual(selection.associations, ['', 'club-other', 'club-test']);
+  assert.deepEqual(calls, []);
+  location.href = new URL('/?benevole=1&association=club-test', origin);
+  const clubRepo = await openRepository();
+  assert.equal((await clubRepo.personal()).offline, true);
+  location.href = new URL('/?benevole=1&profil=principal', origin);
+  const mainRepo = await openRepository();
+  assert.equal((await mainRepo.personal()).offline, true);
+  assert.deepEqual(calls, [
+    ['./api/my-mission?association=club-test', 'Bearer ' + 'b'.repeat(64)],
+    ['./api/my-mission', 'Bearer ' + token],
+  ]);
+  assert.equal(location.searchParams.get('profil'), 'principal');
+
+  location.href = new URL('/?benevole=1&association=club-missing', origin);
+  const missing = await openRepository();
+  assert.equal(missing.volunteerStart, true);
+  assert.equal(calls.length, 2);
+});
+
+test('A direct private link never falls back to another remembered association', async t => {
+  const calls = [];
+  launch(t, async (url, options) => { calls.push([url, options.headers.Authorization]); return Response.json(record()); });
+  volunteerDevice('club-test').save('b'.repeat(64), record());
+  location.href = new URL('/#mission='+token, origin);
+  const repo = await openRepository();
+  await repo.personal();
+  assert.deepEqual(calls, [['./api/my-mission', 'Bearer ' + token]]);
+  assert.ok(volunteerDevice('club-test').record());
 });
 
 test('The worker reports readiness only after the scripts and styles, and never saves API data', async () => {

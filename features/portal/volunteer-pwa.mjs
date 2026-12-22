@@ -25,6 +25,21 @@ export function volunteerDevice(association=''){
       localStorage.setItem(KEY,JSON.stringify({token,record:copy,until}));
     }};
 }
+// The installed app has one public launch URL for every association. Discover
+// only valid saved mission scopes; never change which scope owns a token.
+export function rememberedVolunteerAssociations() {
+  const prefix='kelpost-volunteer-device-v1:';
+  const scopes=new Set(['']);
+  try {
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(!key?.startsWith(prefix))continue;
+      const scope=key.slice(prefix.length);
+      if(/^[a-z][a-z0-9-]{1,39}[a-z0-9]$/.test(scope))scopes.add(scope);
+    }
+  }catch{ /* Storage may be unavailable on this device. */ }
+  return [...scopes].filter(scope=>volunteerDevice(scope).token()||(!scope&&volunteerSession().token())).sort();
+}
 export function prepareVolunteerApp(onStatus = () => {}) {
   let attempt = 0, timeout, port;
   function cancel() {

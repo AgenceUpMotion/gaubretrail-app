@@ -3,7 +3,7 @@ import * as TaskManager from 'expo-task-manager';
 import * as SecureStore from 'expo-secure-store';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { configuredOrigin, request } from './api.js';
-import { canSend, freshPoint, missionIdentity, parseMissionLink, shareAllowed, SHARE_MS, trustedOrigin } from './session.js';
+import { canSend, freshPoint, missionIdentity, parseMissionLink, shareAllowed, SHARE_MS, trustedOrigin, validSessionAssociation } from './session.js';
 
 const TASK = 'kelpost-gps-sharing-v1';
 const KEY = 'kelpost.private-mission.v1';
@@ -19,7 +19,7 @@ export async function readSession() {
   const raw = await SecureStore.getItemAsync(KEY, options);
   if (!raw) return null;
   const value = JSON.parse(raw);
-  if (value.origin !== trustedOrigin(configuredOrigin) || !/^[a-f0-9]{64}$/.test(value.token)) {
+  if (value.origin !== trustedOrigin(configuredOrigin) || !/^[a-f0-9]{64}$/.test(value.token) || !validSessionAssociation(value.association)) {
     throw new Error('Le serveur configuré ne correspond plus au lien privé.');
   }
   return value;

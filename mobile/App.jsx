@@ -3,7 +3,7 @@ import { Alert, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Tex
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { configuredOrigin } from './src/api.js';
 import { connect, disconnect, readSession, reconcile, startSharing, stopSharing } from './src/tracking.js';
-import { shareAllowed, sharingLabel } from './src/session.js';
+import { missionLink, shareAllowed, sharingLabel } from './src/session.js';
 
 function Button({ title, onPress, disabled, secondary = false, danger = false }) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
@@ -81,7 +81,7 @@ export default function App() {
         </View>
         <View style={styles.card}>
           <Button title="Ouvrir mon espace bénévole" secondary disabled={busy || expired}
-            onPress={() => Linking.openURL(session.origin + '/#mission=' + session.token).catch(() => setError('Impossible d’ouvrir votre espace bénévole.'))}/>
+            onPress={() => Linking.openURL(missionLink(session)).catch(() => setError('Impossible d’ouvrir votre espace bénévole.'))}/>
           <Button title="Réglages de localisation" secondary onPress={() => Linking.openSettings().catch(() => setError('Ouvrez les réglages de votre téléphone.'))}/>
           <Button title="Déconnecter mon lien" secondary disabled={busy} onPress={forget}/>
         </View>
