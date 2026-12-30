@@ -1,60 +1,87 @@
-# Kelpost Bénévoles — GPS natif
+# Kelpost Bénévoles
 
-Application compagnon iOS/Android indépendante du site Next.js. Elle utilise l'accès privé de mission déjà émis par l'organisateur et le serveur Kelpost existant. Le bénévole peut ouvrir son espace web depuis l'application, sans arrêter le GPS natif. Elle ne remplace pas encore l'ensemble des écrans web.
+L’application React Native et Expo ouvre l’espace bénévole directement sur iPhone, iPad et Android. L’organisation continue de gérer les éditions, les affectations et le PC course dans Kelpost. La PWA et l’API actuelles restent disponibles pendant les essais.
 
-## Fonctionnement
+## Essayer la démo
 
-1. Générer ou copier le lien privé original du bénévole dans Kelpost (lien HTTPS contenant le fragment `#mission=…`). Il doit correspondre à une participation validée.
-2. Installer la version native signée sur le téléphone. Dans Kelpost Bénévoles, coller le lien original et l'associer. Le code est conservé dans le stockage natif sécurisé, accessible lors du verrouillage après le premier déverrouillage du téléphone.
-3. Choisir **Partager en arrière-plan**, confirmer le consentement, puis accorder l'accès GPS au premier plan et en arrière-plan. Sur iOS, autoriser « Toujours » si demandé ; sur Android, autoriser également l'accès en arrière-plan dans les réglages.
-4. Dans l'organisateur, ouvrir **PC course → Positions GPS** dans la même édition. Le PC actualise les positions toutes les 15 secondes ; il distingue les positions récentes et les dernières positions connues.
-5. Le GPS natif continue lorsque l'écran est verrouillé ou lorsque l'utilisateur passe dans une autre application, tant que les autorisations, le système et le réseau le permettent. Android affiche la notification du service (autorisation de notification demandée à partir d’Android 13) ; iOS affiche son indicateur de localisation.
-6. Arrêter dans l'application à tout moment. La durée maximale d'un consentement est une heure (ou l'expiration du lien). En cas de perte de réseau, aucune position ancienne n'est mise en file ; la prochaine position fraîche peut être envoyée. La dernière position expire sous deux minutes, ou plus tôt à la fin du consentement.
-
-Le suivi ne doit pas servir de preuve de présence ni de dispositif de secours. Quitter en forçant la fermeture, couper la localisation ou le réseau, ou les restrictions de batterie peuvent interrompre les mises à jour. Pas de redémarrage volontaire du partage sans consentement. À l’échéance, le serveur cesse d’afficher la position et le service local s’arrête au prochain événement GPS ou retour au premier plan. Ne pas activer simultanément le partage web avec le même lien. Pas d'historique de déplacements stocké dans l'application.
-
-## Installation et build
-
-Origine de production par défaut : `https://kelpost.up.railway.app`. Pour une recette sur un autre serveur HTTPS, fournir `EXPO_PUBLIC_KELPOST_ORIGIN` dans les variables du build ou un fichier local `.env`. Le serveur doit aussi avoir `GAUBRE_APP_ORIGIN` égal à cette origine exacte. L'application refusera les liens d'un autre domaine. Ne jamais intégrer les clés privées Supabase ni les identifiants organisateur au build.
-
-Sur un environnement Node compatible (22.13+), depuis la racine du dépôt :
+Sur l’écran de connexion de l’app installée, choisir **Essayer la démo**. Pour lancer les mêmes écrans depuis un navigateur, utiliser Node.js 22.13 ou une version ultérieure et exécuter ces commandes depuis la racine du dépôt.
 
 ```sh
 cd mobile
 npm ci
+npm run demo
+```
+
+La version de démonstration web démarre directement sur la fiche fictive de Camille. Elle ne contient aucun accès à l’API de Kelpost et ne demande aucune autorisation de localisation ou de caméra. Elle perd les changements au rechargement.
+
+1. Ouvrir **Voir ma mission** au Pont du Moulin, confirmer sa présence et vérifier le statut dans **Missions**.
+2. Choisir **Chemin des chênes**, lire les consignes puis confirmer le débalisage.
+3. Dans **Carte**, sélectionner un repère puis **Me localiser**. Dans la démo, les tracés et la position sont fictifs.
+4. Dans **Messages**, signaler un problème avec ou sans position et vérifier qu’il apparaît dans la liste.
+5. Ouvrir le profil **CM** pour simuler une coupure réseau. Les actions d’envoi deviennent indisponibles. Toucher **Revenir en ligne** puis réinitialiser la démo depuis le profil.
+
+## Accès réel
+
+Dans la fiche du bénévole, l’organisateur ouvre **Lien de l’application bénévole**, puis crée un lien personnel pour une participation validée. Depuis l’application installée, scanner ce QR code ou coller le lien original. Un lien de suivi de candidature ne donne pas accès aux missions. Pour changer de lien ou d’association, déconnecter l’accès actuel depuis le profil.
+
+L’app attend une URL HTTPS contenant `#mission=…`, avec éventuellement `?association=…` avant le fragment. Seule l’origine configurée est acceptée. Elle est fixée par défaut à `https://kelpost.up.railway.app`. Pour une recette sur un serveur différent, définir `EXPO_PUBLIC_KELPOST_ORIGIN` dans le fichier local `.env` ou l’environnement de compilation. Côté serveur, vérifier que `GAUBRE_APP_ORIGIN` correspond à cette origine exacte. Ne jamais embarquer de secret Supabase, d’accès organisateur ou de vrai lien bénévole dans les sources.
+
+| Écran | Comportement |
+| --- | --- |
+| Accueil | Poste à confirmer en priorité, accès rapide au PC et à la localisation. |
+| Missions | Horaires, consignes, contacts, réponse de présence ou d’absence, impression, étapes terrain et photos avant ou après. |
+| Carte | Sur iOS, fond de carte Apple Plans et tracés autorisés. Sur Android, plan schématique des coordonnées. Les itinéraires ouvrent l’application de cartographie externe. |
+| Messages | Messages et signalements, position facultative, historique individuel et réponses du PC. Appel si un numéro est renseigné. |
+| Profil | Actualisation, copie hors connexion sur demande, gestion du GPS et déconnexion. |
+
+L’app utilise les routes existantes `/api/my-mission`, `/api/my-mission/map` et `/api/my-mission/position`. Chaque modification porte la révision consultée. Après un conflit, vérifier la fiche actualisée avant de recommencer. Une action en attente de confirmation ne se rejoue pas automatiquement. Les réponses et nouvelles affectations sont vérifiées au premier plan toutes les 45 secondes et au retour dans l’app. Il n’y a pas de notifications push à distance dans cette version.
+
+## Accès hors connexion et confidentialité
+
+Le lien est conservé dans le stockage natif sécurisé sur le téléphone. Activer **Garder mes missions** uniquement sur un appareil personnel. La copie contient le planning, les postes et les contacts utiles. Elle exclut les photos, le fil des messages et les tracés détaillés. Le fichier est chiffré avec Expo Crypto et la clé est conservée à part dans SecureStore. Le système peut purger le cache. Avant le départ, vérifier l’ouverture des missions en mode avion.
+
+La copie se consulte en lecture seule pendant 24 heures après la dernière actualisation, dans la limite de validité du lien. Une révocation est détectée au prochain échange avec le serveur. Elle invalide l’accès local. La déconnexion retire le lien, la clé et la copie. Les photos envoyées sont converties en JPEG et réduites à la limite du serveur avant confirmation.
+
+## Position et PC course
+
+- **Me localiser** affiche uniquement un relevé sur la carte.
+- **Envoyer ma position** transmet un relevé unique visible au PC pendant 15 minutes au maximum.
+- **Partager en direct** demande un accord explicite et les autorisations du téléphone. Sur iOS, choisir « Toujours » si demandé. Le consentement dure une heure au maximum et prend fin au plus tard à l’expiration du lien. Le PC n’affiche plus une position après deux minutes sans envoi ou dès la fin du consentement.
+- **Arrêter le partage** désactive le service local et demande au serveur d’effacer le dernier point. Si le réseau est indisponible, le point déjà envoyé expire côté serveur. Les anciens relevés ne sont pas remis en file. Le suivi cesse au prochain relevé ou au retour dans l’app une fois le consentement expiré.
+- **Joindre ma position** à un message ou à un incident conserve ce point dans la main courante. Il faut le confirmer séparément.
+
+Éviter de partager simultanément depuis la PWA et l’app avec le même lien. Vérifier **PC course → Positions GPS** dans la bonne édition. La fermeture forcée, les autorisations, l’économie d’énergie ou le réseau peuvent suspendre le GPS. Le suivi ne fait pas office de preuve de présence ou de service de secours.
+
+## Contrôles et compilation
+
+Depuis le dossier `mobile`, après `npm ci`, lancer les vérifications suivantes.
+
+```sh
 npm test
 npx expo install --check
 npx expo config --type introspect
 npx expo export --platform ios --platform android
+npm run export:demo
 ```
 
-Le dernier export vérifie la compilation JavaScript uniquement. Pour tester réellement le GPS arrière-plan, **Expo Go et la PWA ne suffisent pas** : créer une version native. En local, `npm run ios` requiert macOS + Xcode ; `npm run android` requiert le SDK Android. Tester sur un appareil physique.
+Depuis la racine du dépôt, `node --test tests/mobile-mission.test.mjs tests/mission-access.test.mjs tests/native-gps.test.mjs` vérifie le contrat avec le serveur local en mémoire, sans requête vers la production.
 
-Pour un build signé distribué en interne, associer le projet à un compte Expo/EAS approuvé, vérifier les identifiants d'application proposés `fr.kelpost.benevoles`, configurer les identifiants de signature et créer le build depuis le dossier `mobile/` :
+Les exports contrôlent le code JavaScript et les ressources. Pour compiler l’app iOS sur Mac avec Xcode, lancer `npm run ios` depuis `mobile`. Le projet natif est généré par Expo. Pour Android, utiliser `npm run android` avec le SDK Android. Le suivi en arrière-plan se teste sur une application native installée et un appareil physique. Expo Go ne suffit pas.
+
+Pour une distribution via EAS, vérifier l’identifiant `fr.kelpost.benevoles`, associer le projet au compte Expo de l’organisation, puis configurer la signature Apple.
 
 ```sh
 npx eas-cli login
 npx eas-cli build:configure
 npx eas-cli build --profile preview --platform ios
-npx eas-cli build --profile preview --platform android
 ```
 
-Pour iOS sur un vrai iPhone, prévoir un compte Apple Developer, la signature et l'enregistrement de l'appareil (distribution interne), ou TestFlight. Pour Android, le profil preview produit un APK installable. Le profil de production est préparé pour une publication ultérieure ; il reste à établir la fiche de confidentialité et les déclarations de localisation auprès des stores. Aucun projet EAS distant ni identifiant de signature n'est créé dans ce dépôt.
+Le profil interne nécessite un iPhone enregistré. Pour TestFlight, choisir le profil `production`, déposer la build signée dans App Store Connect, puis la distribuer aux testeurs. Il reste à renseigner les déclarations de confidentialité et de localisation avant diffusion. Pour une recette Android, le profil `preview` génère un APK.
 
-## Pré-requis du serveur
+## Recette sur téléphone avant une course
 
-Déployer la PR côté web/API et, avec Supabase, appliquer la migration existante `supabase/migrations/20261217000000_volunteer_positions.sql` si elle n'a pas déjà été appliquée. Les permissions existantes et l'isolement par édition restent en place. Ne pas assouplir les contrôles d'origine du serveur.
-
-## Recette sur deux appareils (puis sur un seul)
-
-- Associer le lien, autoriser le GPS, confirmer le partage et attendre la première réception au PC course.
-- Verrouiller le téléphone, se déplacer pendant plusieurs minutes et vérifier les heures de dernière transmission au PC course.
-- Utiliser une autre application, revenir, vérifier l'état du partage et la réception d'une nouvelle position.
-- Tester la même manipulation sur un seul téléphone, en ouvrant le navigateur organisateur pendant que le GPS natif fonctionne.
-- Couper puis rétablir le réseau : la dernière position doit devenir ancienne, expirer, puis une nouvelle position fraîche doit réapparaître.
-- Refuser ou retirer l'autorisation GPS, révoquer le lien privé, arrêter manuellement et laisser le consentement expirer : vérifier que les nouvelles positions cessent d'être transmises.
-- Sur Android, tester les restrictions de batterie et l'arrêt forcé. Sur iOS, tester l'autorisation temporaire, la révocation et l'arrêt forcé. Ne jamais considérer un marqueur ancien comme du direct.
-
-## Tests
-
-`npm test` : validation du lien, origine, participation, limites temporelles et refus des fixes périmés. Le dépôt web contient également un test ciblé du plafond de durée serveur et de la compatibilité des partages existants. La validation sur appareil physique est indispensable avant usage en course.
+- Utiliser une édition de test, son propre lien et un deuxième écran côté PC course. Confirmer puis annuler une présence, vérifier le changement au PC, puis vérifier qu’un pointage saisi par le PC reste prioritaire.
+- Tester le QR code, la saisie manuelle, le rejet d’un autre domaine et la révocation. Tester la lecture hors réseau, la reprise de connexion et la suppression de la copie.
+- Vérifier les coordonnées du poste, le tracé, les photos, l’impression et les messages dans les deux sens.
+- Essayer le refus des permissions, le partage ponctuel, le suivi écran verrouillé, le passage dans une autre application, le retour après coupure réseau et l’arrêt manuel. Comparer les heures de dernière transmission au PC. Vérifier l’expiration automatique du consentement.
+- Avec Supabase, s’assurer que la migration existante `supabase/migrations/20261217000000_volunteer_positions.sql` est appliquée avant de tester le GPS.

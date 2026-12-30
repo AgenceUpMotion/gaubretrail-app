@@ -1,116 +1,194 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, Modal, Platform,
+  RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { configuredOrigin } from './src/api.js';
-import { connect, disconnect, readSession, reconcile, startSharing, stopSharing } from './src/tracking.js';
-import { missionLink, shareAllowed, sharingLabel } from './src/session.js';
+import { useFonts } from 'expo-font';
+import { makeController } from './src/controller.js';
+import * as device from './src/device';
+import { itemsFor } from './src/mission.js';
+import { color, styles as s, Touchable, Button, Card, Badge } from './src/ui';
+import { Icon } from './src/art';
+import { Logo } from './src/Logo';
+import { Login, Account } from './src/Account';
+import { Home, Detail, Missions } from './src/Missions';
+import { Messages, Compose } from './src/Messages';
+import { MapScreen, GPS } from './src/Terrain';
 
-function Button({ title, onPress, disabled, secondary = false, danger = false }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.button, secondary && styles.secondary, danger && styles.danger, (disabled || pressed) && styles.dim]}>
-    <Text style={[styles.buttonText, danger && styles.dangerText]}>{title}</Text>
-  </Pressable>;
+const tabs = [['home', 'Accueil', 'home'], ['missions', 'Missions', 'flag'], ['map', 'Carte', 'map'], ['messages', 'Messages', 'message']];
+const roots = { detail: 'missions', incident: 'messages', message: 'messages', gps: 'home', account: 'home' };
+const initial = { name: 'home' };
+const fonts = {
+  NunitoBlack: require('@expo-google-fonts/nunito/900Black/Nunito_900Black.ttf'),
+  InterMedium: require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'),
+  InterBold: require('@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf'),
+};
+
+function Header({ state, go, back, child }) {
+  const initials = (state.session?.name || '').split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+  return <View style={[layout.bar, { borderBottomWidth: 1.6 }]}>
+    <View style={[layout.limit, s.row, { paddingHorizontal: 19, minHeight: 65 }]}>
+      {child && <Touchable accessibilityLabel="Retour" onPress={back} style={layout.back}><Icon name="back"/></Touchable>}
+      <Touchable accessibilityLabel="Accueil Kelpost" onPress={() => go('home')} style={s.grow}><Logo width={child ? 106 : 126}/></Touchable>
+      {state.demo && <Touchable onPress={() => go('account')} accessibilityLabel="Options de démonstration" hitSlop={8}>
+        <Badge text="Démo" fill={color.yellow}/>
+      </Touchable>}
+      {state.session && <Touchable onPress={() => go('account')} style={layout.avatar} accessibilityLabel="Mon profil">
+        {initials ? <Text style={s.bold}>{initials}</Text> : <Icon name="settings"/>}
+      </Touchable>}
+    </View>
+  </View>;
 }
-const formatTime = time => new Date(time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-export default function App() {
-  const [session, setSession] = useState(null), [link, setLink] = useState('');
-  const [busy, setBusy] = useState(true), [error, setError] = useState(''), [now, setNow] = useState(Date.now());
-  const working = useRef(false), reading = useRef(false);
-  async function refresh(checkNative = false) {
-    if (working.current || reading.current) return;
-    reading.current = true;
-    try {
-      const current = checkNative ? await reconcile() : await readSession();
-      if (!working.current) { setSession(current); setNow(Date.now()); }
-      if (!checkNative && current?.shareUntil && !shareAllowed(current)) {
-        const ended = await reconcile(); if (!working.current) setSession(ended);
-      }
-    } catch (e) { if (!working.current) setError(e.message); }
-    finally { reading.current = false; if (!working.current) setBusy(false); }
+function Navigation({ name, go, unread }) {
+  const active = roots[name] || name;
+  return <View style={[layout.bar, { borderTopWidth: 2 }]}>
+    <View style={[layout.limit, { flexDirection: 'row', maxWidth: 760, paddingHorizontal: 7 }]}>
+      {tabs.map(([id, label, icon]) => <Touchable key={id} accessibilityRole="tab"
+        accessibilityState={{ selected: active === id }} onPress={() => go(id)}
+        style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 8 }} accessibilityLabel={label}>
+        <View style={[layout.navIcon, active === id && { backgroundColor: color.yellow, borderColor: color.ink }]}>
+          <Icon name={icon} size={21} stroke={active === id ? 2.4 : 1.9}/>
+          {id === 'messages' && unread && <View style={layout.dot}/>}
+        </View>
+        <Text style={[s.mini, { color: active === id ? color.ink : color.muted }]}>{label}</Text>
+      </Touchable>)}
+    </View>
+  </View>;
+}
+
+function Confirm({ dialog, close }) {
+  if (!dialog) return null;
+  return <Modal transparent animationType="fade" onRequestClose={close} visible>
+    <View style={layout.scrim}>
+      <ScrollView style={{ maxWidth: 420, width: '100%', flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+        <Card raised>
+          <Text style={s.h2}>{dialog.title}</Text>
+          {!!dialog.photo && <Image source={{ uri: dialog.photo }} style={{ height: 190, borderRadius: 9 }} resizeMode="contain"/>}
+          <Text style={s.body}>{dialog.message}</Text>
+          <Button title={dialog.label} onPress={() => { close(); void dialog.action(); }}/>
+          <Button title="Annuler" tone="white" onPress={close}/>
+        </Card>
+      </ScrollView>
+    </View>
+  </Modal>;
+}
+
+function Workspace() {
+  const [ctrl] = useState(() => makeController(device));
+  const state = useSyncExternalStore(ctrl.subscribe, ctrl.get, ctrl.get);
+  const [path, setPath] = useState([initial]);
+  const [dialog, setDialog] = useState(null);
+  const [drafts, setDrafts] = useState({});
+  const scroll = useRef(null);
+  const { width } = useWindowDimensions();
+  const { name, key } = path[path.length - 1];
+  const { session, record, ready, demo, offline, busy, error, notice } = state;
+  const items = useMemo(() => record ? itemsFor(record) : [], [record]);
+  const ask = (title, message, label, action, photo) => setDialog({ title, message, label, action, photo });
+  const reset = () => { ctrl.demo(); setDrafts({}); setPath([initial]); setDialog(null); };
+  function go(to, id, keepNotice = false) {
+    if (!keepNotice) ctrl.clear();
+    const screen = { name: to, key: id };
+    setPath(prev => roots[to] && to !== name ? [...prev.slice(-4), screen] : [{ ...screen }]);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+  function back() {
+    ctrl.clear();
+    setPath(prev => prev.length > 1 ? prev.slice(0, -1) : [initial]);
   }
   useEffect(() => {
-    void refresh(true);
-    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void refresh(true); });
-    const timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 2000);
-    return () => { subscription.remove(); clearInterval(timer); };
-  }, []);
-  async function act(action) {
-    if (working.current) return;
-    working.current = true; setBusy(true); setError('');
-    try { setSession(await action()); setNow(Date.now()); setLink(''); }
-    catch (e) { setError(e.message); try { setSession(await readSession()); } catch {} }
-    finally { working.current = false; setBusy(false); }
+    void ctrl.boot();
+    const sub = AppState.addEventListener('change', status => {
+      if (status === 'active') void ctrl.tick(true);
+    });
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void ctrl.tick(); }, 4000);
+    const refresh = setInterval(() => {
+      if (AppState.currentState === 'active' && ctrl.get().session && !ctrl.get().demo) void ctrl.reload(true);
+    }, 45000);
+    return () => { sub?.remove(); clearInterval(timer); clearInterval(refresh); };
+  }, [ctrl]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const handle = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (name === 'home') return false;
+      back(); return true;
+    });
+    return () => handle.remove();
+  }, [name, ctrl]);
+  useEffect(() => {
+    if (!session) { setPath([initial]); setDrafts({}); setDialog(null); }
+  }, [!!session]);
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [name, key, !!session]);
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = setTimeout(ctrl.clear, 5500);
+    return () => clearTimeout(timeout);
+  }, [ctrl, notice]);
+  const props = { state, ctrl, go, ask, items };
+  const shared = session && (session.shareUntil > state.now || session.onceUntil > state.now);
+  function screen() {
+    if (!ready) return <ActivityIndicator size="large" color={color.ink}/>;
+    if (!session) return <Login {...props}/>;
+    if (name === 'account') return <Account {...props} reset={reset}/>;
+    if (name === 'gps') return <GPS {...props}/>;
+    if (!record) return <Card><Text style={s.h2}>Fiche indisponible</Text>
+      <Text style={s.body}>Rétablis ta connexion et actualise tes missions.</Text>
+      <Button title="Actualiser" icon="refresh" disabled={busy} onPress={() => ctrl.reload()}/>
+      <Button title="Mon profil" tone="white" onPress={() => go('account')}/></Card>;
+    if (name === 'missions') return <Missions {...props}/>;
+    if (name === 'detail') return <Detail key={key} item={items.find(i => i.key === key)} {...props}/>;
+    if (name === 'map') return <MapScreen {...props} focus={key}/>;
+    if (name === 'messages') return <Messages {...props}/>;
+    if (name === 'incident' || name === 'message') return <Compose key={name} kind={name} {...props}
+      draft={drafts[name] || ''} changeDraft={value => setDrafts(old => ({ ...old, [name]: value }))}/>;
+    return <Home {...props}/>;
   }
-  const sharing = shareAllowed(session, now), expired = session && session.linkExpires <= now;
-  const fresh = sharing && session.lastSentAt && now - session.lastSentAt <= 45000;
-  function consent() {
-    Alert.alert('Partager votre position avec le PC course ?',
-      'Votre position sera transmise, y compris si votre téléphone est verrouillé ou si vous utilisez une autre application. Le partage dure au maximum une heure, ou jusqu’à l’expiration de votre lien. Vous pouvez l’arrêter à tout moment. La dernière position expire sous deux minutes.',
-      [{ text: 'Annuler', style: 'cancel' }, { text: 'Activer le partage', onPress: () => void act(startSharing) }]);
-  }
-  function forget() {
-    Alert.alert('Déconnecter ce lien ?', 'Le partage GPS sera arrêté et le lien privé sera effacé de ce téléphone.',
-      [{ text: 'Annuler', style: 'cancel' }, { text: 'Déconnecter', style: 'destructive', onPress: () => void act(disconnect) }]);
-  }
-  return <SafeAreaProvider><SafeAreaView style={styles.safe}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      <View style={styles.brand}><Image source={require('./assets/icon.png')} style={styles.mark} accessibilityIgnoresInvertColors/><Text style={styles.brandText}>Kelpost</Text></View>
-      <Text style={styles.title}>Espace bénévole</Text>
-      <Text style={styles.description}>Partage GPS avec le PC course</Text>
-      {!session ? <View style={styles.card}>
-        <Text style={styles.heading}>Associer mon accès</Text>
-        <Text style={styles.copy}>Copiez le lien privé original transmis par votre organisateur, puis collez-le ci-dessous.</Text>
-        <TextInput value={link} onChangeText={setLink} placeholder="Lien privé Kelpost" autoCapitalize="none" autoCorrect={false}
-          secureTextEntry accessibilityLabel="Lien privé Kelpost" style={styles.input} editable={!busy}/>
-        <Button title={busy ? 'Vérification…' : 'Associer mon lien'} onPress={() => void act(() => connect(link))} disabled={busy || !link.trim() || !configuredOrigin}/>
-        {!configuredOrigin && <Text style={styles.error}>Cette version mobile ne possède pas encore l’adresse HTTPS de Kelpost.</Text>}
-      </View> : <>
-        <View style={styles.card}>
-          <Text style={styles.heading}>{session.name || 'Bénévole'}</Text>
-          <Text style={styles.copy}>{session.editionName}</Text>
-          <View style={[styles.status, fresh ? styles.active : sharing ? styles.pending : styles.inactive]}>
-            <Text style={styles.statusTitle}>{expired ? 'Lien expiré' : sharingLabel(session, now)}</Text>
-            {sharing && <Text style={styles.copy}>Fin du partage à {formatTime(session.shareUntil)}</Text>}
-            {!!session.lastSentAt && <Text style={styles.copy}>Dernière transmission : {formatTime(session.lastSentAt)}</Text>}
-          </View>
-          {!!session.message && <Text style={styles.copy} accessibilityLiveRegion="polite">{session.message}</Text>}
-          {sharing ? <Button title="Arrêter le partage" danger disabled={busy} onPress={() => void act(stopSharing)}/>
-            : <Button title="Partager en arrière-plan" disabled={busy || expired} onPress={consent}/>}
-          <Text style={styles.copy}>La localisation n’est jamais envoyée sans votre accord. Si le réseau ou le système interrompt le GPS, le PC course ne reçoit plus de position récente.</Text>
+
+  return <SafeAreaView style={layout.fill}>
+    <StatusBar barStyle="dark-content"/>
+    <KeyboardAvoidingView style={s.grow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Header state={state} go={go} back={back} child={!!roots[name]}/>
+      {offline && !!record && <Touchable onPress={() => demo ? ctrl.simulateOffline() : ctrl.reload()}
+        style={[layout.banner, { backgroundColor: '#FFE7AC' }]}>
+        <Text style={s.mini}>Hors connexion · Lecture seule · {demo ? 'Revenir en ligne' : 'Actualiser'}</Text>
+      </Touchable>}
+      {!!shared && name !== 'gps' && <Touchable onPress={() => go('gps')} style={[layout.banner, { backgroundColor: color.mint }]}>
+        <Icon name="gps" size={18}/><Text style={s.mini}>{demo ? 'GPS simulé' : 'Partage GPS actif'} · Gérer</Text>
+      </Touchable>}
+      {(!!error || !!notice) && <Touchable style={[layout.banner, { backgroundColor: error ? '#FFD3DC' : '#C5F5E0' }]}
+        accessibilityRole="alert" onPress={ctrl.clear}><Text style={[s.small, { color: color.ink, flexShrink: 1 }]}>{error || notice}</Text>
+        <Icon name="close" size={17}/></Touchable>}
+      <ScrollView ref={scroll} style={{ flex: 1, backgroundColor: color.paper }} keyboardShouldPersistTaps="handled"
+        refreshControl={session && !demo && Platform.OS !== 'web' ?
+          <RefreshControl refreshing={false} onRefresh={() => ctrl.reload()} tintColor={color.ink}/> : undefined}
+        contentContainerStyle={{ alignItems: 'center' }}>
+        <View style={[layout.page, { paddingHorizontal: width < 360 ? 13 : 20, paddingTop: width > 759 ? 30 : 21,
+          maxWidth: width >= 760 && name === 'home' && session ? 1000 : 590 }]}>
+          {screen()}
         </View>
-        <View style={styles.card}>
-          <Button title="Ouvrir mon espace bénévole" secondary disabled={busy || expired}
-            onPress={() => Linking.openURL(missionLink(session)).catch(() => setError('Impossible d’ouvrir votre espace bénévole.'))}/>
-          <Button title="Réglages de localisation" secondary onPress={() => Linking.openSettings().catch(() => setError('Ouvrez les réglages de votre téléphone.'))}/>
-          <Button title="Déconnecter mon lien" secondary disabled={busy} onPress={forget}/>
-        </View>
-      </>}
-      {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      <Text style={styles.foot}>Partage temporaire · ne remplace pas un dispositif de secours.</Text>
-    </ScrollView>
-  </SafeAreaView></SafeAreaProvider>;
+      </ScrollView>
+      {!!session && <Navigation name={name} unread={state.unread && !offline} go={go}/>}
+      <Confirm dialog={dialog} close={() => setDialog(null)}/>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f4ef' },
-  content: { padding: 22, paddingTop: 28, gap: 16, maxWidth: 540, width: '100%', alignSelf: 'center' },
-  brand: { flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 8 },
-  mark: { backgroundColor: '#f6df51', borderRadius: 10, height: 38, width: 38, justifyContent: 'center', alignItems: 'center' },
-  brandText: { color: '#171716', fontSize: 25, fontWeight: '900' },
-  title: { color: '#171716', fontSize: 30, fontWeight: '800', letterSpacing: -1 },
-  description: { color: '#555850', fontSize: 16, marginTop: -8 },
-  card: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e5e3db', padding: 18, gap: 14 },
-  heading: { color: '#171716', fontSize: 21, fontWeight: '800' },
-  copy: { color: '#4d5049', lineHeight: 21, fontSize: 15 },
-  input: { borderWidth: 1, borderColor: '#9b9e91', borderRadius: 9, padding: 13, fontSize: 16, color: '#171716' },
-  button: { minHeight: 50, backgroundColor: '#f6df51', justifyContent: 'center', alignItems: 'center', borderRadius: 9, padding: 12 },
-  secondary: { backgroundColor: '#f1f0eb' }, danger: { backgroundColor: '#a52326' }, dim: { opacity: 0.55 },
-  buttonText: { color: '#171716', fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  dangerText: { color: '#fff' },
-  status: { borderRadius: 10, padding: 14, gap: 6 },
-  active: { backgroundColor: '#e0f3e7' }, pending: { backgroundColor: '#fff3ca' }, inactive: { backgroundColor: '#eceeea' },
-  statusTitle: { fontWeight: '800', fontSize: 16, color: '#1e2420' },
-  error: { padding: 12, color: '#991b1b', backgroundColor: '#fce8e7', lineHeight: 20, borderRadius: 8 },
-  foot: { color: '#66685f', fontSize: 13, textAlign: 'center', paddingBottom: 16 },
+export default function App() {
+  const [loaded, fontError] = useFonts(fonts);
+  return <SafeAreaProvider>{loaded || fontError ? <Workspace/> :
+    <View style={[layout.fill, { justifyContent: 'center' }]}><ActivityIndicator size="large" color={color.ink}/></View>}
+  </SafeAreaProvider>;
+}
+const layout = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: color.white },
+  bar: { borderColor: color.ink, backgroundColor: color.white },
+  limit: { alignSelf: 'center', width: '100%', maxWidth: 1000 },
+  page: { width: '100%', paddingBottom: 28, gap: 18 },
+  avatar: { width: 43, height: 43, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#FFB7D9', borderColor: color.ink, borderWidth: 1.8 },
+  back: { height: 44, width: 36, justifyContent: 'center' },
+  navIcon: { height: 32, width: 49, borderRadius: 20, borderWidth: 1.6, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 0, right: 6, height: 10, width: 10, backgroundColor: color.pink, borderColor: color.ink, borderWidth: 1.5, borderRadius: 6 },
+  banner: { flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 11 },
+  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,.42)', justifyContent: 'center', alignItems: 'center', padding: 18 },
 });

@@ -2,8 +2,8 @@
   "expo": {
     "name": "Kelpost Bénévoles",
     "slug": "kelpost-benevoles",
-    "version": "0.1.0",
-    "orientation": "portrait",
+    "version": "0.2.0",
+    "orientation": "default",
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "fr.kelpost.benevoles",
@@ -13,7 +13,8 @@
       "package": "fr.kelpost.benevoles",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "plugins": [
@@ -27,8 +28,30 @@
           "isAndroidForegroundServiceEnabled": true
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scannez le QR code de votre mission ou prenez une photo pour une intervention.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Scannez le QR code de votre mission ou prenez une photo pour une intervention.",
+          "microphonePermission": false,
+          "photosPermission": "Choisissez une photo à joindre à votre intervention terrain."
+        }
+      ],
+      "expo-font"
     ],
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/icon.png"
+    }
   }
 }
