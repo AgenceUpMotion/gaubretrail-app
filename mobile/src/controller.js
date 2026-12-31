@@ -1,9 +1,9 @@
 import { checkedRecord, restoreSnapshot, snapshot } from './mission.js';
-import { example, simulate, demoMap, demoPoint } from './demo.js';
-import { missionIdentity, shareAllowed, SHARE_MS } from './session.js';
+import { example, simulate, demoGPS, demoMap, demoPoint } from './demo.js';
+import { missionIdentity, shareAllowed, SEND_INTERVAL_MS } from './session.js';
 
 const empty = {
-  session: null, record: null, original: null, demo: false, saved: false, offline: false,
+  session: null, record: null, sharedPoint: null, stopping: false, original: null, demo: false, saved: false, offline: false,
   busy: false, ready: true, error: '', notice: '', now: 0, lastSync: 0, unread: false,
 };
 const denied = error => [401, 403, 404].includes(error?.status);
@@ -16,6 +16,7 @@ export function makeController(device, clock = Date.now) {
   let state = { ...empty, ready: false, now: clock() };
   const listeners = new Set();
   let locked = false;
+  let stopRevision = 0, lastReconciled = 0;
   function set(changes) {
     state = { ...state, ...changes };
     for (const listener of listeners) listener();
@@ -87,12 +88,15 @@ export function makeController(device, clock = Date.now) {
       state.record?.expires <= clock());
   }
   async function checkSession(reconcile) {
+    const revision = stopRevision;
+    if (reconcile) lastReconciled = clock();
     const session = await (reconcile ? device.reconcile() : device.readSession());
+    if (state.stopping || revision !== stopRevision) return;
     if (!session || (state.session && session.token !== state.session.token)) {
       set({ ...empty, busy: true, now: clock() });
       return;
     }
-    set({ session });
+    set({ session, sharedPoint: device.sharedPoint?.(session, clock()) ?? null });
     if (expired()) return end(revoked);
     if (state.record?.offlineUntil <= clock()) {
       set({ record: null, saved: false, error: 'Copie expirée. Actualisez la fiche en ligne.' });
@@ -101,6 +105,28 @@ export function makeController(device, clock = Date.now) {
   }
   function requireOnline() {
     if (!state.record || state.offline || expired()) throw Error('Reconnectez-vous et actualisez votre fiche.');
+  }
+
+  // An unrelated refresh must never swallow the volunteer's stop request.
+  async function stop() {
+    const current = state.session;
+    if (!current || state.stopping) return false;
+    if (state.demo) {
+      set({ ...demoGPS(state, clock(), 'stop'), notice: 'Simulation arrêtée.' });
+      return true;
+    }
+    stopRevision++;
+    set({ stopping: true, sharedPoint: null, notice: '', error: '' });
+    try {
+      const session = await device.stopSharing();
+      if (state.session?.token === current.token) {
+        set({ session, sharedPoint: null, now: clock(), notice: session?.message || '' });
+      }
+      return true;
+    } catch {
+      set({ error: 'Arrêt non confirmé. Vérifiez le partage ou retirez l’autorisation GPS dans les réglages.' });
+      return false;
+    } finally { set({ stopping: false }); }
   }
 
   return {
@@ -125,18 +151,17 @@ export function makeController(device, clock = Date.now) {
     tick: (foreground = false) => {
       const now = clock();
       if (state.demo) {
-        if ((state.session.shareUntil && state.session.shareUntil <= now) ||
-            (state.session.onceUntil && state.session.onceUntil <= now)) set({ session: { ...state.session, shareUntil: 0, onceUntil: 0 } });
-        set({ now });
+        set(demoGPS(state, now));
         return;
       }
       if (!state.session) return;
+      set({ now, sharedPoint: state.session.pointExpires > now ? state.sharedPoint : null });
+      if (state.stopping) return;
       const sync = foreground || expired() || state.record?.offlineUntil <= now ||
-        (state.session.shareUntil && !shareAllowed(state.session, now)) || (state.session.onceUntil && state.session.onceUntil <= now);
-      if (!sync && !state.session.shareUntil && !state.session.onceUntil) {
-        set({ now });
-        return;
-      }
+        (state.session.shareUntil && (!shareAllowed(state.session, now) || now - lastReconciled >= SEND_INTERVAL_MS)) ||
+        (state.session.deleteUntil && (state.session.retryAt <= now || state.session.deleteUntil <= now)) ||
+        (state.session.onceUntil && state.session.onceUntil <= now);
+      if (!sync && !state.session.shareUntil) return;
       return run(async () => {
         await checkSession(sync);
         if (foreground) await refresh();
@@ -183,30 +208,33 @@ export function makeController(device, clock = Date.now) {
       if (!state.demo || locked) return;
       if (state.offline) {
         set({ offline: false, record: state.original, original: null, notice: 'Connexion rétablie.' });
+        set(demoGPS(state, clock()));
       } else {
         const original = state.record;
         set({ original, offline: true, record: restoreSnapshot(snapshot(original)), saved: true, notice: '' });
       }
     },
-    gps: mode => run(async () => {
-      if (mode !== 'stop') requireOnline();
+    moveDemo: () => {
+      if (state.demo && !state.offline && shareAllowed(state.session, clock())) set(demoGPS(state, clock(), 'move'));
+    },
+    gps: mode => mode === 'stop' ? stop() : run(async () => {
+      requireOnline();
+      if (!['live','once'].includes(mode) || state.stopping || shareAllowed(state.session, clock()) ||
+          state.session.onceUntil > clock()) throw Error('Vérifiez le partage actuel.');
       if (state.demo) {
-        set({ session: { ...state.session, shareUntil: mode === 'live' ? clock() + SHARE_MS : 0,
-          onceUntil: mode === 'once' ? clock() + 900000 : 0, lastSentAt: mode === 'stop' ? 0 : clock() },
-          notice: mode === 'stop' ? 'Simulation arrêtée.' : 'Démo · aucune position réelle transmise.' });
+        set({ ...demoGPS(state, clock(), mode), notice: 'Démo · aucune position réelle transmise.' });
         return;
       }
       try {
-        const session = await (mode === 'live' ? device.startSharing() :
-          mode === 'once' ? device.shareOnce() : device.stopSharing());
-        set({ session });
+        const session = await (mode === 'live' ? device.startSharing() : device.shareOnce());
+        set({ session, sharedPoint: device.sharedPoint(session, clock()) });
       } catch (error) {
         if (denied(error)) { await end(revoked); throw Error(revoked); }
         await checkSession(false);
         throw error;
       }
     }),
-    locate: () => state.demo ? Promise.resolve(demoPoint()) : device.locate(),
+    locate: () => state.demo ? Promise.resolve(demoPoint(state.session.step, clock())) : device.locate(),
     map: async () => {
       const current = state.session;
       if (state.demo) return demoMap;

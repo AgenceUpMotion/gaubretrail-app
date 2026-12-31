@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Text, View, useWindowDimensions } from 'react-native';
+import { sharingLabel } from './session.js';
 import { Trail, Icon } from './art';
 import { day, slot, actionFor, nextLabels, featured } from './mission.js';
 import { styles as s, color, Touchable, Button, Card, Line, Tile, BlockTitle, Badge, Call, directions } from './ui';
@@ -47,7 +48,7 @@ export function Home({ state, go, items, ctrl }) {
     </View>
     <Card style={{ gap: 8, paddingVertical: 9 }}>
       <Tile icon="gps" title={active ? 'Gérer le partage GPS' : 'Ma position'} tint={color.mint}
-        caption={active ? 'Partage en cours' : 'Partage désactivé'} onPress={() => go('gps')}/>
+        caption={active ? sharingLabel(session, now) : 'Partage désactivé'} onPress={() => go('gps')}/>
       <View style={s.divider}/>
       <Tile icon="alert" title="Signaler un problème" tint="#FFACCD" disabled={offline}
         caption="Prévenir le PC course" onPress={() => go('incident')}/>

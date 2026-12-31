@@ -3,6 +3,7 @@ import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, 
   RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
+import { sharingStatus } from './src/session.js';
 import { makeController } from './src/controller.js';
 import * as device from './src/device';
 import { itemsFor } from './src/mission.js';
@@ -125,7 +126,8 @@ function Workspace() {
     return () => clearTimeout(timeout);
   }, [ctrl, notice]);
   const props = { state, ctrl, go, ask, items };
-  const shared = session && (session.shareUntil > state.now || session.onceUntil > state.now);
+  const gps = sharingStatus(session,state.now);
+  const gpsText = { live:'En direct', once:'Point envoyé', waiting:'En attente', stale:'Point ancien', expired:'Point expiré' }[gps];
   function screen() {
     if (!ready) return <ActivityIndicator size="large" color={color.ink}/>;
     if (!session) return <Login {...props}/>;
@@ -152,9 +154,18 @@ function Workspace() {
         style={[layout.banner, { backgroundColor: '#FFE7AC' }]}>
         <Text style={s.mini}>Hors connexion · Lecture seule · {demo ? 'Revenir en ligne' : 'Actualiser'}</Text>
       </Touchable>}
-      {!!shared && name !== 'gps' && <Touchable onPress={() => go('gps')} style={[layout.banner, { backgroundColor: color.mint }]}>
-        <Icon name="gps" size={18}/><Text style={s.mini}>{demo ? 'GPS simulé' : 'Partage GPS actif'} · Gérer</Text>
-      </Touchable>}
+      {!!gpsText && name !== 'gps' && <View style={[layout.banner, { paddingVertical:2,
+        backgroundColor: ['live','once'].includes(gps) ? color.mint : '#FFE7AC' }]}>
+        <Touchable onPress={() => go('gps')} accessibilityLabel="Gérer le partage GPS"
+          style={[s.row,{ minHeight:44, flexShrink:1 }]}>
+          <Icon name="gps" size={18}/><Text style={[s.mini,{ flexShrink:1 }]}>{demo ? 'Démo' : 'GPS'} · {gpsText}</Text>
+          <Icon name="more" size={15}/>
+        </Touchable>
+        <Touchable onPress={() => ctrl.gps('stop')} disabled={state.stopping} accessibilityLabel="Arrêter le partage"
+          style={{ minHeight:44, justifyContent:'center', paddingHorizontal:8 }}>
+          <Text style={[s.mini,{ color:'#81132C' }]}>{state.stopping ? 'Arrêt…' : 'Arrêter'}</Text>
+        </Touchable>
+      </View>}
       {(!!error || !!notice) && <Touchable style={[layout.banner, { backgroundColor: error ? '#FFD3DC' : '#C5F5E0' }]}
         accessibilityRole="alert" onPress={ctrl.clear}><Text style={[s.small, { color: color.ink, flexShrink: 1 }]}>{error || notice}</Text>
         <Icon name="close" size={17}/></Touchable>}

@@ -17,8 +17,9 @@ La version de démonstration web démarre directement sur la fiche fictive de Ca
 1. Ouvrir **Voir ma mission** au Pont du Moulin, confirmer sa présence et vérifier le statut dans **Missions**.
 2. Choisir **Chemin des chênes**, lire les consignes puis confirmer le débalisage.
 3. Dans **Carte**, sélectionner un repère puis **Me localiser**. Dans la démo, les tracés et la position sont fictifs.
-4. Dans **Messages**, signaler un problème avec ou sans position et vérifier qu’il apparaît dans la liste.
-5. Ouvrir le profil **CM** pour simuler une coupure réseau. Les actions d’envoi deviennent indisponibles. Toucher **Revenir en ligne** puis réinitialiser la démo depuis le profil.
+4. Toucher **Gérer le partage GPS → Partager en direct · 1 h → Simuler**. Dans **PC course simulé**, choisir **Simuler un déplacement** et vérifier que le repère change de place. Revenir sur **Carte** et vérifier le point partagé.
+5. Simuler une coupure réseau depuis **Ma position**. Après 45 secondes sans relevé, le point est signalé comme ancien. Après deux minutes sans envoi, il disparaît. Choisir **Revenir en ligne**, puis **Arrêter** dans le bandeau. Réessayer avec un envoi ponctuel.
+6. Dans **Messages**, signaler un problème avec ou sans position et vérifier qu’il apparaît dans la liste. Depuis le profil **CM**, réinitialiser la démo.
 
 ## Accès réel
 
@@ -44,10 +45,11 @@ La copie se consulte en lecture seule pendant 24 heures après la dernière actu
 
 ## Position et PC course
 
-- **Me localiser** affiche uniquement un relevé sur la carte.
+- **Me localiser** affiche un relevé local pendant une minute. La carte permet de cadrer le parcours, une mission ou le point affiché. La distance au poste est mesurée à vol d’oiseau. Si le partage est déjà activé, on peut basculer entre le point local et le dernier point transmis.
 - **Envoyer ma position** transmet un relevé unique visible au PC pendant 15 minutes au maximum.
 - **Partager en direct** demande un accord explicite et les autorisations du téléphone. Sur iOS, choisir « Toujours » si demandé. Le consentement dure une heure au maximum et prend fin au plus tard à l’expiration du lien. Le PC n’affiche plus une position après deux minutes sans envoi ou dès la fin du consentement.
-- **Arrêter le partage** désactive le service local et demande au serveur d’effacer le dernier point. Si le réseau est indisponible, le point déjà envoyé expire côté serveur. Les anciens relevés ne sont pas remis en file. Le suivi cesse au prochain relevé ou au retour dans l’app une fois le consentement expiré.
+- **Arrêter le partage** désactive le service local et demande au serveur d’effacer le dernier point. Si le réseau est indisponible, l’app réessaie la suppression au premier plan tant que le point peut rester visible et que le lien est encore connecté. Le serveur applique aussi son propre délai d’expiration. Les anciens relevés ne sont pas remis en file.
+- Le bandeau distingue un point reçu, ancien, expiré et un premier envoi en attente. L’heure de réception correspond à la confirmation du serveur. L’écran du PC actualise sa liste toutes les 15 secondes lorsqu’il est visible. Le téléphone conserve le dernier point en mémoire uniquement. Après relance, le statut peut être affiché sans repère jusqu’au prochain envoi.
 - **Joindre ma position** à un message ou à un incident conserve ce point dans la main courante. Il faut le confirmer séparément.
 
 Éviter de partager simultanément depuis la PWA et l’app avec le même lien. Vérifier **PC course → Positions GPS** dans la bonne édition. La fermeture forcée, les autorisations, l’économie d’énergie ou le réseau peuvent suspendre le GPS. Le suivi ne fait pas office de preuve de présence ou de service de secours.
@@ -64,7 +66,13 @@ npx expo export --platform ios --platform android
 npm run export:demo
 ```
 
-Depuis la racine du dépôt, `node --test tests/mobile-mission.test.mjs tests/mission-access.test.mjs tests/native-gps.test.mjs` vérifie le contrat avec le serveur local en mémoire, sans requête vers la production.
+Depuis la racine du dépôt, avec Node 26 et après `npm ci`, lancer les tests d’intégration de la carte et du partage.
+
+```sh
+TSX_TSCONFIG_PATH=tests/tsconfig.json node --import tsx --test tests/mobile-mission.test.mjs tests/mission-access.test.mjs tests/native-gps.test.mjs tests/mobile-gps.test.mjs tests/mobile-pc.test.jsx
+```
+
+Le contrôleur mobile et son traitement des relevés communiquent avec les routes réelles de Kelpost sur une base SQLite en mémoire. Le test du PC monte ses composants, vérifie la liste, les coordonnées GeoJSON, le centrage, les mouvements et la disparition du repère. Les services du téléphone, le réseau, le temps et le rendu WebGL sont simulés. Aucun lien réel ni appel en production n’est nécessaire.
 
 Les exports contrôlent le code JavaScript et les ressources. Pour compiler l’app iOS sur Mac avec Xcode, lancer `npm run ios` depuis `mobile`. Le projet natif est généré par Expo. Pour Android, utiliser `npm run android` avec le SDK Android. Le suivi en arrière-plan se teste sur une application native installée et un appareil physique. Expo Go ne suffit pas.
 

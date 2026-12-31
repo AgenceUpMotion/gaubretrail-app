@@ -1,4 +1,6 @@
 // Standalone exercise. No credential, real volunteer, network call or device GPS.
+import { LIVE_TTL, ONCE_TTL, SHARE_MS, SEND_INTERVAL_MS } from './session.js';
+
 export function example() {
   const date = '2027-06-13', editionId = 'example', volunteerId = 'demo';
   return {
@@ -28,7 +30,6 @@ export function example() {
       status: 'closed', volunteerReply: 'Au chalet du PC course, près du départ. On y sera dès 7 h !' }],
   };
 }
-export const demoPoint = () => ({ lat: 46.942, lng: -1.056, accuracy: 9, capturedAt: Date.now() });
 export const demoMap = { courses: [{ name: 'Boucle de démonstration', color: '#C83276', geojson: {
   features: [{ geometry: { type: 'LineString', coordinates: [
     [-1.065,46.94],[-1.064,46.942],[-1.066,46.943],[-1.063,46.944],[-1.0625,46.947],[-1.061,46.948],
@@ -38,6 +39,35 @@ export const demoMap = { courses: [{ name: 'Boucle de démonstration', color: '#
     [-1.055,46.9398],[-1.058,46.939],[-1.061,46.94],[-1.063,46.939],[-1.065,46.94],
   ] } }],
 } }] };
+
+export function demoPoint(index = 0, capturedAt = Date.now()) {
+  const loop = demoMap.courses[0].geojson.features[0].geometry.coordinates;
+  const [lng, lat] = loop[(index + 18) % (loop.length - 1)];
+  return { lat, lng, accuracy: 9, capturedAt };
+}
+
+export function demoGPS(state, now, action = 'tick') {
+  const { session, offline } = state;
+  const live = session.shareUntil > now;
+  const once = session.onceUntil > now;
+  if (action === 'stop' || (action === 'tick' && !live && !once)) {
+    const pending = offline && session.pointExpires > now;
+    return { now, sharedPoint: null, session: { ...session, onceUntil: 0, shareUntil: 0,
+      lastSentAt: 0, pointExpires: pending ? session.pointExpires : 0,
+      message: pending ? 'GPS arrêté. Le point simulé sera supprimé à la reconnexion ou à son expiration.' : '' } };
+  }
+  if (action === 'tick' && (offline || once || now - session.lastSentAt < SEND_INTERVAL_MS)) {
+    return { now, sharedPoint: session.pointExpires > now ? state.sharedPoint : null };
+  }
+  const start = action === 'live' || action === 'once';
+  const step = start ? 0 : session.step + 1;
+  const fix = demoPoint(step, now);
+  const shareUntil = action === 'once' ? 0 : start ? now + SHARE_MS : session.shareUntil;
+  const onceUntil = action === 'once' ? now + ONCE_TTL : 0;
+  return { now, sharedPoint: fix, session: { ...session, step, shareUntil, onceUntil,
+    pointExpires: onceUntil || Math.min(now + LIVE_TTL, shareUntil),
+    lastSentAt: now, lastCapturedAt: now, lastAccuracy: fix.accuracy, message: '' } };
+}
 
 export function simulate(record, data) {
   if (data.revision !== record.revision) throw Object.assign(Error('La fiche a changé.'), { status: 409 });

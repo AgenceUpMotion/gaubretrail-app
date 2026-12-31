@@ -21,7 +21,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Kelpost utilise votre position pour la transmettre au PC course lorsque vous activez le partage.",
+          "locationWhenInUsePermission": "Kelpost utilise votre position pour vous situer sur la carte et la communiquer au PC course uniquement sur votre demande.",
           "locationAlwaysAndWhenInUsePermission": "Kelpost transmet votre position au PC course pendant le partage que vous avez activé, même si vous verrouillez le téléphone ou utilisez une autre application.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true,

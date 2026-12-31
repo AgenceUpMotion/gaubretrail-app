@@ -4,7 +4,7 @@ import { File, Paths } from 'expo-file-system';
 import { printAsync } from 'expo-print';
 import { printHTML } from './mission.js';
 import { request } from './api.js';
-export { connect, disconnect, reconcile, readSession, startSharing, shareOnce, stopSharing, locate } from './tracking.js';
+export { connect, disconnect, reconcile, readSession, startSharing, shareOnce, stopSharing, locate, sharedPoint } from './tracking.js';
 export { saveCopy, loadCopy, forgetCopy } from './cache.js';
 
 export const previewOnly = false;

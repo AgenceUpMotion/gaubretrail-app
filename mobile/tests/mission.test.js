@@ -51,7 +51,7 @@ test('incident location must be requested, accurate and fresh', () => {
   assert.throws(() => reportFor(record, 'incident', 'a'.repeat(2001)));
   assert.throws(() => reportFor(record, 'incident', 'Test', {...demoPoint(), lat:91}));
   assert.throws(() => reportFor(record, 'incident', 'Test', {...demoPoint(), capturedAt:Date.now()-62000}));
-  assert.deepEqual(reportFor(record, 'incident', 'Test', demoPoint()).report.position, { lat:46.942, lng:-1.056, accuracy:9 });
+  assert.deepEqual(reportFor(record, 'incident', 'Test', demoPoint()).report.position, { lat:46.9415, lng:-1.05, accuracy:9 });
 });
 
 test('offline copy contains no history, branding, photo or token and never extends its lifetime', () => {
